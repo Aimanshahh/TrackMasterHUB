@@ -130,3 +130,17 @@ test('histories stay separate and the vehicle shows removed, not installed', { s
   assert.equal(row?.installState, 'removed');
   assert.equal(row?.removal?.byName, 'Sara');
 });
+
+test('giving an unassigned installation to a technician makes it Assigned, so it shows in their open list', { skip }, async () => {
+  const ops2 = await import('../src/modules/operations/operations.service.js');
+  const job = await Job.create({
+    customer: ctx.customer._id, customerName: 'Basheer Ahmed', requestType: 'new_installation', vehicle: { registration: 'AS-1' },
+    status: 'unassigned', createdBy: ctx.sales._id, packageKey: 'basic',
+  });
+  await ops2.updateJob(job._id.toString(), { technicianId: imran._id.toString() }, ops);
+  assert.equal((await Job.findById(job._id)).status, 'assigned');
+  const open = await svc.listJobs(as(imranUser, 'Imran'), { status: 'open' });
+  assert.ok(open.data.some((row) => row.id === job._id.toString()));
+  await ops2.updateJob(job._id.toString(), { technicianId: '' }, ops);
+  assert.equal((await Job.findById(job._id)).status, 'unassigned');
+});
