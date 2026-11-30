@@ -61,6 +61,7 @@ const operationsGroups = [
     label: 'Stock & field',
     items: [
       { to: '/operations/inventory', label: 'Inventory', icon: 'pricing' },
+      { to: '/operations/removals', label: 'Removals', icon: 'operations' },
       { to: '/operations/technicians', label: 'Technicians', icon: 'users' },
     ],
   },

@@ -2,15 +2,18 @@ import mongoose from 'mongoose';
 
 import Device from '../../models/Device.js';
 import DeviceRemoval from '../../models/DeviceRemoval.js';
-import Job from '../../models/Job.js';
+import Job, { jobStatusLabels } from '../../models/Job.js';
 import Sim from '../../models/Sim.js';
 import Technician from '../../models/Technician.js';
+import TechnicianEarning from '../../models/TechnicianEarning.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { recordActivity } from '../activity/activity.log.js';
+import { notifyUser } from '../notifications/notifications.service.js';
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const nameOf = (user) => String(user?.name ?? user?.email ?? '').trim();
+const OPEN = ['unassigned', 'assigned', 'scheduled', 'in_progress'];
 
 /** A device counts as on the vehicle once the technician has submitted it, until it is removed. */
 const ON_VEHICLE = {
@@ -40,9 +43,10 @@ const vehicleRow = (job) => ({
   installedAt: (job.completedAt ?? job.testing?.submittedAt ?? job.updatedAt)?.toISOString?.() ?? null,
 });
 
+/* ------------------------------------------------ Operations: log a removal */
+
 /** Vehicles that currently carry one of our devices, found by plate, customer, phone or IMEI. */
-export async function searchInstalledVehicles(user, q) {
-  await currentTechnician(user);
+export async function searchInstalledVehicles(q) {
   const text = String(q ?? '').trim();
   if (text.length < 2) return [];
   const loose = [...text.replace(/[^A-Za-z0-9]/g, '')].map(escapeRegex).join('[^A-Za-z0-9]*');
@@ -54,97 +58,222 @@ export async function searchInstalledVehicles(user, q) {
       { customerName: regex }, { phone: regex }, { deviceImei: regex }, { 'vehicle.label': regex },
     ] }],
   }).sort({ completedAt: -1 }).limit(20);
-  return jobs.map(vehicleRow);
+  const open = await Job.find({ requestType: 'removal', status: { $in: OPEN }, removalFor: { $in: jobs.map((j) => j._id) } }).select('removalFor').lean();
+  const withOpenRemoval = new Set(open.map((row) => row.removalFor.toString()));
+  return jobs.map((job) => ({ ...vehicleRow(job), removalLogged: withOpenRemoval.has(job._id.toString()) }));
 }
 
-/** Confirms a removal: device (and its SIM) back into the remover's stock, once. */
-export async function confirmRemoval(user, input) {
-  const technician = await currentTechnician(user);
-  const jobId = String(input?.jobId ?? '');
-  if (!mongoose.isValidObjectId(jobId)) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the vehicle the device is being removed from.');
+const removalJobRow = (job) => ({
+  id: job._id.toString(),
+  reference: job.reference,
+  installationJobId: job.removalFor?.toString() ?? null,
+  registration: job.vehicle?.registration ?? '',
+  vehicleLabel: job.vehicle?.label ?? '',
+  customerName: job.customerName ?? '',
+  phone: job.phone ?? '',
+  imei: job.deviceImei ?? '',
+  simNumber: job.simNumber ?? '',
+  technician: job.technician?.name ? { id: job.technician._id.toString(), name: job.technician.name } : null,
+  status: job.status,
+  statusLabel: jobStatusLabels[job.status] ?? job.status,
+  note: job.notes ?? '',
+  loggedAt: job.createdAt?.toISOString?.() ?? null,
+  completedAt: job.completedAt?.toISOString?.() ?? null,
+});
 
-  const job = await Job.findById(jobId);
-  if (!job || job.requestType !== 'new_installation') throw makeError(errorCodes.NOT_FOUND, 'No vehicle matches that record.', 404);
-  if (job.deviceRemoval?.removal) throw makeError(errorCodes.CONFLICT, 'The device on this vehicle was already removed.', 409);
+/** Operations logs a removal for an installed vehicle and gives it to a technician, like an installation job. */
+export async function createRemovalJob(input, actor) {
+  const jobId = String(input?.jobId ?? '');
+  if (!mongoose.isValidObjectId(jobId)) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the vehicle the device will be removed from.');
+  if (!mongoose.isValidObjectId(String(input?.technicianId ?? ''))) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the technician who will remove it.');
+
+  const technician = await Technician.findById(input.technicianId);
+  if (!technician || !technician.active) throw makeError(errorCodes.VALIDATION_ERROR, 'That technician is not available.');
+  const install = await Job.findById(jobId);
+  if (!install || install.requestType !== 'new_installation') throw makeError(errorCodes.NOT_FOUND, 'No vehicle matches that record.', 404);
+  if (install.deviceRemoval?.removal) throw makeError(errorCodes.CONFLICT, 'The device on this vehicle was already removed.', 409);
+  if (!install.deviceImei) throw makeError(errorCodes.VALIDATION_ERROR, 'This vehicle has no device recorded, so there is nothing to remove.');
+  if (await Job.exists({ requestType: 'removal', removalFor: install._id, status: { $in: OPEN } })) {
+    throw makeError(errorCodes.CONFLICT, 'A removal is already logged for this vehicle.', 409);
+  }
+
+  const now = new Date();
+  const job = await Job.create({
+    customer: install.customer,
+    customerName: install.customerName,
+    phone: install.phone,
+    requestType: 'removal',
+    removalFor: install._id,
+    vehicle: { label: install.vehicle?.label, registration: install.vehicle?.registration, station: install.vehicle?.station },
+    deviceImei: install.deviceImei,
+    simNumber: install.simNumber,
+    technician: technician._id,
+    status: 'assigned',
+    notes: String(input?.note ?? '').trim().slice(0, 500),
+    createdBy: actor.id,
+    history: [{ status: 'assigned', note: `Removal logged by ${nameOf(actor)} and assigned to ${technician.name}.`, at: now, by: actor.id, byName: nameOf(actor) }],
+  });
+
+  if (technician.user) {
+    await notifyUser({
+      userId: technician.user,
+      type: 'installation.assigned',
+      title: `Device removal · ${job.vehicle?.registration ?? ''}`,
+      body: `${job.customerName ?? 'Customer'}: take the device off this vehicle.`,
+      link: `/technician/installations/${job._id}`,
+      meta: { reference: job.reference, recordId: job._id.toString(), status: 'assigned', station: job.vehicle?.station ?? '' },
+    }).catch(() => {});
+  }
+  return removalJobRow(await Job.findById(job._id).populate('technician', 'name'));
+}
+
+export async function listRemovalJobs() {
+  const rows = await Job.find({ requestType: 'removal' }).sort({ createdAt: -1 }).limit(200).populate('technician', 'name');
+  return rows.map(removalJobRow);
+}
+
+/** Only an open removal can be cancelled; one the technician confirmed is a record, not a plan. */
+export async function cancelRemovalJob(id, actor) {
+  const job = await Job.findOneAndUpdate(
+    { _id: id, requestType: 'removal', status: { $in: OPEN } },
+    { $set: { status: 'cancelled' }, $push: { history: { status: 'cancelled', note: `Removal cancelled by ${nameOf(actor)}.`, at: new Date(), by: actor.id, byName: nameOf(actor) } } },
+    { new: true },
+  ).populate('technician', 'name');
+  if (!job) throw makeError(errorCodes.CONFLICT, 'That removal is already done or does not exist.', 409);
+  return removalJobRow(job);
+}
+
+/* ---------------------------------------------- Technician: confirm removal */
+
+/**
+ * The technician confirms the device is off the vehicle. The device and its SIM go
+ * into that technician's stock, the removal is recorded once and the technician is
+ * paid the removal rate. No testing is involved.
+ */
+export async function confirmRemoval(user, jobId, input) {
+  const technician = await currentTechnician(user);
+  if (!mongoose.isValidObjectId(String(jobId))) throw makeError(errorCodes.NOT_FOUND, 'No removal matches that id.', 404);
+  const removalJob = await Job.findById(jobId);
+  if (!removalJob || removalJob.requestType !== 'removal') throw makeError(errorCodes.NOT_FOUND, 'No removal matches that id.', 404);
+  if (removalJob.technician?.toString() !== technician._id.toString()) throw makeError(errorCodes.FORBIDDEN, 'That removal is not assigned to you.', 403);
+  if (removalJob.status === 'completed') throw makeError(errorCodes.CONFLICT, 'This removal is already confirmed.', 409);
+  if (removalJob.status === 'cancelled') throw makeError(errorCodes.CONFLICT, 'This removal was cancelled.', 409);
+
+  const install = await Job.findById(removalJob.removalFor);
+  if (!install) throw makeError(errorCodes.NOT_FOUND, 'The installation this removal belongs to no longer exists.', 404);
+  if (install.deviceRemoval?.removal) throw makeError(errorCodes.CONFLICT, 'The device on this vehicle was already removed.', 409);
 
   const typed = String(input?.imei ?? '').trim();
-  const imei = job.deviceImei || typed;
-  if (!/^\d{14,17}$/.test(imei)) throw makeError(errorCodes.VALIDATION_ERROR, 'This vehicle has no device recorded. Enter the IMEI of the device you removed (14 to 17 digits).');
-  if (job.deviceImei && typed && typed !== job.deviceImei) {
-    throw makeError(errorCodes.VALIDATION_ERROR, `This vehicle carries ${job.deviceImei}, not ${typed}. Check the IMEI on the device.`);
+  const imei = install.deviceImei || typed;
+  if (!/^\d{14,17}$/.test(imei)) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the IMEI of the device you removed (14 to 17 digits).');
+  if (install.deviceImei && typed && typed !== install.deviceImei) {
+    throw makeError(errorCodes.VALIDATION_ERROR, `This vehicle carries ${install.deviceImei}, not ${typed}. Check the IMEI on the device.`);
   }
-  const simNumber = String(job.simNumber || input?.simNumber || '').trim();
+  const simNumber = String(install.simNumber || input?.simNumber || '').trim();
   const now = new Date();
-  const removalId = new mongoose.Types.ObjectId();
 
-  /* The claim is the unique index on the removal's job: only one request can create it,
-     a double tap or a retry hits the duplicate and is refused before any stock moves. */
+  /* Claim the removal job: only one request can move it to completed. */
+  const claimed = await Job.findOneAndUpdate(
+    { _id: removalJob._id, status: { $in: OPEN } },
+    { $set: { status: 'completed', completedAt: now } },
+  );
+  if (!claimed) throw makeError(errorCodes.CONFLICT, 'This removal is already confirmed.', 409);
+  const priorStatus = claimed.status;
+
+  const removalId = new mongoose.Types.ObjectId();
   let removal;
   try {
-    removal = await DeviceRemoval.create({
-      _id: removalId,
-      job: job._id,
-      registration: job.vehicle?.registration,
-      vehicleLabel: job.vehicle?.label,
-      customer: job.customer,
-      customerName: job.customerName,
-      phone: job.phone,
-      imei,
-      simNumber,
-      technician: technician._id,
-      technicianName: technician.name,
-      removedAt: now,
-      note: String(input?.note ?? '').trim().slice(0, 500),
-    });
-  } catch (error) {
-    if (error?.code === 11000) throw makeError(errorCodes.CONFLICT, 'The device on this vehicle was already removed.', 409);
-    throw error;
-  }
-
-  try {
-    await Job.updateOne({ _id: job._id }, { $set: { 'deviceRemoval.removal': removalId, 'deviceRemoval.imei': imei, 'deviceRemoval.at': now, 'deviceRemoval.byName': nameOf(user) } });
-
-    /* Stock +1 for the remover. The SIM pairing and the configured flag are kept as they were. */
-    const device = await Device.findOne({ imei });
-    if (device) {
-      device.technician = technician._id;
-      device.status = 'assigned';
-      device.job = undefined;
-      device.installedAt = undefined;
-      if (simNumber && !device.simNumber) device.simNumber = simNumber;
-      await device.save();
-    } else {
-      await Device.create({ imei, technician: technician._id, status: 'assigned', simNumber, assignedAt: now });
+    /* One removal per installation, by unique index: a repeat cannot add the device to stock twice. */
+    try {
+      removal = await DeviceRemoval.create({
+        _id: removalId,
+        job: install._id,
+        removalJob: removalJob._id,
+        registration: install.vehicle?.registration,
+        vehicleLabel: install.vehicle?.label,
+        customer: install.customer,
+        customerName: install.customerName,
+        phone: install.phone,
+        imei,
+        simNumber,
+        technician: technician._id,
+        technicianName: technician.name,
+        removedAt: now,
+        note: String(input?.note ?? '').trim().slice(0, 500),
+      });
+    } catch (error) {
+      if (error?.code === 11000) throw makeError(errorCodes.CONFLICT, 'The device on this vehicle was already removed.', 409);
+      throw error;
     }
-    if (simNumber) {
-      const sim = await Sim.findOne({ number: simNumber });
-      if (sim) {
-        sim.technician = technician._id;
-        sim.status = 'assigned';
-        sim.job = undefined;
-        sim.installedAt = undefined;
-        sim.deviceImei = imei;
-        await sim.save();
+
+    try {
+      await Job.updateOne({ _id: install._id }, { $set: { 'deviceRemoval.removal': removalId, 'deviceRemoval.imei': imei, 'deviceRemoval.at': now, 'deviceRemoval.byName': nameOf(user) } });
+
+      /* Stock +1 for the remover. The SIM pairing and the configured flag are kept as they were. */
+      const device = await Device.findOne({ imei });
+      if (device) {
+        device.technician = technician._id;
+        device.status = 'assigned';
+        device.job = undefined;
+        device.installedAt = undefined;
+        if (simNumber && !device.simNumber) device.simNumber = simNumber;
+        await device.save();
       } else {
-        await Sim.create({ number: simNumber, technician: technician._id, status: 'assigned', deviceImei: imei, assignedAt: now });
+        await Device.create({ imei, technician: technician._id, status: 'assigned', simNumber, assignedAt: now });
       }
+      if (simNumber) {
+        const sim = await Sim.findOne({ number: simNumber });
+        if (sim) {
+          sim.technician = technician._id;
+          sim.status = 'assigned';
+          sim.job = undefined;
+          sim.installedAt = undefined;
+          sim.deviceImei = imei;
+          await sim.save();
+        } else {
+          await Sim.create({ number: simNumber, technician: technician._id, status: 'assigned', deviceImei: imei, assignedAt: now });
+        }
+      }
+    } catch (error) {
+      await DeviceRemoval.deleteOne({ _id: removalId });
+      await Job.updateOne({ _id: install._id, 'deviceRemoval.removal': removalId }, { $unset: { deviceRemoval: 1 } });
+      throw error;
     }
   } catch (error) {
-    /* Nothing was moved yet or the move failed half way: release the claim so it can be retried. */
-    await DeviceRemoval.deleteOne({ _id: removalId });
-    await Job.updateOne({ _id: job._id, 'deviceRemoval.removal': removalId }, { $unset: { deviceRemoval: 1 } });
+    await Job.updateOne({ _id: removalJob._id }, { $set: { status: priorStatus }, $unset: { completedAt: 1 } });
     throw error;
   }
+
+  /* Pay: the technician's removal rate at this moment is copied onto the earning. */
+  const rate = Number(technician.rates?.removal);
+  let earned = null;
+  if (Number.isFinite(rate) && rate > 0) {
+    earned = await TechnicianEarning.create({
+      technician: technician._id,
+      job: removalJob._id,
+      customerName: install.customerName ?? '',
+      vehicleRegistration: install.vehicle?.registration ?? '',
+      type: 'removal',
+      rate,
+      amount: rate,
+      approvedBy: user.id,
+      approvedByName: nameOf(user),
+      earnedAt: now,
+    });
+  }
+  await Job.updateOne({ _id: removalJob._id }, { $push: { history: { status: 'completed', note: earned ? `Removal confirmed by the technician; device ${imei} is back in their stock. Earning ${rate} recorded.` : `Removal confirmed by the technician; device ${imei} is back in their stock. No removal rate is set for this technician, so no earning was created.`, at: now, by: user.id, byName: nameOf(user) } } });
 
   await recordActivity({
     actor: user.id,
     type: 'job.status_changed',
-    label: `Device removed · ${job.vehicle?.registration ?? ''}`,
-    description: `${technician.name} removed ${imei} from ${job.vehicle?.registration ?? 'a vehicle'}; it is back in their stock.`,
-    recordId: job.customer,
+    label: `Device removed · ${install.vehicle?.registration ?? ''}`,
+    description: `${technician.name} removed ${imei} from ${install.vehicle?.registration ?? 'a vehicle'}; it is back in their stock.`,
+    recordId: install.customer,
   });
-  return removal.toApiJson();
+  return { ...removal.toApiJson(), earned: Boolean(earned) };
 }
+
+/* --------------------------------------------------------- Technician views */
 
 export async function listRemovals(user) {
   const technician = await currentTechnician(user);
@@ -169,3 +298,4 @@ export async function listInstallations(user) {
     removedAt: job.deviceRemoval?.at?.toISOString?.() ?? null,
   }));
 }
+

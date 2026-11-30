@@ -25,7 +25,7 @@ export default function TechnicianPaymentsPage() {
   const [selectedId, setSelectedId] = useState(null);
   const [account, setAccount] = useState({ status: 'idle', data: null, error: null });
   const [payment, setPayment] = useState({ amount: '', paidAt: '', method: 'cash', referenceNumber: '', remarks: '' });
-  const [rates, setRates] = useState({ normal: '', redo: '', additional: '', remarks: '' });
+  const [rates, setRates] = useState({ normal: '', redo: '', removal: '', additional: '', remarks: '' });
   const [busy, setBusy] = useState('');
   const [feedback, setFeedback] = useState(null);
 
@@ -55,6 +55,7 @@ export default function TechnicianPaymentsPage() {
       setRates({
         normal: payload.data.technician?.rates?.normal ?? '',
         redo: payload.data.technician?.rates?.redo ?? '',
+        removal: payload.data.technician?.rates?.removal ?? '',
         additional: payload.data.technician?.rates?.additional ?? '',
         remarks: payload.data.technician?.rates?.remarks ?? '',
       });
@@ -102,6 +103,7 @@ export default function TechnicianPaymentsPage() {
       await updateTechnicianRates(selectedId, {
         normal: rates.normal === '' ? null : rates.normal,
         redo: rates.redo === '' ? null : rates.redo,
+        removal: rates.removal === '' ? null : rates.removal,
         additional: rates.additional === '' ? 0 : rates.additional,
         remarks: rates.remarks,
       });
@@ -187,6 +189,7 @@ export default function TechnicianPaymentsPage() {
               <div><dt>Completed installations</dt><dd>{data.totals?.installations ?? 0}</dd></div>
               <div><dt>Normal earnings</dt><dd>{formatMoney(data.totals?.normalAmount ?? 0)}</dd></div>
               <div><dt>Redo earnings</dt><dd>{formatMoney(data.totals?.redoAmount ?? 0)}</dd></div>
+              <div><dt>Removal earnings</dt><dd>{formatMoney(data.totals?.removalAmount ?? 0)}</dd></div>
               <div><dt>Total earned</dt><dd>{formatMoney(data.totals?.earned ?? 0)}</dd></div>
               <div><dt>Total paid</dt><dd>{formatMoney(data.totals?.paid ?? 0)}</dd></div>
               <div><dt>Remaining balance</dt><dd>{formatMoney(data.totals?.balance ?? 0)}</dd></div>
@@ -197,6 +200,7 @@ export default function TechnicianPaymentsPage() {
               <div className="field-row">
                 <label className="field-field"><span>Normal</span><input type="number" min="0" value={rates.normal} onChange={(event) => setRates((p) => ({ ...p, normal: event.target.value }))} placeholder="e.g. 2000" /></label>
                 <label className="field-field"><span>Redo</span><input type="number" min="0" value={rates.redo} onChange={(event) => setRates((p) => ({ ...p, redo: event.target.value }))} placeholder="e.g. 1500" /></label>
+                <label className="field-field"><span>Device removal</span><input type="number" min="0" value={rates.removal} onChange={(event) => setRates((p) => ({ ...p, removal: event.target.value }))} placeholder="e.g. 1000" /></label>
                 <label className="field-field"><span>Additional</span><input type="number" min="0" value={rates.additional} onChange={(event) => setRates((p) => ({ ...p, additional: event.target.value }))} placeholder="0" /></label>
               </div>
               <label className="field-field"><span>Rate remarks</span><input type="text" value={rates.remarks} onChange={(event) => setRates((p) => ({ ...p, remarks: event.target.value }))} placeholder="Optional" /></label>

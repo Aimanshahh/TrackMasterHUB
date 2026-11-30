@@ -37,6 +37,7 @@ const technicianSchema = new mongoose.Schema(
     rates: {
       normal: { type: Number, min: 0, default: null },
       redo: { type: Number, min: 0, default: null },
+      removal: { type: Number, min: 0, default: null },
       additional: { type: Number, min: 0, default: 0 },
       effectiveFrom: { type: Date },
       remarks: { type: String, trim: true, maxlength: 400, default: '' },
@@ -72,6 +73,7 @@ technicianSchema.methods.toApiJson = function () {
     rates: {
       normal: this.rates?.normal ?? null,
       redo: this.rates?.redo ?? null,
+      removal: this.rates?.removal ?? null,
       additional: this.rates?.additional ?? 0,
       effectiveFrom: this.rates?.effectiveFrom?.toISOString?.() ?? null,
       remarks: this.rates?.remarks ?? '',

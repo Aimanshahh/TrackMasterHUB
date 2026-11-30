@@ -72,7 +72,7 @@ export default function TechnicianJobsPage() {
                 <div className="tech-job__topline">
                   <span className="tech-job__ref">{job.reference}</span>
                   <span className={`tech-pill tech-pill--${job.status === 'completed' ? 'ok' : job.submittedAt ? 'warn' : 'plain'}`}>
-                    {job.reviewStatus === 'approved' ? 'Approved' : job.submittedAt ? 'Awaiting approval' : job.statusLabel}
+                    {job.requestType === 'removal' ? job.statusLabel : job.reviewStatus === 'approved' ? 'Approved' : job.submittedAt ? 'Awaiting approval' : job.statusLabel}
                   </span>
                 </div>
                 <p className="tech-job__customer">{job.customerName}</p>
@@ -80,15 +80,19 @@ export default function TechnicianJobsPage() {
                   {job.vehicle?.label || 'Vehicle'} · {job.vehicle?.registration || 'no registration'}
                 </p>
                 <p className="tech-job__meta">
-                  {job.scheduledAt ? formatDateTime(job.scheduledAt) : 'Not scheduled'} · {job.packageName || 'Package not set'}
+                  {job.scheduledAt ? formatDateTime(job.scheduledAt) : 'Not scheduled'}{job.requestType === 'removal' ? '' : ` · ${job.packageName || 'Package not set'}`}
                 </p>
-                <div className="tech-tests">
-                  {TEST_LABELS.map(([key, label]) => (
-                    <span key={key} className={`tech-test-dot tech-test-dot--${testTone(job.testing?.[key])}`}>
-                      {label}
-                    </span>
-                  ))}
-                </div>
+                {job.requestType === 'removal' ? (
+                  <p className="tech-job__meta"><strong>Device removal</strong> · IMEI {job.deviceImei || 'not recorded'}</p>
+                ) : (
+                  <div className="tech-tests">
+                    {TEST_LABELS.map(([key, label]) => (
+                      <span key={key} className={`tech-test-dot tech-test-dot--${testTone(job.testing?.[key])}`}>
+                        {label}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </Link>
             </li>
           ))}

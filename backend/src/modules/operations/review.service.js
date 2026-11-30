@@ -518,6 +518,7 @@ async function updateTechnicianRates(id, input, actor) {
 
   if (input?.normal !== undefined) technician.rates.normal = readRate(input.normal, 'Normal installation rate');
   if (input?.redo !== undefined) technician.rates.redo = readRate(input.redo, 'Redo installation rate');
+  if (input?.removal !== undefined) technician.rates.removal = readRate(input.removal, 'Device removal rate');
   if (input?.additional !== undefined) technician.rates.additional = readRate(input.additional, 'Additional charges') ?? 0;
   if (input?.remarks !== undefined) technician.rates.remarks = String(input.remarks ?? '').trim().slice(0, 400);
   if (input?.effectiveFrom !== undefined) {
@@ -533,7 +534,7 @@ async function updateTechnicianRates(id, input, actor) {
     actor: actor.id,
     type: 'pricing.updated',
     label: `Installation rates updated for ${technician.name}`,
-    description: `Normal ${money(technician.rates.normal ?? 0)} · Redo ${money(technician.rates.redo ?? 0)} · Additional ${money(technician.rates.additional ?? 0)}.`,
+    description: `Normal ${money(technician.rates.normal ?? 0)} · Redo ${money(technician.rates.redo ?? 0)} · Removal ${money(technician.rates.removal ?? 0)} · Additional ${money(technician.rates.additional ?? 0)}.`,
   });
 
   return technician.toApiJson();

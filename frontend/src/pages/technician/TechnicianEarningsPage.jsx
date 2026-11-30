@@ -34,6 +34,7 @@ export default function TechnicianEarningsPage() {
             <dl className="tech-rate">
               <div><dt>Normal installation</dt><dd>{rates?.normal === null || rates?.normal === undefined ? 'Not set' : formatMoney(rates.normal)}</dd></div>
               <div><dt>Redo installation</dt><dd>{rates?.redo === null || rates?.redo === undefined ? 'Not set' : formatMoney(rates.redo)}</dd></div>
+              <div><dt>Device removal</dt><dd>{rates?.removal === null || rates?.removal === undefined ? 'Not set' : formatMoney(rates.removal)}</dd></div>
               <div><dt>Additional charges</dt><dd>{formatMoney(rates?.additional ?? 0)}</dd></div>
             </dl>
             <p className="tech-note">

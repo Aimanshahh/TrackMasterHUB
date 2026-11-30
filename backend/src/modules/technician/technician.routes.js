@@ -5,7 +5,6 @@ import {
   installationList,
   removalConfirm,
   removalList,
-  removalVehicles,
   engineKill,
   engineKillUnsupported,
   portalCheck,
@@ -38,6 +37,5 @@ technicianRouter.post('/jobs/:id/submit', submit);
 technicianRouter.get('/stock', stock);
 technicianRouter.get('/earnings', earnings);
 technicianRouter.get('/installations', installationList);
-technicianRouter.get('/removals/vehicles', removalVehicles);
 technicianRouter.get('/removals', removalList);
-technicianRouter.post('/removals', removalConfirm);
+technicianRouter.post('/jobs/:id/removal-confirm', removalConfirm);

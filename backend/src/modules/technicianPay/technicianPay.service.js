@@ -26,8 +26,8 @@ async function totalsFor(technicianIds) {
   ]);
 
   const map = new Map(technicianIds.map((id) => [id.toString(), {
-    earned: 0, paid: 0, installations: 0, normalCount: 0, redoCount: 0,
-    normalAmount: 0, redoAmount: 0, payments: 0,
+    earned: 0, paid: 0, installations: 0, normalCount: 0, redoCount: 0, removalCount: 0,
+    normalAmount: 0, redoAmount: 0, removalAmount: 0, payments: 0,
   }]));
 
   for (const row of earnings) {
@@ -35,6 +35,11 @@ async function totalsFor(technicianIds) {
     const entry = map.get(key);
     if (!entry) continue;
     entry.earned += row.amount;
+    if (row._id.type === 'removal') {
+      entry.removalCount += row.count;
+      entry.removalAmount += row.amount;
+      continue;
+    }
     entry.installations += row.count;
     if (row._id.type === 'redo') {
       entry.redoCount += row.count;

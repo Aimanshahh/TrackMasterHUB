@@ -99,7 +99,7 @@ const jobSchema = new mongoose.Schema(
     },
     requestType: {
       type: String,
-      enum: ['new_installation', 'follow_up'],
+      enum: ['new_installation', 'follow_up', 'removal'],
       default: 'new_installation',
     },
     vehicle: {
@@ -233,6 +233,8 @@ const jobSchema = new mongoose.Schema(
       }, { _id: false })],
       default: [],
     },
+    /** A removal job points at the installation whose device it takes off the vehicle. */
+    removalFor: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
     /** Set once the device fitted on this job has been taken off the vehicle (see DeviceRemoval). */
     deviceRemoval: {
       removal: { type: mongoose.Schema.Types.ObjectId, ref: 'DeviceRemoval' },

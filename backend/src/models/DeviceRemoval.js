@@ -8,6 +8,8 @@ import mongoose from 'mongoose';
 const deviceRemovalSchema = new mongoose.Schema(
   {
     job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', required: true, unique: true },
+    /** The removal job Operations logged and the technician confirmed. */
+    removalJob: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
     registration: { type: String, trim: true, maxlength: 40 },
     vehicleLabel: { type: String, trim: true, maxlength: 120 },
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer' },

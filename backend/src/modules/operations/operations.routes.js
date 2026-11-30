@@ -43,6 +43,10 @@ import {
   postMessageTemplate,
   postWhatsAppSend,
   postBindPortalSim,
+  getRemovalVehicles,
+  getRemovals,
+  postRemoval,
+  postRemovalCancel,
 } from './desk.controller.js';
 
 export const operationsRouter = Router();
@@ -98,6 +102,10 @@ operationsRouter.patch('/sims/:id', deskOnly, patchSim);
 operationsRouter.get('/shezz/preview', deskOnly, getShezzPreview);
 operationsRouter.post('/shezz/sync', deskOnly, postShezzSync);
 operationsRouter.post('/stock-portal/bind-sim', deskOnly, postBindPortalSim);
+operationsRouter.get('/removals/vehicles', deskOnly, getRemovalVehicles);
+operationsRouter.get('/removals', deskOnly, getRemovals);
+operationsRouter.post('/removals', deskOnly, postRemoval);
+operationsRouter.post('/removals/:id/cancel', deskOnly, postRemovalCancel);
 operationsRouter.get('/customers', deskOnly, getDeskCustomers);
 operationsRouter.get('/customers/:id', deskOnly, getDeskCustomer);
 

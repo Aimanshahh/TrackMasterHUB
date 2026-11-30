@@ -56,6 +56,7 @@ const operationsPages = [
   { match: /^\/operations\/calls/, title: 'Call logs', description: 'Robocall results received from the call provider.' },
   { match: /^\/operations\/complaints/, title: 'Complaints', description: 'Service tickets logged by the team and their resolution progress.' },
   { match: /^\/operations\/inventory/, title: 'Inventory', description: 'Device stock by IMEI and SIM stock held at each station.' },
+  { match: /^\/operations\/removals/, title: 'Removals', description: 'Devices to be taken off vehicles, and who is doing it.' },
   { match: /^\/operations\/technicians/, title: 'Technicians', description: 'Field technicians registered by operations, with their home station.' },
   { match: /^\/operations\/reviews/, title: 'Testing review', description: 'Installations submitted by technicians, with their tests and the portal readings behind them.' },
   { match: /^\/operations\/microphones/, title: 'Microphones', description: 'One-way microphone numbers, and the vehicles still waiting for one.' },
