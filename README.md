@@ -806,3 +806,9 @@ provider's real payload.
 - A device leaves a technician's stock when the technician submits the installation and appears in Vehicles Inventory (awaiting Operations approval until approved).
 - A removal is a job like an installation, without testing. Operations logs it (Removals page: pick the vehicle, assign a technician); the technician sees it under Jobs and confirms on site. Confirming puts the device and its SIM into that technician's stock, records the removal in a separate history, marks the vehicle's device as removed and creates an earning at the technician's Removal rate (set next to Normal and Redo; none if unset). One removal per installation, enforced by a unique index, so a repeat cannot add the device twice. The SIM pairing and the configured flag are left as they were.
 - Binding a SIM never marks a device configured.
+
+## Installation: who does what
+
+- Operations assigns the technician, station and schedule. Everything else on an installation is done by the technician: choosing the device and SIM from their own stock, where the device was fitted, vehicle and site details, and the three tests (battery disconnect, ignition ON/OFF, geolocation). Operations sees these on the job as read-only.
+- Engine kill is not part of this flow: it does not block submitting or approving. Its status can still be recorded on the vehicle profile.
+- The technician submits once the three tests pass; Operations checks and approves on the Testing review page.

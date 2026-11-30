@@ -16,13 +16,11 @@ const TEST_LABELS = [
   ['battery', 'Battery'],
   ['ignition', 'Ignition'],
   ['location', 'Location'],
-  ['engineKill', 'Engine kill'],
 ];
 
 function testTone(value) {
   if (value === 'verified') return 'ok';
   if (value === 'failed') return 'bad';
-  if (value === 'requested') return 'warn';
   return 'plain';
 }
 

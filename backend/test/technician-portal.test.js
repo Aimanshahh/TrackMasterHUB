@@ -70,9 +70,6 @@ test('portal tests: ignition and battery need both states, location needs a posi
   assert.equal(out.job.testing.location.status, 'verified');
   assert.equal(out.job.testing.location.latitude, 33.6);
 
-  /* Basic has no engine kill: submit works without it, and a request is refused. */
-  assert.equal(out.job.testing.engineKillApplicable, false);
-  await rejects(svc.requestEngineKillTest(actor(), id, {}), /does not include an engine kill/);
   await svc.submitForReview(actor(), id);
 
   /* Submitting takes the device out of the technician's stock and into Vehicles Inventory. */
@@ -99,34 +96,14 @@ test('portal tests: stale or missing portal readings never count', { skip }, asy
   assert.equal(out.job.testing.ignition.seenOn, false);
 });
 
-test('engine kill: standard needs a request or a "cannot fit" note; operations confirms before approval', { skip }, async () => {
+test('engine kill is not required: a Standard package is submitted and approved after the three tests alone', { skip }, async () => {
   const id = await sale('KIL-100', 'standard');
   tracking.__setTechnicianStockCache([reading({ ignitionOn: true, batteryConnected: true })]);
   await svc.runPortalCheck(actor(), id);
   tracking.__setTechnicianStockCache([reading({ ignitionOn: false, batteryConnected: false })]);
   await svc.runPortalCheck(actor(), id);
+  await rejects(svc.submitForReview(actor(), id), /geolocation/);
   await svc.saveTest(actor(), id, { location: { physicalLocation: 'Behind glovebox' } });
-
-  await rejects(svc.submitForReview(actor(), id), /engine kill/);
-  await rejects(svc.markEngineKillUnsupported(actor(), id, {}), /note/);
-
-  let out = await svc.requestEngineKillTest(actor(), id, { note: 'Called Operations' });
-  assert.equal(out.job.testing.engineKillTest.status, 'requested');
-  await svc.submitForReview(actor(), id);
-  await rejects(review.reviewInstallation(id, { decision: 'approve', restored: false }, opsActor), /restored/);
-  const done = await review.reviewInstallation(id, { decision: 'approve' }, opsActor);
-  assert.equal(done.job.testing.engineKill, 'verified');
-});
-
-test('engine kill: a vehicle that cannot take one is approved without the kill test', { skip }, async () => {
-  const id = await sale('NOK-200', 'standard');
-  tracking.__setTechnicianStockCache([reading({ ignitionOn: true })]);
-  await svc.runPortalCheck(actor(), id);
-  tracking.__setTechnicianStockCache([reading({ ignitionOn: false, batteryConnected: false })]);
-  await svc.runPortalCheck(actor(), id);
-  await svc.saveTest(actor(), id, { location: { physicalLocation: 'Dash' } });
-  const out = await svc.markEngineKillUnsupported(actor(), id, { note: 'Diesel with no relay point' });
-  assert.equal(out.job.testing.engineKillTest.status, 'not_supported');
   await svc.submitForReview(actor(), id);
   const done = await review.reviewInstallation(id, { decision: 'approve' }, opsActor);
   assert.equal(done.job.status, 'completed');

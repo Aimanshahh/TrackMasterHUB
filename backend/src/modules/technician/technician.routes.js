@@ -5,8 +5,6 @@ import {
   installationList,
   removalConfirm,
   removalList,
-  engineKill,
-  engineKillUnsupported,
   portalCheck,
   job,
   jobs,
@@ -31,8 +29,6 @@ technicianRouter.get('/jobs/:id', job);
 technicianRouter.post('/jobs/:id/stock', selectDevice);
 technicianRouter.patch('/jobs/:id/tests', recordTest);
 technicianRouter.post('/jobs/:id/portal-check', portalCheck);
-technicianRouter.post('/jobs/:id/engine-kill-request', engineKill);
-technicianRouter.post('/jobs/:id/engine-kill-unsupported', engineKillUnsupported);
 technicianRouter.post('/jobs/:id/submit', submit);
 technicianRouter.get('/stock', stock);
 technicianRouter.get('/earnings', earnings);

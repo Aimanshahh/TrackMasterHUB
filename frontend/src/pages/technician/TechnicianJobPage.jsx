@@ -4,8 +4,6 @@ import { Link, useParams } from 'react-router-dom';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useTechnicianJob } from '../../hooks/useTechnician.js';
 import {
-  markEngineKillUnsupported,
-  requestEngineKillTest,
   runTechnicianPortalCheck,
   saveTechnicianTest,
   selectTechnicianStock,
@@ -43,7 +41,6 @@ export default function TechnicianJobPage() {
   const [imei, setImei] = useState('');
   const [simNumber, setSimNumber] = useState('');
   const [place, setPlace] = useState('');
-  const [engineKillNote, setEngineKillNote] = useState('');
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState(null);
 
@@ -71,7 +68,6 @@ export default function TechnicianJobPage() {
     if (t.battery?.status !== 'verified') list.push('battery disconnect check');
     if (t.ignition?.status !== 'verified') list.push('ignition ON/OFF check');
     if (t.location?.status !== 'verified') list.push('geolocation check');
-    if (t.engineKillApplicable && !['requested', 'verified', 'not_supported'].includes(t.engineKillTest?.status)) list.push('engine kill');
     return list;
   }, [job]);
 
@@ -112,21 +108,6 @@ export default function TechnicianJobPage() {
     if (ok) setMessage({ tone: 'ok', text: 'Recorded manually because the portal does not report it for this device.' });
   }
 
-  async function cannotKill(event) {
-    event.preventDefault();
-    const ok = await run('unsupported', () => markEngineKillUnsupported(id, { note: engineKillNote }));
-    if (ok) { setEngineKillNote(''); setMessage({ tone: 'ok', text: 'Noted. Operations will see that this vehicle cannot take an engine kill.' }); }
-  }
-
-  async function requestKill(event) {
-    event.preventDefault();
-    const ok = await run('kill', () => requestEngineKillTest(id, { note: engineKillNote }));
-    if (ok) {
-      setEngineKillNote('');
-      setMessage({ tone: 'ok', text: 'Request sent to operations. They will coordinate the kill and restore test.' });
-    }
-  }
-
   async function submit(event) {
     event.preventDefault();
     const ok = await run('submit', () => submitInstallationForReview(id));
@@ -151,7 +132,6 @@ export default function TechnicianJobPage() {
 
   const telemetry = data?.telemetry;
   const review = job.testing?.review ?? {};
-  const engineKillTest = job.testing?.engineKillTest ?? {};
 
   return (
     <div className="tech-page tech-page--detail">
@@ -346,52 +326,6 @@ export default function TechnicianJobPage() {
                   </button>
                 </div>
               </form>
-            ) : null}
-          </article>
-
-          <article className={`tech-check tech-check--${job.testing?.engineKillApplicable ? toneFor(engineKillTest.status) : 'plain'}`}>
-            <header className="tech-check__head">
-              <div>
-                <h3>Engine kill</h3>
-                <p>
-                  {job.testing?.engineKillApplicable
-                    ? 'Call Operations to test it while the vehicle is stationary. Operations checks it on the portal.'
-                    : `The ${job.packageName || 'selected'} package does not include an engine kill.`}
-                </p>
-              </div>
-              <span className={`tech-pill tech-pill--${job.testing?.engineKillApplicable ? toneFor(engineKillTest.status) : 'plain'}`}>
-                {job.testing?.engineKillApplicable ? labelFor(engineKillTest.status) : 'Not in package'}
-              </span>
-            </header>
-
-            {engineKillTest.requestedAt ? (
-              <p className="tech-check__stamp">
-                {engineKillTest.status === 'not_supported' ? 'Reported' : 'Requested'} {formatDateTime(engineKillTest.requestedAt)}{engineKillTest.requestNote ? ` · ${engineKillTest.requestNote}` : ''}
-              </p>
-            ) : null}
-            {engineKillTest.verifiedAt ? (
-              <p className="tech-check__stamp">Verified by {engineKillTest.verifiedByName || 'operations'} {formatDateTime(engineKillTest.verifiedAt)}</p>
-            ) : null}
-
-            {!closed && job.testing?.engineKillApplicable && ['not_requested', 'failed'].includes(engineKillTest.status) ? (
-              <form className="tech-check__form" onSubmit={requestKill}>
-                <label className="tech-field tech-field--wide">
-                  <span>Note</span>
-                  <input type="text" value={engineKillNote} onChange={(event) => setEngineKillNote(event.target.value)} placeholder="Request note, or why this vehicle cannot take one" />
-                </label>
-                <div className="tech-check__actions">
-                  <button type="submit" className="btn btn--outline btn--small" disabled={busy === 'kill'}>
-                    {busy === 'kill' ? 'Sending…' : 'I called Operations — request test'}
-                  </button>
-                  <button type="button" className="btn btn--outline btn--small" disabled={busy === 'unsupported' || !engineKillNote.trim()} onClick={cannotKill}>
-                    Vehicle cannot take engine kill
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {engineKillTest.status === 'requested' ? (
-              <p className="tech-note">Waiting for Operations to test it. You can submit once the other checks are done.</p>
             ) : null}
           </article>
         </div>

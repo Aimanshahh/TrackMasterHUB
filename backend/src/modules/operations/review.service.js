@@ -13,7 +13,7 @@ import { notifyUser } from '../notifications/notifications.service.js';
 import Customer from '../../models/Customer.js';
 import { env } from '../../config/env.js';
 import { getDeviceTelemetry } from '../tracking/tracking.service.js';
-import { packageHasEngineKill, suggestCustomerLogin } from '../../utils/customerLogin.js';
+import { suggestCustomerLogin } from '../../utils/customerLogin.js';
 import { refreshPortals } from '../technician/portalCheck.js';
 
 /** Packages that include the one-way microphone facility. */
@@ -31,9 +31,6 @@ function testingSummary(job) {
     battery: t.battery?.status ?? 'pending',
     ignition: t.ignition?.status ?? 'pending',
     location: t.location?.status ?? 'pending',
-    engineKill: t.engineKillTest?.status ?? 'not_requested',
-    engineKillApplicable: packageHasEngineKill(job.packageKey),
-    engineKillNote: t.engineKillTest?.requestNote ?? '',
     portalCheck: { at: t.portalCheck?.at?.toISOString?.() ?? null, message: t.portalCheck?.message ?? '' },
     submittedAt: t.submittedAt?.toISOString?.() ?? null,
     submittedByName: t.submittedByName ?? '',
@@ -164,8 +161,7 @@ async function reviewInstallation(id, input, actor) {
     return { job: reviewRow(await Job.findById(job._id).populate('technician', 'name station')), earning: null };
   }
 
-  /* Approval: every required test must be verified, including the engine kill
-     test that operations performs itself. */
+  /* Approval: the technician's three tests must be verified. Engine kill is not part of this flow. */
   const missing = [];
   if (job.testing?.battery?.status !== 'verified') missing.push('battery / disconnect test');
   if (job.testing?.ignition?.status !== 'verified') missing.push('ignition test');
@@ -173,24 +169,6 @@ async function reviewInstallation(id, input, actor) {
   if (missing.length) {
     throw makeError(errorCodes.VALIDATION_ERROR, `These tests are still not verified by the technician: ${missing.join('; ')}.`);
   }
-  /* Engine kill: nothing to test on Basic/Personal, or when the technician reported the
-     vehicle cannot take one. Otherwise Operations has checked it on the portal. */
-  const kill = job.testing.engineKillTest;
-  if (packageHasEngineKill(job.packageKey) && kill.status !== 'not_supported' && kill.status !== 'verified') {
-    if (!['requested', 'failed'].includes(kill.status)) {
-      throw makeError(errorCodes.VALIDATION_ERROR, 'The engine kill test has not been requested. Ask the technician to request it or note that the vehicle cannot take one.');
-    }
-    if (input?.restored === false) {
-      throw makeError(errorCodes.VALIDATION_ERROR, 'Confirm the vehicle was restored after the engine kill test before approving.');
-    }
-    kill.status = 'verified';
-    kill.verifiedAt = now;
-    kill.verifiedByName = who;
-    kill.activated = input?.activated !== false;
-    kill.restored = true;
-    kill.note = String(input?.engineKillNote ?? '').trim().slice(0, 500);
-  }
-
   /* The customer's app login: VRN@domain with the shared starting password from the environment. */
   const customer = await Customer.findById(job.customer);
   if (customer && !customer.appLogin) {

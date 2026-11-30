@@ -647,16 +647,8 @@ export function saveTechnicianTest(id, input) {
   return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/tests`, 'PATCH', input);
 }
 
-export function requestEngineKillTest(id, input = {}) {
-  return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/engine-kill-request`, 'POST', input);
-}
-
 export function runTechnicianPortalCheck(id) {
   return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/portal-check`, 'POST', {});
-}
-
-export function markEngineKillUnsupported(id, input = {}) {
-  return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/engine-kill-unsupported`, 'POST', input);
 }
 
 export function refreshInstallationReview(id) {
