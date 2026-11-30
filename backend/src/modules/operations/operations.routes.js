@@ -42,8 +42,11 @@ import {
   postMessagePreview,
   postMessageTemplate,
   postWhatsAppSend,
-  getStockPortalReport,
   postBindPortalSim,
+  getRemovalVehicles,
+  getRemovals,
+  postRemoval,
+  postRemovalCancel,
 } from './desk.controller.js';
 
 export const operationsRouter = Router();
@@ -98,8 +101,11 @@ operationsRouter.patch('/sims/:id', deskOnly, patchSim);
 // Search-first customer lookup and profile for the desk. No prices or security briefing.
 operationsRouter.get('/shezz/preview', deskOnly, getShezzPreview);
 operationsRouter.post('/shezz/sync', deskOnly, postShezzSync);
-operationsRouter.get('/stock-portal/report', deskOnly, getStockPortalReport);
 operationsRouter.post('/stock-portal/bind-sim', deskOnly, postBindPortalSim);
+operationsRouter.get('/removals/vehicles', deskOnly, getRemovalVehicles);
+operationsRouter.get('/removals', deskOnly, getRemovals);
+operationsRouter.post('/removals', deskOnly, postRemoval);
+operationsRouter.post('/removals/:id/cancel', deskOnly, postRemovalCancel);
 operationsRouter.get('/customers', deskOnly, getDeskCustomers);
 operationsRouter.get('/customers/:id', deskOnly, getDeskCustomer);
 

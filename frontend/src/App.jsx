@@ -49,6 +49,7 @@ import SignInPage from './pages/auth/SignInPage.jsx';
 import SystemStatusPage from './pages/SystemStatusPage.jsx';
 import OperationsComplaintsPage from './pages/operations/OperationsComplaintsPage.jsx';
 import OperationsInventoryPage from './pages/operations/OperationsInventoryPage.jsx';
+import OperationsRemovalsPage from './pages/operations/OperationsRemovalsPage.jsx';
 import OperationsOverviewPage from './pages/operations/OperationsOverviewPage.jsx';
 import OperationsQueuePage from './pages/operations/OperationsQueuePage.jsx';
 import OperationsReportsPage from './pages/operations/OperationsReportsPage.jsx';
@@ -186,6 +187,7 @@ export default function App() {
             <Route path="complaints" element={<OperationsComplaintsPage />} />
             <Route path="calls" element={<CallLogsPage />} />
             <Route path="inventory" element={<OperationsInventoryPage />} />
+            <Route path="removals" element={<OperationsRemovalsPage />} />
             <Route path="technicians" element={<OperationsTechniciansPage />} />
             <Route path="reviews" element={<OperationsReviewsPage />} />
             <Route path="microphones" element={<OperationsMicrophonesPage />} />

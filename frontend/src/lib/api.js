@@ -185,10 +185,6 @@ export function runShezzSync(mappings) {
   return sendJson('/api/operations/shezz/sync', 'POST', { mappings });
 }
 
-export function fetchStockPortalReport() {
-  return apiRequest('/api/operations/stock-portal/report');
-}
-
 /* ---------------- Authentication ---------------- */
 
 export function fetchAuthStatus({ signal } = {}) {
@@ -683,12 +679,24 @@ export function fetchTechnicianRemovals({ signal } = {}) {
   return apiRequest('/api/technician/removals', { signal });
 }
 
-export function searchRemovalVehicles(q, { signal } = {}) {
-  return apiRequest(withQuery('/api/technician/removals/vehicles', { q }), { signal });
+export function confirmRemovalJob(id, input) {
+  return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/removal-confirm`, 'POST', input);
 }
 
-export function confirmDeviceRemoval(input) {
-  return sendJson('/api/technician/removals', 'POST', input);
+export function searchRemovalVehicles(q, { signal } = {}) {
+  return apiRequest(withQuery('/api/operations/removals/vehicles', { q }), { signal });
+}
+
+export function fetchRemovalJobs({ signal } = {}) {
+  return apiRequest('/api/operations/removals', { signal });
+}
+
+export function logRemovalJob(input) {
+  return sendJson('/api/operations/removals', 'POST', input);
+}
+
+export function cancelRemovalJobRecord(id) {
+  return sendJson(`/api/operations/removals/${encodeURIComponent(id)}/cancel`, 'POST', {});
 }
 
 export function bindPortalSim(imei) {

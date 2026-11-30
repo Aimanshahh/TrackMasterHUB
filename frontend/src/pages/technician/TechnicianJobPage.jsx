@@ -12,6 +12,7 @@ import {
   submitInstallationForReview,
 } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
+import TechnicianRemovalJob from './TechnicianRemovalJob.jsx';
 
 function toneFor(status) {
   if (status === 'verified') return 'ok';
@@ -146,6 +147,7 @@ export default function TechnicianJobPage() {
   }
 
   if (!job) return null;
+  if (job.requestType === 'removal') return <TechnicianRemovalJob job={job} refresh={refresh} />;
 
   const telemetry = data?.telemetry;
   const review = job.testing?.review ?? {};

@@ -43,6 +43,7 @@ function jobRow(job) {
   return {
     id: job._id.toString(),
     reference: job.reference,
+    requestType: job.requestType,
     customerName: job.customerName ?? '',
     phone: job.phone ?? '',
     vehicle: {
@@ -101,7 +102,7 @@ function hintFor(value, candidates) {
 
 async function getSummary(user) {
   const technician = await currentTechnician(user);
-  const jobs = await Job.find({ technician: technician._id, requestType: 'new_installation', status: { $in: ACTIVE_JOB_STATUSES } })
+  const jobs = await Job.find({ technician: technician._id, requestType: { $in: ['new_installation', 'removal'] }, status: { $in: ACTIVE_JOB_STATUSES } })
     .sort({ scheduledAt: 1, createdAt: 1 });
 
   const today = new Date();
@@ -131,7 +132,7 @@ async function getSummary(user) {
 
 async function listJobs(user, { status, page = 1, limit = 20 } = {}) {
   const technician = await currentTechnician(user);
-  const filter = { technician: technician._id, requestType: 'new_installation' };
+  const filter = { technician: technician._id, requestType: { $in: ['new_installation', 'removal'] } };
   if (status === 'open') filter.status = { $in: ACTIVE_JOB_STATUSES };
   else if (status && Object.keys(jobStatusLabels).includes(status)) filter.status = status;
 
@@ -544,11 +545,13 @@ async function getEarnings(user) {
   const paid = payments.reduce((sum, row) => sum + row.amount, 0);
   const normal = earnings.filter((row) => !row.reversed && row.type === 'normal');
   const redo = earnings.filter((row) => !row.reversed && row.type === 'redo');
+  const removal = earnings.filter((row) => !row.reversed && row.type === 'removal');
 
   return {
     rates: {
       normal: technician.rates?.normal ?? null,
       redo: technician.rates?.redo ?? null,
+      removal: technician.rates?.removal ?? null,
       additional: technician.rates?.additional ?? 0,
       effectiveFrom: technician.rates?.effectiveFrom?.toISOString() ?? null,
       remarks: technician.rates?.remarks ?? '',
@@ -562,6 +565,8 @@ async function getEarnings(user) {
       redoCount: redo.length,
       normalAmount: normal.reduce((sum, row) => sum + row.amount, 0),
       redoAmount: redo.reduce((sum, row) => sum + row.amount, 0),
+      removalCount: removal.length,
+      removalAmount: removal.reduce((sum, row) => sum + row.amount, 0),
       additional: earnings.filter((row) => !row.reversed).reduce((sum, row) => sum + (row.additional ?? 0), 0),
     },
     earnings: earnings.map((row) => row.toApiJson()),

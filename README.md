@@ -558,11 +558,13 @@ Every response carries `X-Request-Id`.
 | POST   | `/api/operations/whatsapp/send`   | admin, operations — adds a timeline event |
 | GET    | `/api/operations/shezz/preview`   | admin, operations — what a fetch would do |
 | POST   | `/api/operations/shezz/sync`      | admin, operations          |
-| GET    | `/api/operations/stock-portal/report` | admin, operations — read-only check of each technician's portal account against the Hub |
-| POST   | `/api/operations/stock-portal/bind-sim` | admin, operations — bind the portal's SIM to one device (never overwrites, never marks configured) |
+| POST   | `/api/operations/stock-portal/bind-sim` | admin, operations — bind the SIM the portal holds for one device (never overwrites, never marks configured) |
 | GET    | `/api/technician/installations`   | technician — installations this technician submitted |
-| GET    | `/api/technician/removals/vehicles?q=` | technician — vehicles currently carrying a device |
-| GET/POST | `/api/technician/removals`      | technician — removal history / confirm a removal (device returns to the remover's stock, once) |
+| GET    | `/api/technician/removals`        | technician — removals this technician confirmed |
+| POST   | `/api/technician/jobs/:id/removal-confirm` | technician — confirm the device is off the vehicle (device and SIM join their stock, once; pays the removal rate) |
+| GET    | `/api/operations/removals/vehicles?q=` | admin, operations — vehicles currently carrying a device |
+| GET/POST | `/api/operations/removals`      | admin, operations — list removal jobs / log one and assign a technician |
+| POST   | `/api/operations/removals/:id/cancel` | admin, operations — cancel a removal that is not done yet |
 | GET    | `/api/customers/:id/history`      | session — timeline and legacy history |
 | *      | `/api/vehicles`, `/api/calls`, `/api/certificates`, `/api/imports`, `/api/messages` | see each module's routes |
 | POST   | `/api/webhooks/robocall?token=`   | robocall provider          |
@@ -798,8 +800,9 @@ provider's real payload.
 
 ## Technician stock, installation and removal
 
-- Devices come from Shezz Traders only. The tracking portal is used to check them, never to import them.
-- Fetching from the portal (per technician account): account name and login, device IMEI, SIM number, portal device id, device name, active flag and last-seen time. Hub-only data: SIM pairing, configured flag, technician stock, installations, removals.
+- Devices come from Shezz Traders only. The Inventory Devices table shows automatically, per device, whether its IMEI is on the tracking portal ("On portal" / "Not on portal"); there is no separate check button.
+- When the portal already holds a SIM against a device that has none in the Hub, the row shows "Bind <SIM>". Otherwise Operations pairs a SIM by hand from stock. Nothing is imported from the portal.
+- Hub-only data: SIM pairing, configured flag, technician stock, installations, removals.
 - A device leaves a technician's stock when the technician submits the installation and appears in Vehicles Inventory (awaiting Operations approval until approved).
-- A removal is one confirmation by the technician: the device and its SIM return to the remover's stock, the vehicle shows the device as removed, and the record sits in a separate removal history. One removal per installation, enforced by a unique index, so a repeat cannot add the device twice. The SIM pairing and the configured flag are left as they were.
+- A removal is a job like an installation, without testing. Operations logs it (Removals page: pick the vehicle, assign a technician); the technician sees it under Jobs and confirms on site. Confirming puts the device and its SIM into that technician's stock, records the removal in a separate history, marks the vehicle's device as removed and creates an earning at the technician's Removal rate (set next to Normal and Redo; none if unset). One removal per installation, enforced by a unique index, so a repeat cannot add the device twice. The SIM pairing and the configured flag are left as they were.
 - Binding a SIM never marks a device configured.

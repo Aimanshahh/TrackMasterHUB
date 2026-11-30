@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { makeReference } from '../utils/reference.js';
 
-export const EARNING_TYPES = ['normal', 'redo'];
+export const EARNING_TYPES = ['normal', 'redo', 'removal'];
 
 /**
  * Created by the backend when an installation is approved. The technician's
@@ -103,7 +103,7 @@ technicianEarningSchema.methods.toApiJson = function () {
     customerName: this.customerName ?? '',
     vehicleRegistration: this.vehicleRegistration ?? '',
     type: this.type,
-    typeLabel: this.type === 'redo' ? 'Redo installation' : 'Normal installation',
+    typeLabel: { redo: 'Redo installation', removal: 'Device removal' }[this.type] ?? 'Normal installation',
     rate: this.rate,
     additional: this.additional ?? 0,
     amount: this.amount,
