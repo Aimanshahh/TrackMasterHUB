@@ -13,7 +13,8 @@ import { notifyUser } from '../notifications/notifications.service.js';
 import Customer from '../../models/Customer.js';
 import { env } from '../../config/env.js';
 import { getDeviceTelemetry } from '../tracking/tracking.service.js';
-import { packageHasEngineKill, suggestCustomerLogin } from '../../utils/customerLogin.js';
+import { suggestCustomerLogin } from '../../utils/customerLogin.js';
+import { engineKillNeeded } from '../../utils/packageChecklist.js';
 import { refreshPortals } from '../technician/portalCheck.js';
 
 /** Packages that include the one-way microphone facility. */
@@ -32,7 +33,7 @@ function testingSummary(job) {
     ignition: t.ignition?.status ?? 'pending',
     location: t.location?.status ?? 'pending',
     engineKill: t.engineKillTest?.status ?? 'not_requested',
-    engineKillApplicable: packageHasEngineKill(job.packageKey),
+    engineKillApplicable: engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed),
     engineKillNote: t.engineKillTest?.requestNote ?? '',
     portalCheck: { at: t.portalCheck?.at?.toISOString?.() ?? null, message: t.portalCheck?.message ?? '' },
     submittedAt: t.submittedAt?.toISOString?.() ?? null,
@@ -176,7 +177,7 @@ async function reviewInstallation(id, input, actor) {
   /* Engine kill: nothing to test on Basic/Personal, or when the technician reported the
      vehicle cannot take one. Otherwise Operations has checked it on the portal. */
   const kill = job.testing.engineKillTest;
-  if (packageHasEngineKill(job.packageKey) && kill.status !== 'not_supported' && kill.status !== 'verified') {
+  if (engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed) && kill.status !== 'not_supported' && kill.status !== 'verified') {
     if (!['requested', 'failed'].includes(kill.status)) {
       throw makeError(errorCodes.VALIDATION_ERROR, 'The engine kill test has not been requested. Ask the technician to request it or note that the vehicle cannot take one.');
     }

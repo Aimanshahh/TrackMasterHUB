@@ -33,7 +33,7 @@ const reading = (over = {}) => ({
   latitude: 33.6, longitude: 73.04, objectStatus: 'Moving', ...over,
 });
 
-async function sale(plate, packageKey) {
+async function sale(plate, packageKey, ticked = ['engine_kill_app']) {
   const { default: Device } = await import('../src/models/Device.js');
   const { default: Sim } = await import('../src/models/Sim.js');
   const imei = '350000000009999';
@@ -42,7 +42,7 @@ async function sale(plate, packageKey) {
   await Sim.create({ number: '03005559999', network: 'Jazz', station: 'Rawalpindi', status: 'assigned', technician: tech._id });
   const job = await Job.create({
     customer: ctx.customer._id, customerName: 'Basheer Ahmed', phone: '03001234567', requestType: 'new_installation',
-    vehicle: { label: 'Hilux', registration: plate, station: 'Rawalpindi' }, status: 'assigned', packageKey,
+    vehicle: { label: 'Hilux', registration: plate, station: 'Rawalpindi' }, status: 'assigned', packageKey, packageChecklist: { confirmed: ticked },
     technician: tech._id, createdBy: ctx.sales._id, quotedPrice: 20000,
   });
   await svc.selectStock(actor(), job._id.toString(), { imei, simNumber: '03005559999' });
@@ -142,7 +142,7 @@ test('admin sales board leaves out legacy imported vehicles', { skip }, async ()
   assert.ok(!board.recent.some((row) => /OLD-1/.test(JSON.stringify(row))));
 });
 
-test('package checklist: a sale is refused until everything the package includes is confirmed', { skip }, async () => {
+test('package checklist: a sale is refused until the required items are confirmed; engine kill is optional', { skip }, async () => {
   const ops = await import('../src/modules/operations/operations.service.js');
   const { default: Package } = await import('../src/models/Package.js');
   await Package.create({ key: 'premium', price: 30000 });
@@ -151,11 +151,32 @@ test('package checklist: a sale is refused until everything the package includes
     packageKey: 'premium', quotedPrice: 30000,
   };
   const as = { id: ctx.sales._id.toString(), name: 'Test Sales', role: 'salesperson' };
-  await rejects(ops.createJob(base, as), /Alerts on SIM message and WhatsApp/);
-  await rejects(ops.createJob({ ...base, packageChecklist: ['engine_kill_app'] }, as), /second device/);
-  const done = await ops.createJob({ ...base, packageChecklist: ['engine_kill_app', 'alerts_sim_whatsapp', 'advanced_locator', 'voice_two_way'] }, as);
-  const saved = done.job ?? done;
-  assert.equal(saved.packageChecklist.items.length, 4);
+  const common = ['support_24_7', 'geofence', 'battery_alerts', 'jammer_security'];
+  await rejects(ops.createJob(base, as), /24\/7 support/);
+  await rejects(ops.createJob({ ...base, packageChecklist: common }, as), /Two-way communication/);
+  const all = [...common, 'voice_two_way', 'alerts_sim_whatsapp', 'advanced_locator'];
+  const noKill = await ops.createJob({ ...base, vehicleRegistration: 'CHK-2', packageChecklist: all }, as);
+  assert.equal((noKill.job ?? noKill).testing.engineKillApplicable, false, 'engine kill not ticked: not needed');
+  const withKill = await ops.createJob({ ...base, packageChecklist: [...all, 'engine_kill_app'] }, as);
+  assert.equal((withKill.job ?? withKill).testing.engineKillApplicable, true);
+});
+
+test('engine kill is needed only for Standard, Premium or Customize with the sale ticked, and a submit without it needs no kill request', { skip }, async () => {
+  const { engineKillNeeded } = await import('../src/utils/packageChecklist.js');
+  assert.equal(engineKillNeeded('standard', ['engine_kill_app']), true);
+  assert.equal(engineKillNeeded('standard', ['geofence']), false);
+  assert.equal(engineKillNeeded('basic', ['engine_kill_app']), false);
+  assert.equal(engineKillNeeded('customize', ['engine_kill_app']), true);
+
+  const id = await sale('KIL-300', 'standard', ['geofence']);
+  tracking.__setTechnicianStockCache([reading({ ignitionOn: true, batteryConnected: true })]);
+  await svc.runPortalCheck(actor(), id);
+  tracking.__setTechnicianStockCache([reading({ ignitionOn: false, batteryConnected: false })]);
+  await svc.runPortalCheck(actor(), id);
+  await svc.saveTest(actor(), id, { location: { physicalLocation: 'Dash' } });
+  await rejects(svc.requestEngineKillTest(actor(), id, {}), /does not include an engine kill/);
+  await svc.submitForReview(actor(), id);
+  assert.equal((await review.reviewInstallation(id, { decision: 'approve' }, opsActor)).job.status, 'completed');
 });
 
 test('accounts: the admin links a technician login to the record Operations created and can reset a password', { skip }, async () => {

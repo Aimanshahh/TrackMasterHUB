@@ -356,11 +356,11 @@ export default function TechnicianJobPage() {
                 <p>
                   {job.testing?.engineKillApplicable
                     ? 'Call Operations to test it while the vehicle is stationary. Operations checks it on the portal.'
-                    : `The ${job.packageName || 'selected'} package does not include an engine kill.`}
+                    : 'Engine kill was not included in this sale, so there is nothing to test.'}
                 </p>
               </div>
               <span className={`tech-pill tech-pill--${job.testing?.engineKillApplicable ? toneFor(engineKillTest.status) : 'plain'}`}>
-                {job.testing?.engineKillApplicable ? labelFor(engineKillTest.status) : 'Not in package'}
+                {job.testing?.engineKillApplicable ? labelFor(engineKillTest.status) : 'Not included'}
               </span>
             </header>
 

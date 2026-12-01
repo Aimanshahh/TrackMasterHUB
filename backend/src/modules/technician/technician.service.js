@@ -10,7 +10,7 @@ import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { getDeviceTelemetry } from '../tracking/tracking.service.js';
-import { packageHasEngineKill } from '../../utils/customerLogin.js';
+import { engineKillNeeded } from '../../utils/packageChecklist.js';
 import { applyTelemetry, refreshPortals, settleTests } from './portalCheck.js';
 
 const ACTIVE_JOB_STATUSES = ['assigned', 'scheduled', 'in_progress'];
@@ -374,8 +374,8 @@ async function markEngineKillUnsupported(user, id, input) {
   if (job.status === 'completed' || job.status === 'cancelled') {
     throw makeError(errorCodes.CONFLICT, 'This installation is closed.', 409);
   }
-  if (!packageHasEngineKill(job.packageKey)) {
-    throw makeError(errorCodes.CONFLICT, 'This package does not include an engine kill, so nothing needs recording.', 409);
+  if (!engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed)) {
+    throw makeError(errorCodes.CONFLICT, 'This sale does not include an engine kill, so nothing needs recording.', 409);
   }
   const note = String(input?.note ?? '').trim().slice(0, 500);
   if (!note) throw makeError(errorCodes.VALIDATION_ERROR, 'Add a note explaining why this vehicle cannot take an engine kill.');
@@ -407,8 +407,8 @@ async function requestEngineKillTest(user, id, input) {
     throw makeError(errorCodes.CONFLICT, 'This installation is closed.', 409);
   }
 
-  if (!packageHasEngineKill(job.packageKey)) {
-    throw makeError(errorCodes.CONFLICT, 'This package does not include an engine kill.', 409);
+  if (!engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed)) {
+    throw makeError(errorCodes.CONFLICT, 'This sale does not include an engine kill.', 409);
   }
 
   const now = new Date();
@@ -455,7 +455,7 @@ async function submitForReview(user, id) {
   if (job.testing?.battery?.status !== 'verified') missing.push('battery disconnect check (use "Check now" while disconnecting and reconnecting the battery)');
   if (job.testing?.ignition?.status !== 'verified') missing.push('ignition check (the portal must see ignition ON and OFF)');
   if (job.testing?.location?.status !== 'verified') missing.push('geolocation check (the portal must report a position and you must enter where it was fitted)');
-  if (packageHasEngineKill(job.packageKey) && !['requested', 'verified', 'not_supported'].includes(job.testing?.engineKillTest?.status)) {
+  if (engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed) && !['requested', 'verified', 'not_supported'].includes(job.testing?.engineKillTest?.status)) {
     missing.push('engine kill (call Operations to test it, or note that this vehicle cannot take one)');
   }
   if (missing.length) {

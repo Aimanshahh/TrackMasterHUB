@@ -2,8 +2,7 @@ import mongoose from 'mongoose';
 import { refreshCustomerCategory } from '../utils/customerCategory.js';
 import { makeReference } from '../utils/reference.js';
 import { PACKAGE_KEYS, packageCatalog } from './Package.js';
-import { confirmedItems } from '../utils/packageChecklist.js';
-import { packageHasEngineKill } from '../utils/customerLogin.js';
+import { confirmedItems, engineKillNeeded } from '../utils/packageChecklist.js';
 import { CHECKLIST_KEYS, ENGINE_KILL_STATUSES, completionStatus, engineKillLabels } from '../utils/installation.js';
 
 export const JOB_STATUSES = [
@@ -463,7 +462,7 @@ function testingJson(job) {
       lastSeenAt: t.portalCheck?.lastSeenAt?.toISOString?.() ?? null,
       message: t.portalCheck?.message ?? '',
     },
-    engineKillApplicable: packageHasEngineKill(job.packageKey),
+    engineKillApplicable: engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed),
     engineKillTest: {
       status: t.engineKillTest?.status ?? 'not_requested',
       requestedAt: t.engineKillTest?.requestedAt?.toISOString?.() ?? null,

@@ -128,7 +128,7 @@ export default function IntakeDrawer({ open, onClose, onSaved }) {
 
   function choosePackage(id, pkg) {
     setVehicles((current) => current.map((vehicle) => (
-      vehicle.id === id ? { ...vehicle, packageKey: pkg.key, quotedPrice: pkg.price ?? '', checklist: vehicle.packageKey === pkg.key ? vehicle.checklist : [] } : vehicle
+      vehicle.id === id ? { ...vehicle, packageKey: pkg.key, quotedPrice: pkg.price ?? '', checklist: vehicle.packageKey === pkg.key ? vehicle.checklist : (pkg.checklist ?? []).filter((item) => !item.unchecked).map((item) => item.key) } : vehicle
     )));
   }
 
@@ -171,7 +171,7 @@ export default function IntakeDrawer({ open, onClose, onSaved }) {
           setError(`${label}Enter the price you quoted the customer.`);
           return;
         }
-        const unticked = (pkg.checklist ?? []).filter((item) => !vehicle.checklist.includes(item.key));
+        const unticked = (pkg.checklist ?? []).filter((item) => !item.optional && !vehicle.checklist.includes(item.key));
         if (unticked.length) {
           setError(`${label}Confirm with the customer first: ${unticked.map((item) => item.label).join('; ')}.`);
           return;
@@ -460,11 +460,11 @@ export default function IntakeDrawer({ open, onClose, onSaved }) {
                       </label>
                   {(pkg?.checklist ?? []).length ? (
                     <fieldset className="pkg-check field--full">
-                      <legend className="field__label">Confirm with the customer <i>All required</i></legend>
+                      <legend className="field__label">Included in this package</legend>
                       {pkg.checklist.map((item) => (
                         <label className="pkg-check__row" key={item.key}>
                           <input type="checkbox" checked={vehicle.checklist.includes(item.key)} onChange={() => toggleCheck(vehicle.id, item.key)} disabled={saving} />
-                          <span>{item.label}</span>
+                          <span>{item.label}{item.optional ? <small> (optional)</small> : null}</span>
                         </label>
                       ))}
                     </fieldset>

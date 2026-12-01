@@ -536,7 +536,14 @@ async function updateJob(id, input, actor) {
   if (input.engineKill !== undefined) engineKillTouched = applyEngineKill(job, input.engineKill, actor);
 
   /* Status */
-  const nextStatus = input.status ?? job.status;
+  /* Giving an unassigned job to a technician makes it Assigned, so it shows in their open list;
+     taking the technician off an assigned job puts it back in the unassigned queue. */
+  let autoStatus = job.status;
+  if (input.technicianId !== undefined) {
+    if (job.technician && job.status === 'unassigned') autoStatus = 'assigned';
+    if (!job.technician && ['assigned', 'scheduled'].includes(job.status)) autoStatus = 'unassigned';
+  }
+  const nextStatus = input.status ?? autoStatus;
 
   if (nextStatus !== previousStatus && ['assigned', 'scheduled', 'in_progress', 'completed'].includes(nextStatus) && !job.technician) {
     throw makeError(errorCodes.VALIDATION_ERROR, 'Assign a technician before moving this job forward.');
