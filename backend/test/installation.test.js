@@ -48,7 +48,7 @@ async function newSale(plate) {
     vehicleRegistration: plate,
     station: 'Rawalpindi',
     packageKey: 'basic',
-    packageChecklist: ['engine_kill_call'],
+    packageChecklist: ['engine_kill_call', 'support_24_7', 'geofence', 'battery_alerts', 'jammer_security'],
     quotedPrice: 20000,
   }, { id: ctx.sales._id.toString(), role: 'salesperson' });
 }

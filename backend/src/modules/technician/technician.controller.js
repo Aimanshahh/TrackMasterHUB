@@ -4,6 +4,8 @@ import {
   getStock,
   getSummary,
   listJobs,
+  markEngineKillUnsupported,
+  requestEngineKillTest,
   runPortalCheck,
   saveTest,
   selectStock,
@@ -40,9 +42,21 @@ async function recordTest(req, res, next) {
   } catch (error) { next(error); }
 }
 
+async function engineKill(req, res, next) {
+  try {
+    return res.json({ data: await requestEngineKillTest(req.user, req.params.id, req.body ?? {}) });
+  } catch (error) { next(error); }
+}
+
 async function portalCheck(req, res, next) {
   try {
     return res.json({ data: await runPortalCheck(req.user, req.params.id) });
+  } catch (error) { next(error); }
+}
+
+async function engineKillUnsupported(req, res, next) {
+  try {
+    return res.json({ data: await markEngineKillUnsupported(req.user, req.params.id, req.body ?? {}) });
   } catch (error) { next(error); }
 }
 
@@ -76,4 +90,4 @@ async function installationList(req, res, next) {
   try { return res.json({ data: await listInstallations(req.user) }); } catch (error) { next(error); }
 }
 
-export { removalConfirm, removalList, installationList, summary, jobs, job, selectDevice, recordTest, portalCheck, submit, stock, earnings };
+export { removalConfirm, removalList, installationList, summary, jobs, job, selectDevice, recordTest, engineKill, portalCheck, engineKillUnsupported, submit, stock, earnings };

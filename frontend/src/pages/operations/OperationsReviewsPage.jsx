@@ -13,6 +13,7 @@ const TEST_ROWS = [
   ['battery', 'Battery disconnect'],
   ['ignition', 'Ignition ON/OFF'],
   ['location', 'Installation geolocation'],
+  ['engineKill', 'Engine kill / restore'],
 ];
 
 function tone(status) {
@@ -35,6 +36,8 @@ export default function OperationsReviewsPage() {
   const [state, setState] = useState({ status: 'loading', rows: [], meta: null, error: null });
   const [selectedId, setSelectedId] = useState(null);
   const [note, setNote] = useState('');
+  const [activated, setActivated] = useState(true);
+  const [restored, setRestored] = useState(true);
   const [scheduleAt, setScheduleAt] = useState('');
   const [scheduleReason, setScheduleReason] = useState('');
   const [busy, setBusy] = useState('');
@@ -72,7 +75,7 @@ export default function OperationsReviewsPage() {
     setBusy(decision);
     setFeedback(null);
     try {
-      await reviewInstallation(selected.id, { decision, note });
+      await reviewInstallation(selected.id, { decision, note, activated, restored });
       setNote('');
       await load();
       setFeedback({ tone: 'ok', text: decision === 'approve' ? 'Installation approved. The technician earning was created from their rate.' : 'Sent back to the technician.' });
@@ -201,7 +204,11 @@ export default function OperationsReviewsPage() {
                       <td>{title}</td>
                       <td><span className={`field-chip field-chip--${tone(selected.testing[key])}`}>{label(selected.testing[key])}</span></td>
                       <td className="field-table__muted">
-                        {'Checked against the portal reading'}
+                        {key === 'engineKill'
+                          ? !selected.testing.engineKillApplicable ? 'Not in this package'
+                            : selected.testing[key] === 'not_supported' ? `Technician: cannot fit${selected.testing.engineKillNote ? ` — ${selected.testing.engineKillNote}` : ''}`
+                            : selected.testing[key] === 'verified' ? 'Recorded by operations' : 'Test with the technician, check the portal, then approve'
+                          : 'Checked against the portal reading'}
                       </td>
                     </tr>
                   ))}
@@ -235,6 +242,12 @@ export default function OperationsReviewsPage() {
                   {selected.suggestedLogin ? (
                     <p className="field-note">Customer app login created on approval: <strong>{selected.suggestedLogin}</strong></p>
                   ) : null}
+
+                  <div className="field-engine-kill" hidden={!selected.testing.engineKillApplicable || selected.testing.engineKill === 'not_supported'}>
+                    <label><input type="checkbox" checked={activated} onChange={(event) => setActivated(event.target.checked)} /> Engine kill activated</label>
+                    <label><input type="checkbox" checked={restored} onChange={(event) => setRestored(event.target.checked)} /> Vehicle restored</label>
+                    <p className="field-note">Only test the engine kill with the vehicle stationary. A test that was not restored blocks approval.</p>
+                  </div>
 
                   <label className="field-field">
                     <span>Note to the technician</span>

@@ -19,7 +19,7 @@ after(async () => { if (hasDb) await closeTestDb(); });
 
 const sell = (plate, packageKey, quotedPrice) => ops.createJob({
   customerId: ctx.customer._id.toString(), vehicleLabel: 'Car', vehicleRegistration: plate, station: 'Lahore',
-  packageKey, quotedPrice, packageChecklist: packageKey === 'basic' ? ['engine_kill_call'] : ['engine_kill_app', 'one_way_voice'],
+  packageKey, quotedPrice, packageChecklist: packageKey === 'basic' ? ['engine_kill_call', 'support_24_7', 'geofence', 'battery_alerts', 'jammer_security'] : ['engine_kill_app', 'one_way_voice', 'support_24_7', 'geofence', 'battery_alerts', 'jammer_security'],
 }, { id: ctx.sales._id.toString(), name: 'Sales', role: 'salesperson' });
 
 const statusOf = (out) => (out.job ?? out).approvalStatus;

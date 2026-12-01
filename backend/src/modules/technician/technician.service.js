@@ -10,6 +10,7 @@ import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { getDeviceTelemetry } from '../tracking/tracking.service.js';
+import { engineKillNeeded } from '../../utils/packageChecklist.js';
 import { applyTelemetry, refreshPortals, settleTests } from './portalCheck.js';
 
 const ACTIVE_JOB_STATUSES = ['assigned', 'scheduled', 'in_progress'];
@@ -65,6 +66,7 @@ function jobRow(job) {
       battery: job.testing?.battery?.status ?? 'pending',
       ignition: job.testing?.ignition?.status ?? 'pending',
       location: job.testing?.location?.status ?? 'pending',
+      engineKill: job.testing?.engineKillTest?.status ?? 'not_requested',
     },
     completedAt: job.completedAt?.toISOString() ?? null,
     address: job.installation?.address ?? '',
@@ -366,7 +368,78 @@ async function saveTest(user, id, input) {
 }
 
 /** The technician states this vehicle cannot take an engine kill. */
+async function markEngineKillUnsupported(user, id, input) {
+  const technician = await currentTechnician(user);
+  const job = await loadJob(technician, id);
+  if (job.status === 'completed' || job.status === 'cancelled') {
+    throw makeError(errorCodes.CONFLICT, 'This installation is closed.', 409);
+  }
+  if (!engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed)) {
+    throw makeError(errorCodes.CONFLICT, 'This sale does not include an engine kill, so nothing needs recording.', 409);
+  }
+  const note = String(input?.note ?? '').trim().slice(0, 500);
+  if (!note) throw makeError(errorCodes.VALIDATION_ERROR, 'Add a note explaining why this vehicle cannot take an engine kill.');
+
+  const now = new Date();
+  Object.assign(job.testing.engineKillTest, {
+    status: 'not_supported',
+    requestNote: note,
+    requestedAt: now,
+    requestedByName: nameOf(user),
+  });
+  job.history.push({
+    status: job.status,
+    kind: 'engine_kill',
+    note: `Technician reported this vehicle cannot take an engine kill — ${note}`,
+    at: now,
+    by: user.id,
+    byName: nameOf(user),
+  });
+  await job.save();
+  return getJob(user, id);
+}
+
 /** Engine immobilization is only ever requested here; operations performs it. */
+async function requestEngineKillTest(user, id, input) {
+  const technician = await currentTechnician(user);
+  const job = await loadJob(technician, id);
+  if (job.status === 'completed' || job.status === 'cancelled') {
+    throw makeError(errorCodes.CONFLICT, 'This installation is closed.', 409);
+  }
+
+  if (!engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed)) {
+    throw makeError(errorCodes.CONFLICT, 'This sale does not include an engine kill.', 409);
+  }
+
+  const now = new Date();
+  job.testing.engineKillTest.status = 'requested';
+  job.testing.engineKillTest.requestedAt = now;
+  job.testing.engineKillTest.requestedByName = nameOf(user);
+  job.testing.engineKillTest.requestNote = String(input?.note ?? '').trim().slice(0, 500);
+
+  job.history.push({
+    status: job.status,
+    kind: 'engine_kill',
+    note: `Engine kill test requested by the technician${job.testing.engineKillTest.requestNote ? ` — ${job.testing.engineKillTest.requestNote}` : ''}.`,
+    at: now,
+    by: user.id,
+    byName: nameOf(user),
+  });
+  await job.save();
+
+  const operations = await User.find({ role: 'operations', active: true }).select('_id');
+  await Promise.all(operations.map((person) => notifyUser({
+    userId: person._id,
+    type: 'installation.submitted',
+    title: `Engine kill test requested · ${job.reference}`,
+    body: `${job.customerName ?? 'Customer'} · ${job.vehicle?.registration ?? 'vehicle'} — coordinate the kill and restore test with the technician.`,
+    link: '/operations/reviews',
+    meta: { reference: job.reference, recordId: job._id.toString(), status: 'engine_kill_requested', station: job.vehicle?.station ?? '' },
+  })));
+
+  return getJob(user, id);
+}
+
 /** Submitting sends the installation to Operations; the technician cannot approve it. */
 async function submitForReview(user, id) {
   const technician = await currentTechnician(user);
@@ -382,6 +455,9 @@ async function submitForReview(user, id) {
   if (job.testing?.battery?.status !== 'verified') missing.push('battery disconnect check (use "Check now" while disconnecting and reconnecting the battery)');
   if (job.testing?.ignition?.status !== 'verified') missing.push('ignition check (the portal must see ignition ON and OFF)');
   if (job.testing?.location?.status !== 'verified') missing.push('geolocation check (the portal must report a position and you must enter where it was fitted)');
+  if (engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed) && !['requested', 'verified', 'not_supported'].includes(job.testing?.engineKillTest?.status)) {
+    missing.push('engine kill (call Operations to test it, or note that this vehicle cannot take one)');
+  }
   if (missing.length) {
     throw makeError(errorCodes.VALIDATION_ERROR, `Still needed before submitting: ${missing.join('; ')}.`);
   }
@@ -506,6 +582,8 @@ export {
   selectStock,
   saveTest,
   runPortalCheck,
+  markEngineKillUnsupported,
+  requestEngineKillTest,
   submitForReview,
   getStock,
   getEarnings,

@@ -810,5 +810,6 @@ provider's real payload.
 ## Installation: who does what
 
 - Operations assigns the technician, station and schedule. Everything else on an installation is done by the technician: choosing the device and SIM from their own stock, where the device was fitted, vehicle and site details, and the three tests (battery disconnect, ignition ON/OFF, geolocation). Operations sees these on the job as read-only.
-- Engine kill is not part of this flow: it does not block submitting or approving. Its status can still be recorded on the vehicle profile.
+- Engine kill is needed only when the package is Standard, Premium or Customize and the salesperson ticked "Engine kill from the app" in the sale. After the three tests pass, the technician requests it from Operations; Operations tests it as they see fit, and then the usual submit and approval flow continues. If the vehicle cannot take an engine kill, or the sale did not include it, the job shows that instead ("Not included" / cannot fit). It is never entered on the Operations job screen.
+- Sales package checks are pre-ticked: 24/7 support, geofence, battery notifications and jammer security in every package. Standard adds engine kill (optional) and one-way communication; Premium adds engine kill (optional) and two-way communication.
 - The technician submits once the three tests pass; Operations checks and approves on the Testing review page.
