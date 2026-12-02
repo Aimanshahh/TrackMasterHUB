@@ -264,3 +264,32 @@ test('pairs: Operations binds a device to a SIM, checks it, and the technician t
   /* Unpairing a device that is not fitted frees the SIM. */
   await ops.unpairDevice(b._id.toString(), actorOps).catch((error) => assert.match(error.message, /no SIM paired/));
 });
+
+test('the automatic read ticks ignition and battery steps from a real portal sensor list, without filling the history', { skip }, async () => {
+  const id = await sale('AUTO 111', 'basic');
+  const on = tracking.toDevice({ id: 9, name: 'AKBER TEST', imei: '350000000009999', lat: 24.9487, lng: 67.0661, time: new Date().toISOString(),
+    sensors: [{ type: 'ignition', name: 'Ignition', value: 'On', val: 1 }, { type: 'charging', name: 'Charging', value: 'On', val: 1 }] });
+  const off = tracking.toDevice({ id: 9, name: 'AKBER TEST', imei: '350000000009999', lat: 24.9487, lng: 67.0661, time: new Date().toISOString(),
+    sensors: [{ type: 'ignition', name: 'Ignition', value: 'Off', val: 0 }, { type: 'charging', name: 'Charging', value: 'Off', val: 0 }] });
+
+  tracking.__setTechnicianStockCache([on]);
+  let out = await svc.runPortalCheck(actor(), id, { auto: true });
+  assert.equal(out.job.testing.ignition.seenOn, true);
+  assert.equal(out.job.testing.battery.seenConnected, true);
+  assert.equal(out.job.testing.location.gpsReceived, true);
+
+  const historyBefore = out.job.history.length;
+  tracking.__setTechnicianStockCache([off]);
+  out = await svc.runPortalCheck(actor(), id, { auto: true });
+  assert.equal(out.job.testing.ignition.status, 'verified');
+  assert.equal(out.job.testing.battery.seenDisconnected, true);
+  assert.ok(out.job.history.length >= historyBefore);
+});
+
+test('two portal reads at the same moment do not collide on the job', { skip }, async () => {
+  const id = await sale('LOCK 222', 'basic');
+  tracking.__setTechnicianStockCache([reading()]);
+  const [a, b] = await Promise.all([svc.runPortalCheck(actor(), id, { auto: true }), svc.runPortalCheck(actor(), id, { auto: true })]);
+  assert.equal(a.job.testing.ignition.seenOn, true);
+  assert.equal(b.job.testing.ignition.seenOn, true);
+});

@@ -104,3 +104,4 @@
   .tj-readings { grid-template-columns: repeat(4, 1fr); }
   .tj-btn { width: auto; min-width: 220px; justify-self: start; }
 }
+.tj-hint--error { color: var(--brand-deep); }
