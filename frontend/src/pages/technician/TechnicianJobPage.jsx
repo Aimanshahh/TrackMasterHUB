@@ -63,7 +63,9 @@ export default function TechnicianJobPage() {
 
   const [imei, setImei] = useState('');
   const [simNumber, setSimNumber] = useState('');
-  const [place, setPlace] = useState('');
+  const [vehicleType, setVehicleType] = useState('');
+  const [spot, setSpot] = useState('');
+  const [otherSpot, setOtherSpot] = useState('');
   const [engineKillNote, setEngineKillNote] = useState('');
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState(null);
@@ -72,7 +74,15 @@ export default function TechnicianJobPage() {
     if (!job) return;
     setImei(job.deviceImei ?? '');
     setSimNumber(job.simNumber ?? '');
-    setPlace(job.testing?.location?.physicalLocation ?? '');
+    const saved = job.testing?.location;
+    setVehicleType(saved?.vehicleType ?? '');
+    if (saved?.fittingSpot === 'other') {
+      setSpot('other');
+      setOtherSpot((saved.physicalLocation ?? '').split(' · ').slice(1).join(' · '));
+    } else {
+      setSpot(saved?.fittingSpot ?? '');
+      setOtherSpot('');
+    }
   }, [job?.deviceImei, job?.simNumber, job?.id]);
 
   const pairedDevice = (data?.stock?.devices ?? []).find((device) => device.imei === imei.trim());
@@ -164,7 +174,7 @@ export default function TechnicianJobPage() {
 
   async function saveLocation(event) {
     event.preventDefault();
-    const ok = await run('location', () => saveTechnicianTest(id, { location: { physicalLocation: place } }));
+    const ok = await run('location', () => saveTechnicianTest(id, { location: { vehicleType, spot, other: otherSpot } }));
     if (ok) setMessage({ tone: 'ok', text: 'Fitting location saved.' });
   }
 
@@ -411,15 +421,50 @@ export default function TechnicianJobPage() {
         </div>
         <Steps items={[
           { label: 'Position received', hint: 'The portal shows a location', done: Boolean(t.location?.gpsReceived) },
-          { label: 'Fitting place added', hint: 'Where the device sits in the vehicle', done: Boolean(t.location?.physicalLocation) },
+          { label: 'Fitting place added', hint: t.location?.physicalLocation || 'Pick the vehicle, then the place', done: Boolean(t.location?.physicalLocation) },
         ]} />
         {!closed ? (
           <form className="tj-form tj-form--inline" onSubmit={saveLocation}>
+            <fieldset className="tj-types">
+              <legend>1. What is the vehicle?</legend>
+              {(data?.fittingOptions ?? []).map((type) => (
+                <label key={type.key} className={vehicleType === type.key ? 'is-on' : ''}>
+                  <input
+                    type="radio"
+                    name="vehicle-type"
+                    value={type.key}
+                    checked={vehicleType === type.key}
+                    onChange={() => { setVehicleType(type.key); setSpot(''); setOtherSpot(''); }}
+                  />
+                  <span className="tj-types__icon" aria-hidden="true">{{ motorcycle: '🏍️', car: '🚗', truck: '🚚' }[type.key]}</span>
+                  <span>{type.label}</span>
+                </label>
+              ))}
+            </fieldset>
+
             <label className="tj-field">
-              <span>Where the device was fitted</span>
-              <input type="text" value={place} onChange={(event) => setPlace(event.target.value)} placeholder="e.g. behind the glovebox" />
+              <span>2. Where was the device fitted?</span>
+              <select value={spot} onChange={(event) => setSpot(event.target.value)} disabled={!vehicleType}>
+                <option value="">{vehicleType ? 'Choose a place' : 'Choose the vehicle first'}</option>
+                {(data?.fittingOptions ?? []).find((type) => type.key === vehicleType)?.spots.map((place) => (
+                  <option key={place} value={place}>{place}</option>
+                ))}
+                {vehicleType ? <option value="other">Somewhere else (write it)</option> : null}
+              </select>
             </label>
-            <button type="submit" className="btn btn--outline btn--small tj-btn" disabled={busy === 'location' || !place.trim()}>
+
+            {spot === 'other' ? (
+              <label className="tj-field">
+                <span>Write the place</span>
+                <input type="text" value={otherSpot} onChange={(event) => setOtherSpot(event.target.value)} placeholder="e.g. inside the roof console" maxLength={200} />
+              </label>
+            ) : null}
+
+            <button
+              type="submit"
+              className="btn btn--outline btn--small tj-btn"
+              disabled={busy === 'location' || !vehicleType || !spot || (spot === 'other' && !otherSpot.trim())}
+            >
               {busy === 'location' ? 'Saving…' : 'Save place'}
             </button>
           </form>

@@ -1,3 +1,4 @@
+import { describeFitting, VEHICLE_TYPES } from '../../utils/fittingSpots.js';
 import Device, { USABLE_DEVICE_STATUSES } from '../../models/Device.js';
 import Job, { jobStatusLabels } from '../../models/Job.js';
 import Sim from '../../models/Sim.js';
@@ -167,6 +168,7 @@ async function getJob(user, id) {
     /* Money is never sent to the technician's portal. */
     job: job.toApiJson({ includeFinancials: false }),
     telemetry: job.deviceImei ? getDeviceTelemetry(job.deviceImei) : null,
+    fittingOptions: VEHICLE_TYPES,
     stock: {
       devices: devices.filter((device) => !device.job || device.job.toString() === job._id.toString()).map((device) => ({
         id: device._id.toString(),
@@ -356,9 +358,12 @@ async function saveTest(user, id, input) {
   const target = job.testing[key];
 
   if (key === 'location') {
-    const address = String(payload.physicalLocation ?? '').trim().slice(0, 400);
-    if (!address) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the physical location where the device was fitted.');
+    const fitting = describeFitting({ vehicleType: payload.vehicleType, spot: payload.spot, other: payload.other });
+    if (fitting.error) throw makeError(errorCodes.VALIDATION_ERROR, fitting.error);
+    const address = fitting.text;
     target.physicalLocation = address;
+    target.vehicleType = fitting.vehicleType;
+    target.fittingSpot = fitting.fittingSpot;
     target.note = String(payload.note ?? target.note ?? '').trim().slice(0, 500);
     job.installation.address = address;
     if (!job.installation.placement) job.installation.placement = 'Recorded during installation';

@@ -243,10 +243,10 @@ export default function OperationsReviewsPage() {
                     <p className="field-note">Customer app login created on approval: <strong>{selected.suggestedLogin}</strong></p>
                   ) : null}
 
-                  <div className="field-engine-kill" hidden={!selected.testing.engineKillApplicable || selected.testing.engineKill === 'not_supported'}>
+                  <div className="field-engine-kill" hidden={!selected.testing.engineKillApplicable || !['requested', 'failed'].includes(selected.testing.engineKill)}>
                     <label><input type="checkbox" checked={activated} onChange={(event) => setActivated(event.target.checked)} /> Engine kill activated</label>
-                    <label><input type="checkbox" checked={restored} onChange={(event) => setRestored(event.target.checked)} /> Vehicle restored</label>
-                    <p className="field-note">Only test the engine kill with the vehicle stationary. A test that was not restored blocks approval.</p>
+                    <label><input type="checkbox" checked={restored} onChange={(event) => setRestored(event.target.checked)} /> Engine switched back on (vehicle can drive again)</label>
+                    <p className="field-note">Only test the engine kill with the vehicle stationary. If the engine was not switched back on, approval is blocked.</p>
                   </div>
 
                   <label className="field-field">
