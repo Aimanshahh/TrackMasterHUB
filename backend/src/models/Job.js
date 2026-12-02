@@ -147,6 +147,8 @@ const jobSchema = new mongoose.Schema(
       location: {
         status: { type: String, enum: ['pending', 'verified', 'failed'], default: 'pending' },
         physicalLocation: { type: String, trim: true, maxlength: 400, default: '' },
+        vehicleType: { type: String, enum: ['', 'motorcycle', 'car', 'truck'], default: '' },
+        fittingSpot: { type: String, trim: true, maxlength: 200, default: '' },
         latitude: { type: Number, default: null },
         longitude: { type: Number, default: null },
         gpsReceived: { type: Boolean, default: null },
@@ -455,6 +457,8 @@ function testingJson(job) {
     location: {
       ...read(t.location),
       physicalLocation: t.location?.physicalLocation ?? '',
+      vehicleType: t.location?.vehicleType ?? '',
+      fittingSpot: t.location?.fittingSpot ?? '',
       latitude: t.location?.latitude ?? null,
       longitude: t.location?.longitude ?? null,
       gpsReceived: t.location?.gpsReceived ?? null,
