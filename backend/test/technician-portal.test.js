@@ -321,3 +321,13 @@ test('the fitting place is chosen by vehicle type, or written when it is somewhe
   assert.equal(out.job.testing.location.fittingSpot, 'other');
   assert.ok(out.fittingOptions.find((type) => type.key === 'truck').spots.length === 10);
 });
+
+test('the portal address is kept as the landmark, not just coordinates', { skip }, async () => {
+  const id = await sale('LAND 555', 'basic');
+  tracking.__setTechnicianStockCache([reading({ address: 'Hawksbay Scheme 42, Karachi District, Sindh, Pakistan' })]);
+  const out = await svc.runPortalCheck(actor(), id);
+  assert.equal(out.job.testing.location.landmark, 'Hawksbay Scheme 42, Karachi District, Sindh, Pakistan');
+  tracking.__setTechnicianStockCache([reading({ address: '-' })]);
+  const again = await svc.runPortalCheck(actor(), id);
+  assert.equal(again.job.testing.location.landmark, 'Hawksbay Scheme 42, Karachi District, Sindh, Pakistan', 'a blank address never wipes a known one');
+});
