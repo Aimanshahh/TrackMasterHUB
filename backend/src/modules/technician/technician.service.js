@@ -157,7 +157,7 @@ async function getJob(user, id) {
   const [devices, sims] = await Promise.all([
     Device.find({ technician: technician._id, status: { $in: USABLE_DEVICE_STATUSES } })
       .sort({ imei: 1 })
-      .select('imei model status installedAt'),
+      .select('imei model status installedAt simNumber configured job'),
     Sim.find({ technician: technician._id, status: { $in: USABLE_DEVICE_STATUSES } })
       .sort({ number: 1 })
       .select('number operator status iccid'),
@@ -173,6 +173,8 @@ async function getJob(user, id) {
         imei: device.imei,
         model: device.model ?? '',
         status: device.status,
+        simNumber: device.simNumber ?? '',
+        configured: Boolean(device.configured),
       })),
       sims: sims.filter((sim) => !sim.job || sim.job.toString() === job._id.toString()).map((sim) => ({
         id: sim._id.toString(),
@@ -284,7 +286,7 @@ async function selectStock(user, id, input) {
  * Reads the installed device from the tracking portal by its IMEI. Location,
  * ignition and battery disconnect are portal results, never typed in.
  */
-async function runPortalCheck(user, id) {
+async function runPortalCheck(user, id, { auto = false } = {}) {
   const technician = await currentTechnician(user);
   const job = await loadJob(technician, id);
   if (job.status === 'completed' || job.status === 'cancelled') {
@@ -296,15 +298,21 @@ async function runPortalCheck(user, id) {
 
   await refreshPortals();
   const now = new Date();
+  const before = ['battery', 'ignition', 'location'].map((key) => job.testing[key].status).join();
   const check = applyTelemetry(job, getDeviceTelemetry(job.deviceImei), now);
-  job.history.push({
-    status: job.status,
-    kind: 'checklist',
-    note: check.found && !check.stale ? 'Device read from the tracking portal.' : `Portal check: ${check.message}`,
-    at: now,
-    by: user.id,
-    byName: nameOf(user),
-  });
+  const after = ['battery', 'ignition', 'location'].map((key) => job.testing[key].status).join();
+  /* The screen re-reads the portal on its own every few seconds; only a button
+     press or a newly passed test is worth a line in the job history. */
+  if (!auto || before !== after) {
+    job.history.push({
+      status: job.status,
+      kind: 'checklist',
+      note: check.found && !check.stale ? 'Device read from the tracking portal.' : `Portal check: ${check.message}`,
+      at: now,
+      by: user.id,
+      byName: nameOf(user),
+    });
+  }
   await job.save();
   return getJob(user, id);
 }

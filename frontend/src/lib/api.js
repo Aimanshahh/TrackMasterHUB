@@ -651,8 +651,8 @@ export function requestEngineKillTest(id, input = {}) {
   return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/engine-kill-request`, 'POST', input);
 }
 
-export function runTechnicianPortalCheck(id) {
-  return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/portal-check`, 'POST', {});
+export function runTechnicianPortalCheck(id, { auto = false } = {}) {
+  return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/portal-check`, 'POST', auto ? { auto: true } : {});
 }
 
 export function markEngineKillUnsupported(id, input = {}) {
