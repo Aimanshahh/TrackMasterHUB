@@ -229,6 +229,7 @@ export default function TechnicianJobPage() {
   const readAt = lastRead ?? (t.portalCheck?.at ? new Date(t.portalCheck.at) : null);
   const ignitionText = telemetry?.ignitionOn === null || telemetry?.ignitionOn === undefined ? 'Not reported' : telemetry.ignitionOn ? 'ON' : 'OFF';
   const batteryText = telemetry?.batteryConnected === null || telemetry?.batteryConnected === undefined ? 'Not reported' : telemetry.batteryConnected ? 'Connected' : 'Disconnected';
+  const placeName = telemetry?.address && telemetry.address.trim() !== '-' ? telemetry.address.trim() : (t.location?.landmark || '');
   const hasPosition = telemetry?.latitude !== null && telemetry?.latitude !== undefined && telemetry?.longitude !== null && telemetry?.longitude !== undefined;
 
   return (
@@ -356,10 +357,10 @@ export default function TechnicianJobPage() {
             <Reading label="Ignition" value={ignitionText} tone={telemetry.ignitionOn === null ? 'plain' : telemetry.ignitionOn ? 'ok' : 'off'} />
             <Reading label="Main battery" value={batteryText} tone={telemetry.batteryConnected === null ? 'plain' : telemetry.batteryConnected ? 'ok' : 'bad'} note={telemetry.internalBatteryPercent != null ? `Tracker battery ${telemetry.internalBatteryPercent}%` : undefined} />
             <Reading
-              label="Position"
+              label="Location"
               value={hasPosition ? 'Received' : 'Not reported'}
               tone={hasPosition ? 'ok' : 'plain'}
-              note={hasPosition ? `${Number(telemetry.latitude).toFixed(5)}, ${Number(telemetry.longitude).toFixed(5)}` : undefined}
+              note={hasPosition ? (placeName || 'The portal has no street name for this spot') : undefined}
             />
             <Reading label="Last report" value={telemetry.lastSeenAt ? formatDateTime(telemetry.lastSeenAt) : 'Never'} note={telemetry.gpsState ? `Device is ${telemetry.gpsState}` : undefined} />
           </div>
@@ -420,7 +421,7 @@ export default function TechnicianJobPage() {
           <span className={`tj-pill tj-pill--${toneFor(t.location?.status)}`}>{t.location?.status === 'verified' ? 'Done' : labelFor(t.location?.status)}</span>
         </div>
         <Steps items={[
-          { label: 'Position received', hint: 'The portal shows a location', done: Boolean(t.location?.gpsReceived) },
+          { label: 'Location received', hint: placeName || 'The portal shows where the vehicle is', done: Boolean(t.location?.gpsReceived) },
           { label: 'Fitting place added', hint: t.location?.physicalLocation || 'Pick the vehicle, then the place', done: Boolean(t.location?.physicalLocation) },
         ]} />
         {!closed ? (

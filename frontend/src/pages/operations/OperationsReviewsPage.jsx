@@ -227,7 +227,7 @@ export default function OperationsReviewsPage() {
                       <div><dt>Last report</dt><dd>{selected.telemetry.lastSeenAt ? formatDateTime(selected.telemetry.lastSeenAt) : 'never'}</dd></div>
                       <div><dt>Ignition</dt><dd>{selected.telemetry.ignitionOn === null ? 'not reported' : selected.telemetry.ignitionOn ? 'ON' : 'OFF'}</dd></div>
                       <div><dt>Battery</dt><dd>{selected.telemetry.batteryConnected === null ? 'not reported' : selected.telemetry.batteryConnected ? 'connected' : 'disconnected'}</dd></div>
-                      <div><dt>Position</dt><dd>{selected.telemetry.latitude !== null && selected.telemetry.longitude !== null ? `${selected.telemetry.latitude}, ${selected.telemetry.longitude}` : 'not reported'}</dd></div>
+                      <div><dt>Location</dt><dd>{selected.telemetry.latitude !== null && selected.telemetry.longitude !== null ? (selected.telemetry.address && selected.telemetry.address.trim() !== '-' ? selected.telemetry.address : 'Received (the portal has no street name)') : 'not reported'}</dd></div>
                     </dl>
                   ) : (
                     <p className="field-note">{selected.telemetry.error || 'This device is not listed on the tracking portal.'}</p>

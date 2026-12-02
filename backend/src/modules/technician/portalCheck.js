@@ -43,6 +43,9 @@ export function applyTelemetry(job, telemetry, now = new Date()) {
       t.location.latitude = telemetry.latitude;
       t.location.longitude = telemetry.longitude;
       t.location.gpsReceived = true;
+      /* The portal names the place (street, area, city); that is what people read, not coordinates. */
+      const place = String(telemetry.address ?? '').trim();
+      if (place && place !== '-') t.location.landmark = place.slice(0, 300);
       label('location');
     }
     if (telemetry.ignitionOn !== null) {
