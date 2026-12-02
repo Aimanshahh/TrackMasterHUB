@@ -266,9 +266,13 @@ const jobSchema = new mongoose.Schema(
       trim: true,
       maxlength: 20,
     },
+    /* The portal the device was found on, named as the tracking sync names it
+       ("Portal 1", "Portal 2", or an older label). Any name is accepted so a
+       portal that is added or renamed never blocks a job from being saved. */
     portalSource: {
       type: String,
-      enum: ['', 'Main Server (Active)', 'Main Server (AMC Expired)', 'L8 Server'],
+      trim: true,
+      maxlength: 80,
       default: '',
     },
     amcExpiryDate: {
