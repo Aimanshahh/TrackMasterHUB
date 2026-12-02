@@ -50,7 +50,7 @@ async function engineKill(req, res, next) {
 
 async function portalCheck(req, res, next) {
   try {
-    return res.json({ data: await runPortalCheck(req.user, req.params.id) });
+    return res.json({ data: await runPortalCheck(req.user, req.params.id, { auto: req.body?.auto === true }) });
   } catch (error) { next(error); }
 }
 

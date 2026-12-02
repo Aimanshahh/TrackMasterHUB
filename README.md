@@ -806,3 +806,10 @@ provider's real payload.
 - A device leaves a technician's stock when the technician submits the installation and appears in Vehicles Inventory (awaiting Operations approval until approved).
 - A removal is a job like an installation, without testing. Operations logs it (Removals page: pick the vehicle, assign a technician); the technician sees it under Jobs and confirms on site. Confirming puts the device and its SIM into that technician's stock, records the removal in a separate history, marks the vehicle's device as removed and creates an earning at the technician's Removal rate (set next to Normal and Redo; none if unset). One removal per installation, enforced by a unique index, so a repeat cannot add the device twice. The SIM pairing and the configured flag are left as they were.
 - Binding a SIM never marks a device configured.
+
+## Installation: who does what
+
+- Operations assigns the technician, station and schedule. Everything else on an installation is done by the technician: choosing the device and SIM from their own stock, where the device was fitted, vehicle and site details, and the three tests (battery disconnect, ignition ON/OFF, geolocation). Operations sees these on the job as read-only.
+- Engine kill is needed only when the package is Standard, Premium or Customize and the salesperson ticked "Engine kill from the app" in the sale. After the three tests pass, the technician requests it from Operations; Operations tests it as they see fit, and then the usual submit and approval flow continues. If the vehicle cannot take an engine kill, or the sale did not include it, the job shows that instead ("Not included" / cannot fit). It is never entered on the Operations job screen.
+- Sales package checks are pre-ticked: 24/7 support, geofence, battery notifications and jammer security in every package. Standard adds engine kill (optional) and one-way communication; Premium adds engine kill (optional) and two-way communication.
+- The technician submits once the three tests pass; Operations checks and approves on the Testing review page.
