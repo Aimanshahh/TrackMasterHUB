@@ -349,7 +349,7 @@ export default function TechnicianJobPage() {
         ) : null}
 
         {telemetry?.found && telemetry.sensors?.length ? (
-          <details className="tj-sensors">
+          <details className="tj-sensors" open={telemetry.ignitionOn === null || telemetry.batteryConnected === null}>
             <summary>Everything the portal reports ({telemetry.sensors.length})</summary>
             <ul>
               {telemetry.sensors.map((sensor, index) => <li key={`${sensor.type}-${index}`}><span>{sensor.name || sensor.type}</span><strong>{sensor.value || '—'}</strong></li>)}

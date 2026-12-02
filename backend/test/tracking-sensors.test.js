@@ -41,3 +41,20 @@ test('a 0,0 position is no position, and missing sensors stay null', () => {
   assert.equal(device.ignitionOn, null);
   assert.equal(device.batteryConnected, null);
 });
+
+test('without a sensors list the tracker\'s raw attributes are read, and every field is listed', () => {
+  const device = toDevice({
+    id: 3, name: 'JT-4805', imei: '111111111111111', lat: 24.9, lng: 67.1, online: 'ack',
+    device_data: { traccar: { other: '<info><ignition>true</ignition><charge>true</charge><battery>3.9</battery></info>' } },
+  });
+  assert.equal(device.ignitionOn, true);
+  assert.equal(device.batteryConnected, true);
+  assert.ok(device.sensors.some((row) => row.name === 'ignition' && row.value === 'true'));
+  assert.ok(device.sensors.some((row) => row.name === 'online'));
+});
+
+test('a teltonika io239 and low external voltage read as ignition on, battery cut', () => {
+  const device = toDevice({ id: 4, name: 'X', imei: '222222222222222', device_data: { traccar: { other: '{"io239":"1","io66":"0"}' } } });
+  assert.equal(device.ignitionOn, true);
+  assert.equal(device.batteryConnected, false);
+});
