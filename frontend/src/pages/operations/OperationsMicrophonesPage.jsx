@@ -6,7 +6,9 @@ import {
   createMicrophone,
   fetchMicrophoneTasks,
   fetchMicrophones,
+  previewTemplateMessage,
   releaseMicrophone,
+  sendTemplateMessage,
 } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
 
@@ -19,6 +21,7 @@ export default function OperationsMicrophonesPage() {
   const [picks, setPicks] = useState({});
   const [busy, setBusy] = useState('');
   const [feedback, setFeedback] = useState(null);
+  const [welcome, setWelcome] = useState(null);
 
   const load = useCallback(async (signal) => {
     try {
@@ -69,14 +72,40 @@ export default function OperationsMicrophonesPage() {
     setBusy(`assign-${row.id}`);
     setFeedback(null);
     try {
-      await assignMicrophone(selected, { jobId: row.id });
+      const result = await assignMicrophone(selected, { jobId: row.id });
       setPicks((previous) => ({ ...previous, [row.id]: '' }));
       await load();
       setFeedback({ tone: 'ok', text: `Number assigned to ${row.customerName}.` });
+      await openWelcome(result?.data?.welcome, row.customerName);
     } catch (error) {
       setFeedback({ tone: 'error', text: error.message });
     } finally {
       setBusy('');
+    }
+  }
+
+  /* The welcome message is filled in and shown first, so Operations can check the phone number before it goes out. */
+  async function openWelcome(ids, customerName) {
+    if (!ids) return;
+    setWelcome({ ...ids, customerName, status: 'loading', preview: null, error: '' });
+    try {
+      const payload = await previewTemplateMessage(ids);
+      setWelcome((previous) => (previous ? { ...previous, status: 'ready', preview: payload.data } : previous));
+    } catch (error) {
+      setWelcome((previous) => (previous ? { ...previous, status: 'error', error: error.message } : previous));
+    }
+  }
+
+  async function sendWelcome() {
+    if (!welcome) return;
+    setWelcome((previous) => ({ ...previous, status: 'sending', error: '' }));
+    try {
+      const payload = await sendTemplateMessage({ templateId: welcome.templateId, customerId: welcome.customerId, jobId: welcome.jobId });
+      const outcome = payload?.data;
+      if (outcome?.sent) setWelcome((previous) => ({ ...previous, status: 'sent' }));
+      else setWelcome((previous) => ({ ...previous, status: 'ready', error: outcome?.error || 'The message could not be sent.' }));
+    } catch (error) {
+      setWelcome((previous) => ({ ...previous, status: 'ready', error: error.message }));
     }
   }
 
@@ -109,6 +138,36 @@ export default function OperationsMicrophonesPage() {
       ) : null}
 
       {inventory.error ? <div className="field-alert" role="alert"><p>{inventory.error}</p></div> : null}
+
+      {welcome ? (
+        <section className="field-block mic-welcome" aria-live="polite">
+          <header className="field-block__head">
+            <h2>Send the welcome message</h2>
+            <p>To {welcome.customerName}. Check the message and the phone number, then send.</p>
+          </header>
+          {welcome.status === 'loading' ? <p className="data-state">Preparing the message…</p> : null}
+          {welcome.preview ? (
+            <>
+              <blockquote className="mic-welcome__text">{welcome.preview.text}</blockquote>
+              <p className="mic-welcome__to">WhatsApp number: <strong>{welcome.preview.customer.phone || 'none saved'}</strong></p>
+              {welcome.preview.missing.length ? (
+                <p className="field-note">Cannot be sent yet: {welcome.preview.missing.map((item) => item.hint).join('; ')}.</p>
+              ) : null}
+            </>
+          ) : null}
+          {welcome.error ? <div className="field-message field-message--error" role="alert">{welcome.error}</div> : null}
+          {welcome.status === 'sent' ? <div className="field-message field-message--ok" role="status">Welcome message sent.</div> : null}
+          <div className="mic-welcome__actions">
+            {welcome.status !== 'sent' ? (
+              <button type="button" className="btn btn--primary" disabled={!welcome.preview?.canSend || welcome.status === 'sending'} onClick={sendWelcome}>
+                {welcome.status === 'sending' ? 'Sending…' : 'Send welcome message'}
+              </button>
+            ) : null}
+            <button type="button" className="btn btn--outline" onClick={() => setWelcome(null)}>{welcome.status === 'sent' ? 'Done' : 'Not now'}</button>
+          </div>
+        </section>
+      ) : null}
+
 
       <section className="field-block">
         <header className="field-block__head">

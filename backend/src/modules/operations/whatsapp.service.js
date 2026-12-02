@@ -1,4 +1,6 @@
 import Customer from '../../models/Customer.js';
+import Job from '../../models/Job.js';
+import MicrophoneNumber from '../../models/MicrophoneNumber.js';
 import DirectMessage from '../../models/DirectMessage.js';
 import MessageTemplate from '../../models/MessageTemplate.js';
 import TimelineEvent from '../../models/TimelineEvent.js';
@@ -45,6 +47,26 @@ export async function createTemplate(input, actor) {
   return row.toApiJson();
 }
 
+/** What a template can read about this customer. The microphone number is the one on the vehicle in question, or every number assigned to the customer. */
+async function messageContext(customer, jobId) {
+  let microphoneNumber = '';
+  if (jobId) {
+    const job = await Job.findById(jobId).select('customer microphone.number').catch(() => null);
+    if (job && String(job.customer) === String(customer._id)) microphoneNumber = job.microphone?.number ?? '';
+  }
+  if (!microphoneNumber) {
+    const rows = await MicrophoneNumber.find({ customer: customer._id, status: 'assigned' }).sort({ assignedAt: 1 }).select('number');
+    microphoneNumber = rows.map((row) => row.number).join(', ');
+  }
+  return {
+    name: customer.name,
+    phone: customer.phone,
+    appLogin: customer.appLogin,
+    appPassword: customer.appPassword,
+    microphoneNumber,
+  };
+}
+
 async function loadPair(templateId, customerId) {
   await ensureDefaultTemplates();
   const [template, customer] = await Promise.all([
@@ -57,9 +79,9 @@ async function loadPair(templateId, customerId) {
 }
 
 /** What the message will say for this customer, and anything that is still missing. */
-export async function previewMessage({ templateId, customerId }) {
+export async function previewMessage({ templateId, customerId, jobId }) {
   const { template, customer } = await loadPair(templateId, customerId);
-  const { text, missing } = renderTemplate(template.body, customer);
+  const { text, missing } = renderTemplate(template.body, await messageContext(customer, jobId));
   return {
     text,
     template: { id: template._id.toString(), name: template.name },
@@ -75,12 +97,12 @@ export async function previewMessage({ templateId, customerId }) {
  * the browser. A successful send adds "WhatsApp Sent: <template>" to the
  * customer's history. The saved copy of the message hides any password.
  */
-export async function sendTemplateMessage({ templateId, customerId }, actor) {
+export async function sendTemplateMessage({ templateId, customerId, jobId }, actor) {
   const { template, customer } = await loadPair(templateId, customerId);
   const phone = String(customer.phone ?? '').trim();
   if (!phone) throw makeError(errorCodes.VALIDATION_ERROR, 'This customer has no phone number.');
 
-  const { text, logText, missing } = renderTemplate(template.body, customer);
+  const { text, logText, missing } = renderTemplate(template.body, await messageContext(customer, jobId));
   if (missing.length) {
     throw makeError(errorCodes.VALIDATION_ERROR, `This message cannot be sent yet: ${missing.map((name) => MISSING_HINTS[name] ?? name).join('; ')}.`);
   }
