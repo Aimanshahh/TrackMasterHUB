@@ -29,9 +29,30 @@ function labelFor(status) {
   return 'Not done';
 }
 
-function TelemetryValue({ value, suffix = '' }) {
-  if (value === null || value === undefined || value === '') return <span className="tech-telemetry__none">not reported</span>;
-  return <span>{String(value)}{suffix}</span>;
+const AUTO_READ_SECONDS = 15;
+
+function Steps({ items }) {
+  return (
+    <ol className="tj-steps">
+      {items.map((item, index) => (
+        <li key={item.label} className={item.done ? 'is-done' : ''}>
+          <span className="tj-steps__dot" aria-hidden="true">{item.done ? '✓' : index + 1}</span>
+          <span className="tj-steps__text">{item.label}{item.hint ? <small>{item.hint}</small> : null}</span>
+          <span className="tj-steps__state">{item.done ? 'Seen' : 'Waiting'}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Reading({ label, value, tone = 'plain', note }) {
+  return (
+    <div className={`tj-reading tj-reading--${tone}`}>
+      <span className="tj-reading__label">{label}</span>
+      <strong className="tj-reading__value">{value}</strong>
+      {note ? <small>{note}</small> : null}
+    </div>
+  );
 }
 
 export default function TechnicianJobPage() {
@@ -62,6 +83,29 @@ export default function TechnicianJobPage() {
 
   const closed = job ? ['completed', 'cancelled'].includes(job.status) : false;
   const submitted = Boolean(job?.testing?.submittedAt) && job?.testing?.review?.status === 'pending';
+
+  const testsOpen = job
+    ? ['battery', 'ignition', 'location'].some((key) => job.testing?.[key]?.status !== 'verified')
+    : false;
+  const watching = Boolean(job?.deviceImei) && !closed && !submitted && testsOpen && job?.requestType !== 'removal';
+  const [lastRead, setLastRead] = useState(null);
+
+  /* While the tests are open the screen re-reads the portal by itself, so an
+     ignition ON and then OFF (or a battery disconnect and reconnect) is caught
+     without pressing anything. */
+  useEffect(() => {
+    if (!watching) return undefined;
+    let stopped = false;
+    const timer = setInterval(async () => {
+      if (stopped || document.hidden) return;
+      try {
+        await runTechnicianPortalCheck(id, { auto: true });
+        if (!stopped) { setLastRead(new Date()); await refresh(); }
+      } catch { /* the next round tries again */ }
+    }, AUTO_READ_SECONDS * 1000);
+    return () => { stopped = true; clearInterval(timer); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watching, id]);
 
   const missing = useMemo(() => {
     if (!job) return [];
@@ -150,66 +194,73 @@ export default function TechnicianJobPage() {
   if (job.requestType === 'removal') return <TechnicianRemovalJob job={job} refresh={refresh} />;
 
   const telemetry = data?.telemetry;
-  const review = job.testing?.review ?? {};
-  const engineKillTest = job.testing?.engineKillTest ?? {};
+  const t = job.testing ?? {};
+  const review = t.review ?? {};
+  const engineKillTest = t.engineKillTest ?? {};
+  const stockReady = Boolean(job.deviceImei && job.simNumber);
+  const testsDone = ['battery', 'ignition', 'location'].filter((key) => t[key]?.status === 'verified').length;
+  const readAt = lastRead ?? (t.portalCheck?.at ? new Date(t.portalCheck.at) : null);
+  const ignitionText = telemetry?.ignitionOn === null || telemetry?.ignitionOn === undefined ? 'Not reported' : telemetry.ignitionOn ? 'ON' : 'OFF';
+  const batteryText = telemetry?.batteryConnected === null || telemetry?.batteryConnected === undefined ? 'Not reported' : telemetry.batteryConnected ? 'Connected' : 'Disconnected';
+  const hasPosition = telemetry?.latitude !== null && telemetry?.latitude !== undefined && telemetry?.longitude !== null && telemetry?.longitude !== undefined;
 
   return (
-    <div className="tech-page tech-page--detail">
-      <Link className="tech-back" to="/technician/installations">← All installations</Link>
+    <div className="tj">
+      <Link className="tj-back" to="/technician/installations">← All installations</Link>
 
       {message ? (
-        <div className={`tech-message tech-message--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>
-          {message.text}
-        </div>
+        <div className={`tj-alert tj-alert--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>{message.text}</div>
       ) : null}
 
       {submitted ? (
-        <div className="tech-banner">
-          <strong>Waiting on operations</strong>
-          <p>Submitted {formatDateTime(job.testing.submittedAt)} by {job.testing.submittedByName || 'you'}. You will be notified when it is approved or needs a retest.</p>
+        <div className="tj-alert tj-alert--wait">
+          <strong>Waiting on Operations</strong>
+          <span>Submitted {formatDateTime(t.submittedAt)}. You will be told when it is approved or needs a retest.</span>
         </div>
       ) : null}
 
       {review.status === 'rejected' || review.status === 'retest' ? (
-        <div className="tech-banner tech-banner--warn">
-          <strong>{review.status === 'rejected' ? 'Rejected by operations' : 'Retest requested'}</strong>
-          <p>{review.note || 'Operations asked for the installation to be checked again.'}</p>
+        <div className="tj-alert tj-alert--error">
+          <strong>{review.status === 'rejected' ? 'Rejected by Operations' : 'Retest requested'}</strong>
+          <span>{review.note || 'Operations asked for the installation to be checked again.'}</span>
         </div>
       ) : null}
 
-      <section className="tech-detail-head">
-        <p className="tech-detail-head__ref">{job.reference}</p>
+      <header className="tj-head">
+        <div className="tj-head__top">
+          <span className="tj-head__ref">{job.reference}</span>
+          <span className="tj-chip">{job.statusLabel}</span>
+        </div>
         <h1>{job.customerName}</h1>
-        <p className="tech-detail-head__meta">
-          {job.vehicle?.label || 'Vehicle'} · {job.vehicle?.registration || 'no registration'}
-        </p>
-        <dl className="tech-facts">
+        <p className="tj-head__vehicle">{job.vehicle?.label || 'Vehicle'} · {job.vehicle?.registration || 'no registration'}</p>
+        <dl className="tj-facts">
           <div><dt>Schedule</dt><dd>{formatDateTime(job.scheduledAt)}</dd></div>
           <div><dt>Station</dt><dd>{job.vehicle?.station || '—'}</dd></div>
           <div><dt>Package</dt><dd>{job.packageName || '—'}</dd></div>
           <div><dt>Contact</dt><dd>{job.phone || '—'}</dd></div>
-          <div><dt>Address</dt><dd>{job.installation?.address || 'Not recorded yet'}</dd></div>
-          <div><dt>Status</dt><dd>{job.statusLabel}</dd></div>
+          <div className="tj-facts__wide"><dt>Address</dt><dd>{job.installation?.address || 'Not recorded yet'}</dd></div>
         </dl>
         {job.packageChecklist?.items?.length ? (
-          <p className="tech-ops-note"><strong>Package includes:</strong> {job.packageChecklist.items.join(' · ')}</p>
+          <p className="tj-note"><strong>Package includes</strong>{job.packageChecklist.items.join(' · ')}</p>
         ) : null}
-        {job.notes ? <p className="tech-ops-note"><strong>Operations note:</strong> {job.notes}</p> : null}
-      </section>
+        {job.notes ? <p className="tj-note"><strong>Operations note</strong>{job.notes}</p> : null}
+      </header>
 
-      <section className="tech-section">
-        <div className="tech-section__head">
+      <nav className="tj-progress" aria-label="Progress">
+        <span className={stockReady ? 'is-done' : 'is-now'}><i>{stockReady ? '✓' : 1}</i>Device &amp; SIM</span>
+        <span className={testsDone === 3 ? 'is-done' : stockReady ? 'is-now' : ''}><i>{testsDone === 3 ? '✓' : 2}</i>Tests {testsDone}/3</span>
+        <span className={submitted || closed ? 'is-done' : testsDone === 3 ? 'is-now' : ''}><i>{submitted || closed ? '✓' : 3}</i>Submit</span>
+      </nav>
+
+      <section className="tj-card">
+        <div className="tj-card__head">
           <h2>Device &amp; SIM</h2>
-          <span className={`tech-pill tech-pill--${job.deviceImei && job.simNumber ? 'ok' : 'plain'}`}>
-            {job.deviceImei && job.simNumber ? 'Selected' : 'Not selected'}
-          </span>
+          <span className={`tj-pill tj-pill--${stockReady ? 'ok' : 'plain'}`}>{stockReady ? 'Selected' : 'Not selected'}</span>
         </div>
-        <p className="tech-section__lead">
-          Type the IMEI and SIM exactly as printed. Both must belong to your own stock — a single wrong digit is rejected.
-        </p>
+        <p className="tj-card__lead">Type the IMEI exactly as printed. Its bound SIM appears here by itself. Both must be in your own stock.</p>
 
-        <form className="tech-form" onSubmit={saveStock}>
-          <label className="tech-field">
+        <form className="tj-form" onSubmit={saveStock}>
+          <label className="tj-field">
             <span>Device IMEI</span>
             <input
               type="text"
@@ -222,10 +273,23 @@ export default function TechnicianJobPage() {
               placeholder="e.g. 354735376636604"
             />
             <datalist id="tech-device-options">
-              {(data?.stock?.devices ?? []).map((device) => <option key={device.id} value={device.imei} />)}
+              {(data?.stock?.devices ?? []).map((device) => <option key={device.id} value={device.imei}>{device.simNumber ? `SIM ${device.simNumber}` : 'no SIM bound'}</option>)}
             </datalist>
           </label>
-          <label className="tech-field">
+
+          {pairedDevice ? (
+            <div className={`tj-bound tj-bound--${pairedDevice.simNumber ? 'ok' : 'none'}`}>
+              <span className="tj-bound__label">Bound SIM</span>
+              <strong>{pairedDevice.simNumber || 'None yet'}</strong>
+              <small>
+                {pairedDevice.simNumber
+                  ? (pairedDevice.configured ? 'Paired and configured by Operations.' : 'Paired. Operations has not checked this pair yet.')
+                  : 'Operations has not bound a SIM to this device. Enter the SIM you are fitting, or ask Operations.'}
+              </small>
+            </div>
+          ) : null}
+
+          <label className="tj-field">
             <span>SIM number</span>
             <input
               type="text"
@@ -233,188 +297,173 @@ export default function TechnicianJobPage() {
               value={simNumber}
               onChange={(event) => setSimNumber(event.target.value)}
               list="tech-sim-options"
-              disabled={closed || busy === 'stock'}
+              disabled={closed || busy === 'stock' || Boolean(pairedDevice?.simNumber)}
               placeholder="SIM fitted with this device"
             />
             <datalist id="tech-sim-options">
               {(data?.stock?.sims ?? []).map((sim) => <option key={sim.id} value={sim.number} />)}
             </datalist>
           </label>
-          {pairedDevice ? (
-            <p className="tech-note">
-              {pairedDevice.simNumber ? `Paired with SIM ${pairedDevice.simNumber}. ` : 'Operations has not paired a SIM with this device yet. '}
-              <strong>{pairedDevice.configured ? 'Configured by Operations.' : 'Not configured yet — Operations has not checked this pair.'}</strong>
-            </p>
-          ) : null}
-          <button type="submit" className="btn btn--primary btn--small" disabled={closed || busy === 'stock'}>
-            {busy === 'stock' ? 'Checking…' : 'Confirm device & SIM'}
+
+          <button type="submit" className="btn btn--primary tj-btn" disabled={closed || busy === 'stock'}>
+            {busy === 'stock' ? 'Checking…' : stockReady ? 'Update device & SIM' : 'Confirm device & SIM'}
           </button>
         </form>
 
         {(data?.stock?.devices ?? []).length === 0 ? (
-          <p className="tech-note">No device is issued to you right now. Ask operations to assign stock before you install.</p>
+          <p className="tj-hint">No device is issued to you right now. Ask Operations to assign stock before you install.</p>
         ) : null}
       </section>
 
-      <section className="tech-section">
-        <div className="tech-section__head">
-          <h2>Installation tests</h2>
-          <span className="tech-section__asof">
-            {job.testing?.portalCheck?.at ? `read ${formatDateTime(job.testing.portalCheck.at)}` : 'not read yet'}
-          </span>
+      <section className="tj-card">
+        <div className="tj-card__head">
+          <h2>Live portal reading</h2>
+          {watching ? <span className="tj-live"><i />Live</span> : <span className="tj-asof">{readAt ? `read ${formatDateTime(readAt)}` : 'not read yet'}</span>}
         </div>
-        <p className="tech-section__lead">
-          Location, ignition and battery disconnect are read straight from the tracking portal using the IMEI above. Operations creates the device on the portal; you switch the ignition and disconnect the battery, then tap Check now after each change.
+        <p className="tj-card__lead">
+          Read from the tracking portal by IMEI. {watching ? `It refreshes by itself every ${AUTO_READ_SECONDS} seconds, so just switch the ignition and the battery — each change is caught.` : 'Tap Check now to read it again.'}
         </p>
 
+        {telemetry?.found ? (
+          <div className="tj-readings">
+            <Reading label="Ignition" value={ignitionText} tone={telemetry.ignitionOn === null ? 'plain' : telemetry.ignitionOn ? 'ok' : 'off'} />
+            <Reading label="Main battery" value={batteryText} tone={telemetry.batteryConnected === null ? 'plain' : telemetry.batteryConnected ? 'ok' : 'bad'} note={telemetry.internalBatteryPercent != null ? `Tracker battery ${telemetry.internalBatteryPercent}%` : undefined} />
+            <Reading
+              label="Position"
+              value={hasPosition ? 'Received' : 'Not reported'}
+              tone={hasPosition ? 'ok' : 'plain'}
+              note={hasPosition ? `${Number(telemetry.latitude).toFixed(5)}, ${Number(telemetry.longitude).toFixed(5)}` : undefined}
+            />
+            <Reading label="Last report" value={telemetry.lastSeenAt ? formatDateTime(telemetry.lastSeenAt) : 'Never'} note={telemetry.gpsState ? `Device is ${telemetry.gpsState}` : undefined} />
+          </div>
+        ) : (
+          <p className="tj-hint">{job.deviceImei ? (t.portalCheck?.message || 'The portal has not been read for this IMEI yet.') : 'Confirm your device above to start reading the portal.'}</p>
+        )}
+
+        {t.portalCheck?.message && telemetry?.found ? <p className="tj-hint">{t.portalCheck.message}</p> : null}
+
         {!closed ? (
-          <button type="button" className="btn btn--primary tech-checknow" onClick={checkNow} disabled={busy === 'portal' || !job.deviceImei}>
+          <button type="button" className="btn btn--primary tj-btn" onClick={checkNow} disabled={busy === 'portal' || !job.deviceImei}>
             {busy === 'portal' ? 'Reading the portal…' : 'Check now'}
           </button>
         ) : null}
-        {job.testing?.portalCheck?.message ? <p className="tech-note">{job.testing.portalCheck.message}</p> : null}
 
-        {telemetry?.found ? (
-          <dl className="tech-telemetry">
-            <div><dt>Last report</dt><dd>{telemetry.lastSeenAt ? formatDateTime(telemetry.lastSeenAt) : 'never'}</dd></div>
-            <div><dt>Ignition</dt><dd><TelemetryValue value={telemetry.ignitionOn === null ? null : telemetry.ignitionOn ? 'ON' : 'OFF'} /></dd></div>
-            <div><dt>Battery</dt><dd><TelemetryValue value={telemetry.batteryConnected === null ? null : telemetry.batteryConnected ? 'connected' : 'disconnected'} /></dd></div>
-            <div><dt>Position</dt><dd>{telemetry.latitude !== null && telemetry.longitude !== null ? `${telemetry.latitude}, ${telemetry.longitude}` : <span className="tech-telemetry__none">not reported</span>}</dd></div>
-          </dl>
+        {telemetry?.found && telemetry.sensors?.length ? (
+          <details className="tj-sensors">
+            <summary>Everything the portal reports ({telemetry.sensors.length})</summary>
+            <ul>
+              {telemetry.sensors.map((sensor, index) => <li key={`${sensor.type}-${index}`}><span>{sensor.name || sensor.type}</span><strong>{sensor.value || '—'}</strong></li>)}
+            </ul>
+          </details>
+        ) : null}
+      </section>
+
+      <section className={`tj-card tj-test tj-test--${toneFor(t.ignition?.status)}`}>
+        <div className="tj-card__head">
+          <h2>Ignition ON / OFF</h2>
+          <span className={`tj-pill tj-pill--${toneFor(t.ignition?.status)}`}>{t.ignition?.status === 'verified' ? 'Done' : labelFor(t.ignition?.status)}</span>
+        </div>
+        <Steps items={[
+          { label: 'Ignition ON', hint: 'Turn the key to ON', done: Boolean(t.ignition?.seenOn) },
+          { label: 'Ignition OFF', hint: 'Turn it OFF again', done: Boolean(t.ignition?.seenOff) },
+        ]} />
+        {!closed && telemetry?.found && telemetry.ignitionOn === null && t.ignition?.status !== 'verified' ? (
+          <button type="button" className="btn btn--outline btn--small tj-btn" disabled={busy === 'manual-ignition'} onClick={() => saveManual('ignition', 'verified')}>Portal does not report it — mark passed</button>
+        ) : null}
+      </section>
+
+      <section className={`tj-card tj-test tj-test--${toneFor(t.battery?.status)}`}>
+        <div className="tj-card__head">
+          <h2>Battery disconnect</h2>
+          <span className={`tj-pill tj-pill--${toneFor(t.battery?.status)}`}>{t.battery?.status === 'verified' ? 'Done' : labelFor(t.battery?.status)}</span>
+        </div>
+        <Steps items={[
+          { label: 'Battery disconnected', hint: 'Disconnect the vehicle battery', done: Boolean(t.battery?.seenDisconnected) },
+          { label: 'Battery reconnected', hint: 'Reconnect it', done: Boolean(t.battery?.seenConnected) },
+        ]} />
+        {!closed && telemetry?.found && telemetry.batteryConnected === null && t.battery?.status !== 'verified' ? (
+          <button type="button" className="btn btn--outline btn--small tj-btn" disabled={busy === 'manual-battery'} onClick={() => saveManual('battery', 'verified')}>Portal does not report it — mark passed</button>
+        ) : null}
+      </section>
+
+      <section className={`tj-card tj-test tj-test--${toneFor(t.location?.status)}`}>
+        <div className="tj-card__head">
+          <h2>Geolocation</h2>
+          <span className={`tj-pill tj-pill--${toneFor(t.location?.status)}`}>{t.location?.status === 'verified' ? 'Done' : labelFor(t.location?.status)}</span>
+        </div>
+        <Steps items={[
+          { label: 'Position received', hint: 'The portal shows a location', done: Boolean(t.location?.gpsReceived) },
+          { label: 'Fitting place added', hint: 'Where the device sits in the vehicle', done: Boolean(t.location?.physicalLocation) },
+        ]} />
+        {!closed ? (
+          <form className="tj-form tj-form--inline" onSubmit={saveLocation}>
+            <label className="tj-field">
+              <span>Where the device was fitted</span>
+              <input type="text" value={place} onChange={(event) => setPlace(event.target.value)} placeholder="e.g. behind the glovebox" />
+            </label>
+            <button type="submit" className="btn btn--outline btn--small tj-btn" disabled={busy === 'location' || !place.trim()}>
+              {busy === 'location' ? 'Saving…' : 'Save place'}
+            </button>
+          </form>
+        ) : null}
+      </section>
+
+      <section className={`tj-card tj-test tj-test--${t.engineKillApplicable ? toneFor(engineKillTest.status) : 'plain'}`}>
+        <div className="tj-card__head">
+          <h2>Engine kill</h2>
+          <span className={`tj-pill tj-pill--${t.engineKillApplicable ? toneFor(engineKillTest.status) : 'plain'}`}>
+            {t.engineKillApplicable ? labelFor(engineKillTest.status) : 'Not included'}
+          </span>
+        </div>
+        <p className="tj-card__lead">
+          {t.engineKillApplicable
+            ? 'Call Operations to test it while the vehicle is stationary. Operations checks it on the portal.'
+            : 'Engine kill was not included in this sale, so there is nothing to test.'}
+        </p>
+
+        {engineKillTest.requestedAt ? (
+          <p className="tj-hint">{engineKillTest.status === 'not_supported' ? 'Reported' : 'Requested'} {formatDateTime(engineKillTest.requestedAt)}{engineKillTest.requestNote ? ` · ${engineKillTest.requestNote}` : ''}</p>
+        ) : null}
+        {engineKillTest.verifiedAt ? (
+          <p className="tj-hint">Verified by {engineKillTest.verifiedByName || 'Operations'} {formatDateTime(engineKillTest.verifiedAt)}</p>
         ) : null}
 
-        <div className="tech-checklist">
-          <article className={`tech-check tech-check--${toneFor(job.testing?.battery?.status)}`}>
-            <header className="tech-check__head">
-              <div>
-                <h3>Battery disconnect</h3>
-                <p>Disconnect the vehicle battery, check, then reconnect it and check again. The portal must see both.</p>
-              </div>
-              <span className={`tech-pill tech-pill--${toneFor(job.testing?.battery?.status)}`}>{labelFor(job.testing?.battery?.status)}</span>
-            </header>
-            <ul className="tech-seen">
-              <li className={job.testing?.battery?.seenDisconnected ? 'is-done' : ''}>Disconnected seen</li>
-              <li className={job.testing?.battery?.seenConnected ? 'is-done' : ''}>Reconnected seen</li>
-            </ul>
-            {!closed && telemetry?.found && telemetry.batteryConnected === null && job.testing?.battery?.status !== 'verified' ? (
-              <div className="tech-check__actions">
-                <button type="button" className="btn btn--outline btn--small" disabled={busy === 'manual-battery'} onClick={() => saveManual('battery', 'verified')}>Portal does not report it — passed</button>
-              </div>
-            ) : null}
-          </article>
+        {!closed && t.engineKillApplicable && ['not_requested', 'failed'].includes(engineKillTest.status) ? (
+          <form className="tj-form" onSubmit={requestKill}>
+            <label className="tj-field">
+              <span>Note</span>
+              <input type="text" value={engineKillNote} onChange={(event) => setEngineKillNote(event.target.value)} placeholder="Request note, or why this vehicle cannot take one" />
+            </label>
+            <button type="submit" className="btn btn--primary tj-btn" disabled={busy === 'kill'}>
+              {busy === 'kill' ? 'Sending…' : 'I called Operations — request test'}
+            </button>
+            <button type="button" className="btn btn--outline tj-btn" disabled={busy === 'unsupported' || !engineKillNote.trim()} onClick={cannotKill}>
+              Vehicle cannot take engine kill
+            </button>
+          </form>
+        ) : null}
 
-          <article className={`tech-check tech-check--${toneFor(job.testing?.ignition?.status)}`}>
-            <header className="tech-check__head">
-              <div>
-                <h3>Ignition ON / OFF</h3>
-                <p>Turn the ignition ON, check, then OFF and check again.</p>
-              </div>
-              <span className={`tech-pill tech-pill--${toneFor(job.testing?.ignition?.status)}`}>{labelFor(job.testing?.ignition?.status)}</span>
-            </header>
-            <ul className="tech-seen">
-              <li className={job.testing?.ignition?.seenOn ? 'is-done' : ''}>ON seen</li>
-              <li className={job.testing?.ignition?.seenOff ? 'is-done' : ''}>OFF seen</li>
-            </ul>
-            {!closed && telemetry?.found && telemetry.ignitionOn === null && job.testing?.ignition?.status !== 'verified' ? (
-              <div className="tech-check__actions">
-                <button type="button" className="btn btn--outline btn--small" disabled={busy === 'manual-ignition'} onClick={() => saveManual('ignition', 'verified')}>Portal does not report it — passed</button>
-              </div>
-            ) : null}
-          </article>
-
-          <article className={`tech-check tech-check--${toneFor(job.testing?.location?.status)}`}>
-            <header className="tech-check__head">
-              <div>
-                <h3>Geolocation</h3>
-                <p>The portal must report a position. Add where the device was fitted in the vehicle.</p>
-              </div>
-              <span className={`tech-pill tech-pill--${toneFor(job.testing?.location?.status)}`}>{labelFor(job.testing?.location?.status)}</span>
-            </header>
-            <ul className="tech-seen">
-              <li className={job.testing?.location?.gpsReceived ? 'is-done' : ''}>Position received</li>
-              <li className={job.testing?.location?.physicalLocation ? 'is-done' : ''}>Fitting place added</li>
-            </ul>
-            {!closed ? (
-              <form className="tech-check__form" onSubmit={saveLocation}>
-                <label className="tech-field tech-field--wide">
-                  <span>Where the device was fitted</span>
-                  <input type="text" value={place} onChange={(event) => setPlace(event.target.value)} placeholder="e.g. behind the glovebox" />
-                </label>
-                <div className="tech-check__actions">
-                  <button type="submit" className="btn btn--outline btn--small" disabled={busy === 'location' || !place.trim()}>
-                    {busy === 'location' ? 'Saving…' : 'Save place'}
-                  </button>
-                </div>
-              </form>
-            ) : null}
-          </article>
-
-          <article className={`tech-check tech-check--${job.testing?.engineKillApplicable ? toneFor(engineKillTest.status) : 'plain'}`}>
-            <header className="tech-check__head">
-              <div>
-                <h3>Engine kill</h3>
-                <p>
-                  {job.testing?.engineKillApplicable
-                    ? 'Call Operations to test it while the vehicle is stationary. Operations checks it on the portal.'
-                    : 'Engine kill was not included in this sale, so there is nothing to test.'}
-                </p>
-              </div>
-              <span className={`tech-pill tech-pill--${job.testing?.engineKillApplicable ? toneFor(engineKillTest.status) : 'plain'}`}>
-                {job.testing?.engineKillApplicable ? labelFor(engineKillTest.status) : 'Not included'}
-              </span>
-            </header>
-
-            {engineKillTest.requestedAt ? (
-              <p className="tech-check__stamp">
-                {engineKillTest.status === 'not_supported' ? 'Reported' : 'Requested'} {formatDateTime(engineKillTest.requestedAt)}{engineKillTest.requestNote ? ` · ${engineKillTest.requestNote}` : ''}
-              </p>
-            ) : null}
-            {engineKillTest.verifiedAt ? (
-              <p className="tech-check__stamp">Verified by {engineKillTest.verifiedByName || 'operations'} {formatDateTime(engineKillTest.verifiedAt)}</p>
-            ) : null}
-
-            {!closed && job.testing?.engineKillApplicable && ['not_requested', 'failed'].includes(engineKillTest.status) ? (
-              <form className="tech-check__form" onSubmit={requestKill}>
-                <label className="tech-field tech-field--wide">
-                  <span>Note</span>
-                  <input type="text" value={engineKillNote} onChange={(event) => setEngineKillNote(event.target.value)} placeholder="Request note, or why this vehicle cannot take one" />
-                </label>
-                <div className="tech-check__actions">
-                  <button type="submit" className="btn btn--outline btn--small" disabled={busy === 'kill'}>
-                    {busy === 'kill' ? 'Sending…' : 'I called Operations — request test'}
-                  </button>
-                  <button type="button" className="btn btn--outline btn--small" disabled={busy === 'unsupported' || !engineKillNote.trim()} onClick={cannotKill}>
-                    Vehicle cannot take engine kill
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {engineKillTest.status === 'requested' ? (
-              <p className="tech-note">Waiting for Operations to test it. You can submit once the other checks are done.</p>
-            ) : null}
-          </article>
-        </div>
+        {engineKillTest.status === 'requested' ? (
+          <p className="tj-hint">Waiting for Operations to test it. You can submit once the other checks are done.</p>
+        ) : null}
       </section>
 
       {!closed ? (
-        <section className="tech-submit">
-          <div>
-            <h2>Submit for approval</h2>
-            {missing.length ? (
-              <p>Still needed: {missing.join(', ')}.</p>
-            ) : (
-              <p>Everything is recorded. Operations will review the portal readings and approve the installation.</p>
-            )}
-          </div>
-          <button type="button" className="btn btn--primary" disabled={busy === 'submit' || submitted || missing.length > 0} onClick={submit}>
+        <section className="tj-card tj-submit">
+          <h2>Submit for approval</h2>
+          {missing.length ? (
+            <p className="tj-card__lead">Still needed: {missing.join(', ')}.</p>
+          ) : (
+            <p className="tj-card__lead">Everything is recorded. Operations will review the portal readings and approve the installation.</p>
+          )}
+          <button type="button" className="btn btn--primary tj-btn" disabled={busy === 'submit' || submitted || missing.length > 0} onClick={submit}>
             {busy === 'submit' ? 'Submitting…' : submitted ? 'Submitted' : 'Submit installation'}
           </button>
         </section>
       ) : (
-        <div className="tech-banner">
+        <div className="tj-alert tj-alert--wait">
           <strong>{job.status === 'completed' ? 'Installation approved' : 'Installation cancelled'}</strong>
-          <p>{job.status === 'completed' ? `Approved and completed${job.completedAt ? ` on ${formatDateTime(job.completedAt)}` : ''}.` : 'This installation was cancelled by the sales team.'}</p>
+          <span>{job.status === 'completed' ? `Approved and completed${job.completedAt ? ` on ${formatDateTime(job.completedAt)}` : ''}.` : 'This installation was cancelled by the sales team.'}</span>
         </div>
       )}
     </div>

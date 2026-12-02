@@ -106,6 +106,71 @@ export function flattenDevices(payload) {
   return devices;
 }
 
+/* ---- Sensor reading -------------------------------------------------------
+   GPSWOX sends each vehicle's live readings as a `sensors` list, e.g.
+   { type: 'ignition', name: 'Ignition', value: 'Off', val: 0 }. The installation
+   tests read ignition and the main battery (the "Charging" / "External volts"
+   sensors) from it, so nothing is typed in by hand. */
+const plainText = (value) => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').trim();
+
+function sensorList(item) {
+  const raw = item.sensors ?? item.device_data?.sensors;
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? Object.values(raw) : [];
+  return list
+    .filter((sensor) => sensor && typeof sensor === 'object')
+    .map((sensor) => ({
+      type: String(sensor.type ?? '').trim().toLowerCase(),
+      name: plainText(sensor.name),
+      value: plainText(sensor.value ?? sensor.val),
+      val: sensor.val,
+    }));
+}
+
+/** On/off sensors: the numeric `val` wins, then the wording of `value`. */
+export function sensorOn(sensor) {
+  if (!sensor) return null;
+  const { val, value } = sensor;
+  if (val === true || val === 1 || val === '1') return true;
+  if (val === false || val === 0 || val === '0') return false;
+  const text = String(value ?? '').trim().toLowerCase();
+  if (/^(on|yes|true|connected|charging|active|1)\b/.test(text)) return true;
+  if (/^(off|no|false|disconnected|not charging|inactive|0)\b/.test(text)) return false;
+  return null;
+}
+
+function sensorNumber(sensor) {
+  if (!sensor) return null;
+  const match = String(sensor.value ?? '').replace(',', '.').match(/-?\d+(\.\d+)?/);
+  return match ? Number(match[0]) : null;
+}
+
+const findSensor = (sensors, types, namePattern) => sensors.find((sensor) => types.includes(sensor.type) || namePattern.test(sensor.name));
+
+/** External power below this many volts means the vehicle battery is cut off. */
+const MAIN_POWER_MIN_VOLTS = 3;
+
+export function readSensors(item) {
+  const sensors = sensorList(item);
+
+  const ignition = findSensor(sensors, ['ignition', 'acc'], /\b(ignition|acc)\b/i);
+  const charging = findSensor(sensors, ['charging'], /\bcharging\b/i);
+  const external = findSensor(sensors, ['external_voltage', 'power', 'vehicle_battery'], /\b(external\s*(volt|power)|main\s*(power|battery)|vehicle\s*battery)/i);
+  const internal = findSensor(sensors, ['battery', 'internal_battery'], /\b(internal\s*batt|backup\s*batt|battery\s*level)/i);
+
+  let mainBattery = sensorOn(charging);
+  if (mainBattery === null && external) {
+    const volts = sensorNumber(external);
+    if (volts !== null) mainBattery = volts >= MAIN_POWER_MIN_VOLTS;
+  }
+
+  return {
+    ignitionOn: sensorOn(ignition),
+    mainBatteryConnected: mainBattery,
+    internalBatteryPercent: sensorNumber(internal),
+    summary: sensors.slice(0, 30).map(({ type, name, value }) => ({ type, name, value })),
+  };
+}
+
 export function toDevice(item) {
   const lastSeen = parseTrackerTime(item.time);
   const imei = normalizeDeviceId(item.imei ?? item.device_data?.imei);
@@ -131,6 +196,11 @@ export function toDevice(item) {
     return null;
   };
   const deviceData = item.device_data ?? {};
+  const fromSensors = readSensors(item);
+  const latitude = readNumber(item.lat, deviceData.lat, item.latitude);
+  const longitude = readNumber(item.lng, deviceData.lng, item.longitude);
+  /* 0,0 is what a tracker sends before it has a fix: not a real position. */
+  const hasFix = latitude !== null && longitude !== null && !(latitude === 0 && longitude === 0);
 
   return {
     trackerId: item.id ?? null,
@@ -149,21 +219,23 @@ export function toDevice(item) {
     /* Telemetry used by the installation tests. Every value is kept as the
        portal reported it, or null when the portal does not expose it. */
     objectStatus: String(item.object_status ?? item.status ?? deviceData.object_status ?? '').trim(),
-    ignitionOn: readBoolean(item.ignition, deviceData.ignition, item.acc, deviceData.acc),
+    ignitionOn: fromSensors.ignitionOn ?? readBoolean(item.ignition, deviceData.ignition, item.acc, deviceData.acc),
+    internalBatteryPercent: fromSensors.internalBatteryPercent,
+    sensors: fromSensors.summary,
     batteryTemperatureC: readNumber(
       item.battery_temperature,
       item.battery_temp,
       deviceData.battery_temperature,
       deviceData.battery_temp,
     ),
-    batteryConnected: readBoolean(
+    batteryConnected: fromSensors.mainBatteryConnected ?? readBoolean(
       item.battery_connected,
       deviceData.battery_connected,
       item.power_connected,
       deviceData.power_connected,
     ),
-    latitude: readNumber(item.lat, deviceData.lat, item.latitude),
-    longitude: readNumber(item.lng, deviceData.lng, item.longitude),
+    latitude: hasFix ? latitude : null,
+    longitude: hasFix ? longitude : null,
     address: String(item.address ?? deviceData.address ?? '').trim(),
   };
 }
@@ -551,6 +623,8 @@ export function getDeviceTelemetry(imei) {
     ignitionOn: device.ignitionOn ?? null,
     batteryTemperatureC: device.batteryTemperatureC ?? null,
     batteryConnected: device.batteryConnected ?? null,
+    internalBatteryPercent: device.internalBatteryPercent ?? null,
+    sensors: device.sensors ?? [],
     latitude: device.latitude ?? null,
     longitude: device.longitude ?? null,
     address: device.address ?? '',
