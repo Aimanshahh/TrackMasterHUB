@@ -643,9 +643,16 @@ export function getDeviceTelemetry(imei) {
   const key = normalizeDeviceId(imei);
   /* A device still in the technician-stock account is a real portal reading too: it is
      used only when no customer portal lists the IMEI, and its source says so. */
-  const device = key
-    ? state.devices.get(`imei:${key}`) ?? state.devices.get(`unique:${key}`) ?? state.stockDevices.get(`imei:${key}`) ?? state.stockDevices.get(`unique:${key}`)
-    : null;
+  /* A device can sit in both the customer portal and the technician-stock account.
+     The copy that reported most recently is the live one. */
+  const candidates = key
+    ? [
+      state.devices.get(`imei:${key}`) ?? state.devices.get(`unique:${key}`),
+      state.stockDevices.get(`imei:${key}`) ?? state.stockDevices.get(`unique:${key}`),
+    ].filter(Boolean)
+    : [];
+  const seen = (row) => (row.lastSeenAt ? new Date(row.lastSeenAt).getTime() : 0);
+  const device = candidates.reduce((best, row) => (!best || seen(row) > seen(best) ? row : best), null);
 
   if (!device) {
     return {

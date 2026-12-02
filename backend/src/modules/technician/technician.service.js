@@ -286,7 +286,27 @@ async function selectStock(user, id, input) {
  * Reads the installed device from the tracking portal by its IMEI. Location,
  * ignition and battery disconnect are portal results, never typed in.
  */
-async function runPortalCheck(user, id, { auto = false } = {}) {
+/* One portal read per job at a time: two reads saving the same job at once would
+   fail with a version conflict, and the second would only repeat the first. */
+const portalChecksRunning = new Map();
+
+async function runPortalCheck(user, id, options = {}) {
+  const key = String(id);
+  const running = portalChecksRunning.get(key);
+  if (running) {
+    await running.catch(() => {});
+    return getJob(user, id);
+  }
+  const work = readPortalNow(user, id, options);
+  portalChecksRunning.set(key, work);
+  try {
+    return await work;
+  } finally {
+    portalChecksRunning.delete(key);
+  }
+}
+
+async function readPortalNow(user, id, { auto = false } = {}) {
   const technician = await currentTechnician(user);
   const job = await loadJob(technician, id);
   if (job.status === 'completed' || job.status === 'cancelled') {

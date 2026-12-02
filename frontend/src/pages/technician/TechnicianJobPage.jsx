@@ -29,7 +29,7 @@ function labelFor(status) {
   return 'Not done';
 }
 
-const AUTO_READ_SECONDS = 15;
+const AUTO_READ_SECONDS = 10;
 
 function Steps({ items }) {
   return (
@@ -89,6 +89,7 @@ export default function TechnicianJobPage() {
     : false;
   const watching = Boolean(job?.deviceImei) && !closed && !submitted && testsOpen && job?.requestType !== 'removal';
   const [lastRead, setLastRead] = useState(null);
+  const [readError, setReadError] = useState('');
 
   /* While the tests are open the screen re-reads the portal by itself, so an
      ignition ON and then OFF (or a battery disconnect and reconnect) is caught
@@ -96,14 +97,30 @@ export default function TechnicianJobPage() {
   useEffect(() => {
     if (!watching) return undefined;
     let stopped = false;
-    const timer = setInterval(async () => {
-      if (stopped || document.hidden) return;
+    let running = false;
+    async function readNow() {
+      if (stopped || running) return;
+      running = true;
       try {
         await runTechnicianPortalCheck(id, { auto: true });
-        if (!stopped) { setLastRead(new Date()); await refresh(); }
-      } catch { /* the next round tries again */ }
-    }, AUTO_READ_SECONDS * 1000);
-    return () => { stopped = true; clearInterval(timer); };
+        if (!stopped) { setLastRead(new Date()); setReadError(''); await refresh(); }
+      } catch (problem) {
+        if (!stopped) setReadError(problem.message || 'The portal could not be read just now.');
+      } finally { running = false; }
+    }
+    /* Read straight away, every few seconds while the screen is showing, and the
+       moment the technician comes back to this tab from the portal. */
+    readNow();
+    const timer = setInterval(() => { if (!document.hidden) readNow(); }, AUTO_READ_SECONDS * 1000);
+    const onVisible = () => { if (!document.hidden) readNow(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watching, id]);
 
@@ -341,6 +358,7 @@ export default function TechnicianJobPage() {
         )}
 
         {t.portalCheck?.message && telemetry?.found ? <p className="tj-hint">{t.portalCheck.message}</p> : null}
+        {readError ? <p className="tj-hint tj-hint--error" role="alert">Automatic read failed: {readError} It will try again.</p> : null}
 
         {!closed ? (
           <button type="button" className="btn btn--primary tj-btn" onClick={checkNow} disabled={busy === 'portal' || !job.deviceImei}>
