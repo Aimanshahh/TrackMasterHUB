@@ -95,15 +95,15 @@ test('customer search returns nothing until there is a search, then finds by nam
   ctx.aliId = ali._id.toString();
 });
 
-test('two templates are seeded, new ones can be added and bad ones are refused', { skip }, async () => {
+test('three templates are seeded, new ones can be added and bad ones are refused', { skip }, async () => {
   const svc = await import('../src/modules/operations/whatsapp.service.js');
   const first = await svc.listTemplates();
-  assert.deepEqual(first.data.map((t) => t.name).sort(), ['Helpline Numbers', 'Login Details']);
-  assert.equal((await svc.listTemplates()).data.length, 2, 'seeding twice adds nothing');
+  assert.deepEqual(first.data.map((t) => t.name).sort(), ['Helpline Numbers', 'Login Details', 'Welcome & Microphone Number']);
+  assert.equal((await svc.listTemplates()).data.length, 3, 'seeding twice adds nothing');
 
   const made = await svc.createTemplate({ name: 'AMC Reminder', body: 'Hi [Customer Name], your AMC is due. Call [Helpline Number].' }, { id: ctx.adminId });
   assert.equal(made.builtIn, false);
-  assert.equal((await svc.listTemplates()).data.length, 3);
+  assert.equal((await svc.listTemplates()).data.length, 4);
 
   await rejects(svc.createTemplate({ name: 'Bad', body: 'Hi [Customer Name], your [Balance] is due.' }, { id: ctx.adminId }), /\[Balance\] cannot be filled in/);
   await rejects(svc.createTemplate({ name: 'amc reminder', body: 'Hi [Customer Name], hello again.' }, { id: ctx.adminId }), /already exists/);

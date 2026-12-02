@@ -1,7 +1,9 @@
 import Activity from '../../models/Activity.js';
 import Device from '../../models/Device.js';
 import Job, { jobStatusLabels } from '../../models/Job.js';
+import MessageTemplate from '../../models/MessageTemplate.js';
 import MicrophoneNumber from '../../models/MicrophoneNumber.js';
+import { ensureDefaultTemplates } from './whatsapp.service.js';
 import Sim from '../../models/Sim.js';
 import Technician from '../../models/Technician.js';
 import TechnicianEarning from '../../models/TechnicianEarning.js';
@@ -462,7 +464,14 @@ async function assignMicrophone(id, input, actor) {
   job.history.push({ status: job.status, note: `Microphone number ${row.number} assigned to this vehicle.`, at: now, by: actor.id, byName: nameOf(actor) });
   await job.save();
 
-  return { microphone: row.toApiJson(), job: reviewRow(await Job.findById(job._id).populate('technician', 'name station')) };
+  /* The welcome message with the number is ready for Operations to check and send. */
+  await ensureDefaultTemplates();
+  const welcome = await MessageTemplate.findOne({ key: 'welcome-microphone', active: true }).select('_id');
+  return {
+    microphone: row.toApiJson(),
+    job: reviewRow(await Job.findById(job._id).populate('technician', 'name station')),
+    welcome: welcome ? { templateId: welcome._id.toString(), customerId: job.customer.toString(), jobId: job._id.toString() } : null,
+  };
 }
 
 async function releaseMicrophone(id, input, actor) {
