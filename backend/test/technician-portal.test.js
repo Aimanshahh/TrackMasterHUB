@@ -293,3 +293,11 @@ test('two portal reads at the same moment do not collide on the job', { skip }, 
   assert.equal(a.job.testing.ignition.seenOn, true);
   assert.equal(b.job.testing.ignition.seenOn, true);
 });
+
+test('a job stamped with a portal name such as "Portal 1" can still be saved and read', { skip }, async () => {
+  const id = await sale('PORTAL 333', 'basic');
+  await Job.updateOne({ _id: id }, { $set: { portalSource: 'Portal 1' } });
+  tracking.__setTechnicianStockCache([reading()]);
+  const out = await svc.runPortalCheck(actor(), id, { auto: true });
+  assert.equal(out.job.testing.ignition.seenOn, true);
+});
