@@ -234,7 +234,20 @@ export function bootstrapRequest({ name, email, password }) {
   });
 }
 
+const PUSH_KEY = 'trackmaster.push';
+export function savePushToken(token) { try { localStorage.setItem(PUSH_KEY, token); } catch { /* storage unavailable */ } }
+export function registerDeviceRequest(token) {
+  return apiRequest('/api/notifications/device', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+}
+
 export async function logoutRequest() {
+  if (IS_MOBILE_APP) {
+    // Stop alerts for this account on this phone before the session ends.
+    try {
+      const token = localStorage.getItem(PUSH_KEY);
+      if (token) await apiRequest('/api/notifications/device', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+    } catch { /* signing out must always work */ }
+  }
   try { return await apiRequest('/api/auth/logout', { method: 'POST' }); } finally { if (IS_MOBILE_APP) saveToken(null); }
 }
 

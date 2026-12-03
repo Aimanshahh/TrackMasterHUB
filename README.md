@@ -824,3 +824,12 @@ Two separate APKs are built from the same React code with Capacitor. Each app on
 3. When it finishes, download `trackmaster-salesperson-apk` and `trackmaster-technician-apk` from the run and share the `.apk` files.
 
 HTTPS is strongly recommended: with plain HTTP the login and token travel unencrypted. Phones must allow "install unknown apps" to install a shared APK. The APKs are debug-signed, which is fine for sharing inside the company; a Play Store release needs a proper signing key.
+
+### Phone alerts (push notifications)
+
+Alerts use Firebase Cloud Messaging (free). One-time setup:
+1. In the Firebase console create a project and add two Android apps with the package names `pk.trackmaster.sales` and `pk.trackmaster.technician`. Download the single `google-services.json` that covers both.
+2. In GitHub → Settings → Secrets and variables → Actions add a secret named `GOOGLE_SERVICES_JSON` with the full text of that file. The workflow puts it into both apps.
+3. In Firebase → Project settings → Service accounts generate a private key. On the server set `FIREBASE_SERVICE_ACCOUNT` to that JSON text (or the path to the file) and restart the backend.
+
+Without these the apps still work; only the phone alerts are off. Every in-app notification then also arrives as a phone alert, and tapping it opens the related screen.

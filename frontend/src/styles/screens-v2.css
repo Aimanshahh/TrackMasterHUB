@@ -221,3 +221,6 @@
 @media (min-width: 720px) { .field-page { max-width: 820px; } }
 .field-block__head h2 { text-transform: none; letter-spacing: 0; }
 .field-strip { border: 0; background: none; }
+
+.sp-quicklinks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sp-quicklinks a { min-height: 44px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 12px; background: #fff; font-size: 14px; font-weight: 650; color: var(--ink); text-decoration: none; }
