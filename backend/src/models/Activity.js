@@ -29,6 +29,7 @@ const activitySchema = new mongoose.Schema(
         'payment.recorded',
         'credit_note.issued',
         'refund.recorded',
+        'refund.requested',
         'certificate.issued',
         'certificate.reissued',
         'certificate.cancelled',

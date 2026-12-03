@@ -3,6 +3,7 @@ import { requireAuth, requireRole } from '../../middleware/auth.js';
 import {
   earnings,
   installationList,
+  redoConfirm,
   removalConfirm,
   removalList,
   engineKill,
@@ -39,3 +40,4 @@ technicianRouter.get('/earnings', earnings);
 technicianRouter.get('/installations', installationList);
 technicianRouter.get('/removals', removalList);
 technicianRouter.post('/jobs/:id/removal-confirm', removalConfirm);
+technicianRouter.post('/jobs/:id/redo-confirm', redoConfirm);

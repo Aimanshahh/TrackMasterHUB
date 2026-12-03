@@ -34,6 +34,7 @@ const adminGroups = [
     items: [
       { to: '/admin/pricing', label: 'Pricing', icon: 'pricing' },
       { to: '/admin/approvals', label: 'Approvals', icon: 'approvals' },
+      { to: '/admin/refunds', label: 'Refunds', icon: 'approvals' },
       { to: '/admin/money', label: 'Money records', icon: 'approvals' },
       { to: '/admin/technician-payments', label: 'Technician payments', icon: 'users' },
       { to: '/admin/users', label: 'Users', icon: 'users' },
@@ -62,6 +63,8 @@ const operationsGroups = [
     items: [
       { to: '/operations/inventory', label: 'Inventory', icon: 'pricing' },
       { to: '/operations/removals', label: 'Removals', icon: 'operations' },
+      { to: '/operations/redos', label: 'Redos', icon: 'operations' },
+      { to: '/operations/refunds', label: 'Refunds', icon: 'approvals' },
       { to: '/operations/technicians', label: 'Technicians', icon: 'users' },
     ],
   },

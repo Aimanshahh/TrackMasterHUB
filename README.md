@@ -832,3 +832,21 @@ Alerts use Firebase Cloud Messaging (free). One-time setup:
 3. In Firebase → Project settings → Service accounts generate a private key. On the server set `FIREBASE_SERVICE_ACCOUNT` to that JSON text (or the path to the file) and restart the backend.
 
 Without these the apps still work; only the phone alerts are off. Every in-app notification then also arrives as a phone alert, and tapping it opens the related screen.
+
+## Redo, removal and refund rules
+
+- **Redo:** Operations logs it for a vehicle that has a device, picks the technician, says whose fault it is. Our fault is free. The customer's fault needs an amount and drafts a `Redo` invoice for the manager to issue. The technician closes it by writing what was done and is paid their redo rate either way.
+- **Removal:** unchanged. A separate Operations job, the technician is paid the removal rate.
+- **Refund:** Operations picks the invoice and types what the company keeps (installation charge, removal charge, anything else). The rest goes back. Only the admin can approve. Approval credits the invoice down to the kept amount and records the refund, so the invoice ends up billing exactly what was kept. The settlement can be printed from the Refunds screen.
+- **Customer report:** `/customers/:id/report` lists installations, redos (with whose fault and the charge), removals, complaints, invoices by type, AMC renewals, refunds with their deductions, and the service timeline.
+
+## Before you deploy (checklist)
+
+1. `backend/.env`: set `NODE_ENV=production`, the production `MONGODB_URI`, a long random `JWT_SECRET`, and `CLIENT_ORIGIN` (website address plus `http://localhost` or `https://localhost` for the apps, comma separated).
+2. Rotate every secret that was ever shared during development (portal, Shezz, WhatsApp, robocall).
+3. Set `FIREBASE_SERVICE_ACCOUNT` to the service-account JSON path, for phone alerts.
+4. Fill in `frontend/src/content/business.js` (shop name, address, phone, tax number): printed invoices and settlements show it. Set `CUSTOMER_APP_DEFAULT_PASSWORD`, and `HELPLINE_NUMBER` used in the welcome message.
+5. Web build: set `VITE_API_BASE_URL` only if the website and API are on different addresses, then `npm run build` in `frontend`.
+6. Technicians: set each technician's rates (normal, redo, removal) in Operations → Technicians, otherwise no earning is created.
+7. Add the `GOOGLE_SERVICES_JSON` GitHub secret, merge to `main`, run **Build Android apps** with the server address.
+8. Confirm the car fitting-spot list in `backend/src/utils/fittingSpots.js`.

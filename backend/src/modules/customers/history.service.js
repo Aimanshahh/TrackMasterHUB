@@ -4,6 +4,7 @@ import Invoice from '../../models/Invoice.js';
 import InvoiceAdjustment from '../../models/InvoiceAdjustment.js';
 import Job from '../../models/Job.js';
 import Payment from '../../models/Payment.js';
+import RefundRequest from '../../models/RefundRequest.js';
 import TimelineEvent from '../../models/TimelineEvent.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
@@ -39,7 +40,7 @@ export async function getCustomerHistory(customerId, user) {
 
   const includeMoney = MONEY_ROLES.includes(user.role);
 
-  const [jobs, complaints, invoices, payments, adjustments, messages, calls, legacyRows, whatsappRows] = await Promise.all([
+  const [jobs, complaints, invoices, payments, adjustments, messages, calls, legacyRows, whatsappRows, refundRows] = await Promise.all([
     Job.find({ customer: customer._id }).sort({ createdAt: 1 }).populate('technician', 'name'),
     Complaint.find({ customer: customer._id }).sort({ createdAt: 1 }),
     includeMoney ? Invoice.find({ customer: customer._id }).sort({ createdAt: 1 }) : [],
@@ -49,6 +50,7 @@ export async function getCustomerHistory(customerId, user) {
     CALL_ROLES.includes(user.role) ? listCallsForCustomer(customer._id) : [],
     TimelineEvent.find({ customer: customer._id, isHistoricalData: true }).sort({ createdAt: 1 }),
     TimelineEvent.find({ customer: customer._id, kind: 'whatsapp' }).sort({ date: 1 }),
+    includeMoney ? RefundRequest.find({ customer: customer._id }).sort({ createdAt: 1 }) : [],
   ]);
 
   // Imported history with no known date. Prices are money, so only the roles that may see money get them.
@@ -78,6 +80,14 @@ export async function getCustomerHistory(customerId, user) {
       requestedAt: json.createdAt,
       completedAt: json.completedAt,
       history: json.history,
+      redo: job.requestType === 'redo'
+        ? {
+          fault: job.redo?.fault ?? 'company',
+          reason: job.redo?.reason ?? '',
+          workDone: job.redo?.workDone ?? '',
+          ...(includeMoney ? { charge: job.redo?.charge ?? 0 } : {}),
+        }
+        : null,
     };
   });
 
@@ -102,6 +112,13 @@ export async function getCustomerHistory(customerId, user) {
   const totals = [
     { label: 'Installations (new)', value: installations.filter((row) => row.requestType === 'new_installation').length, source: 'Installation jobs' },
     { label: 'Installations completed', value: installations.filter((row) => row.status === 'completed').length, source: 'Installation jobs' },
+    { label: 'Redos', value: installations.filter((row) => row.requestType === 'redo' && row.status !== 'cancelled').length, source: 'Redo jobs' },
+    { label: 'Redos charged to the customer', value: installations.filter((row) => row.requestType === 'redo' && row.status !== 'cancelled' && row.redo?.fault === 'customer').length, source: 'Redo jobs' },
+    { label: 'Device removals', value: installations.filter((row) => row.requestType === 'removal' && row.status === 'completed').length, source: 'Removal jobs' },
+    ...(includeMoney ? [
+      { label: 'AMC renewals paid', value: payments.filter((payment) => payment.type === 'amc').length, source: 'Payment records' },
+      { label: 'Refunds paid out', value: refundRows.filter((row) => row.status === 'approved').length, source: 'Refund requests' },
+    ] : []),
     { label: 'Complaints logged', value: complaintRows.length, source: 'Complaint records' },
     { label: 'Complaints still open', value: complaintRows.filter((row) => !['resolved', 'closed'].includes(row.status)).length, source: 'Complaint records' },
     {
@@ -129,6 +146,7 @@ export async function getCustomerHistory(customerId, user) {
         .filter((payment) => payment.type === 'amc')
         .map((payment) => payment.toApiJson()),
       adjustments: adjustments.map((row) => row.toApiJson()),
+      refundRequests: refundRows.map((row) => row.toApiJson()),
       totals: [
         { label: 'Invoiced (after credit notes)', value: sum('netAmount'), source: 'Issued invoices' },
         { label: 'Received (after refunds)', value: sum('netReceived'), source: 'Payment and refund records' },

@@ -12,6 +12,7 @@ import {
   submitInstallationForReview,
 } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
+import TechnicianRedoJob from './TechnicianRedoJob.jsx';
 import TechnicianRemovalJob from './TechnicianRemovalJob.jsx';
 
 function toneFor(status) {
@@ -97,7 +98,7 @@ export default function TechnicianJobPage() {
   const testsOpen = job
     ? ['battery', 'ignition', 'location'].some((key) => job.testing?.[key]?.status !== 'verified')
     : false;
-  const watching = Boolean(job?.deviceImei) && !closed && !submitted && testsOpen && job?.requestType !== 'removal';
+  const watching = Boolean(job?.deviceImei) && !closed && !submitted && testsOpen && job?.requestType !== 'removal' && job?.requestType !== 'redo';
   const [lastRead, setLastRead] = useState(null);
   const [readError, setReadError] = useState('');
 
@@ -219,6 +220,7 @@ export default function TechnicianJobPage() {
 
   if (!job) return null;
   if (job.requestType === 'removal') return <TechnicianRemovalJob job={job} refresh={refresh} />;
+  if (job.requestType === 'redo') return <TechnicianRedoJob job={job} refresh={refresh} />;
 
   const telemetry = data?.telemetry;
   const t = job.testing ?? {};

@@ -78,10 +78,17 @@ async function earnings(req, res, next) {
   } catch (error) { next(error); }
 }
 
-import { confirmRemoval, listInstallations, listRemovals } from './removal.service.js';
+import { confirmRemoval, currentTechnician, listInstallations, listRemovals } from './removal.service.js';
+import { confirmRedo } from './redo.service.js';
 
 async function removalConfirm(req, res, next) {
   try { return res.status(201).json({ data: await confirmRemoval(req.user, req.params.id, req.body ?? {}) }); } catch (error) { next(error); }
+}
+async function redoConfirm(req, res, next) {
+  try {
+    const technician = await currentTechnician(req.user);
+    return res.status(201).json({ data: await confirmRedo(req.user, req.params.id, req.body ?? {}, technician) });
+  } catch (error) { next(error); }
 }
 async function removalList(req, res, next) {
   try { return res.json({ data: await listRemovals(req.user) }); } catch (error) { next(error); }
@@ -90,4 +97,4 @@ async function installationList(req, res, next) {
   try { return res.json({ data: await listInstallations(req.user) }); } catch (error) { next(error); }
 }
 
-export { removalConfirm, removalList, installationList, summary, jobs, job, selectDevice, recordTest, engineKill, portalCheck, engineKillUnsupported, submit, stock, earnings };
+export { redoConfirm, removalConfirm, removalList, installationList, summary, jobs, job, selectDevice, recordTest, engineKill, portalCheck, engineKillUnsupported, submit, stock, earnings };

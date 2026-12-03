@@ -4,6 +4,8 @@ import { PACKAGE_KEYS, packageCatalog } from './Package.js';
 import { invoiceFigures, paymentStateOf } from '../utils/invoiceMath.js';
 
 export const INVOICE_STATUSES = ['draft', 'issued', 'cancelled'];
+export const INVOICE_KINDS = ['installation', 'redo', 'removal', 'amc', 'other'];
+export const invoiceKindLabels = { installation: 'Installation', redo: 'Redo', removal: 'Removal', amc: 'AMC', other: 'Other' };
 export const PAYMENT_STATES = ['unpaid', 'partial', 'paid', 'overdue'];
 
 /**
@@ -30,6 +32,8 @@ const invoiceSchema = new mongoose.Schema(
       trim: true,
       maxlength: 200,
     },
+    /** What the invoice bills for. Installation by default. */
+    kind: { type: String, enum: INVOICE_KINDS, default: 'installation', index: true },
     /** An invoice belongs to the installation it bills. */
     job: {
       type: mongoose.Schema.Types.ObjectId,
@@ -137,6 +141,8 @@ invoiceSchema.methods.toApiJson = function () {
   return {
     id: this._id.toString(),
     reference: this.reference,
+    kind: this.kind ?? 'installation',
+    kindLabel: invoiceKindLabels[this.kind ?? 'installation'],
     customer: populated(this.customer)
       ? { id: this.customer._id.toString(), name: this.customer.name, phone: this.customer.phone ?? '' }
       : { id: this.customer?.toString() ?? '', name: this.customerName ?? '', phone: '' },

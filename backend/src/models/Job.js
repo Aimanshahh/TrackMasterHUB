@@ -98,7 +98,7 @@ const jobSchema = new mongoose.Schema(
     },
     requestType: {
       type: String,
-      enum: ['new_installation', 'follow_up', 'removal'],
+      enum: ['new_installation', 'follow_up', 'removal', 'redo'],
       default: 'new_installation',
     },
     vehicle: {
@@ -237,6 +237,16 @@ const jobSchema = new mongoose.Schema(
     },
     /** A removal job points at the installation whose device it takes off the vehicle. */
     removalFor: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
+    /** A redo job points at the installation it goes back to. */
+    redoFor: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
+    redo: {
+      /** Whose fault: 'company' redos are free, 'customer' redos are charged. */
+      fault: { type: String, enum: ['company', 'customer'] },
+      reason: { type: String, trim: true, maxlength: 300 },
+      charge: { type: Number, min: 0 },
+      invoice: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice' },
+      workDone: { type: String, trim: true, maxlength: 500 },
+    },
     /** Set once the device fitted on this job has been taken off the vehicle (see DeviceRemoval). */
     deviceRemoval: {
       removal: { type: mongoose.Schema.Types.ObjectId, ref: 'DeviceRemoval' },

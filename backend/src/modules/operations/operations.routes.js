@@ -43,6 +43,9 @@ import {
   postMessageTemplate,
   postWhatsAppSend,
   postBindPortalSim,
+  getRedos,
+  postRedo,
+  postRedoCancel,
   getRemovalVehicles,
   getRemovals,
   postRemoval,
@@ -106,6 +109,9 @@ operationsRouter.get('/removals/vehicles', deskOnly, getRemovalVehicles);
 operationsRouter.get('/removals', deskOnly, getRemovals);
 operationsRouter.post('/removals', deskOnly, postRemoval);
 operationsRouter.post('/removals/:id/cancel', deskOnly, postRemovalCancel);
+operationsRouter.get('/redos', deskOnly, getRedos);
+operationsRouter.post('/redos', deskOnly, postRedo);
+operationsRouter.post('/redos/:id/cancel', deskOnly, postRedoCancel);
 operationsRouter.get('/customers', deskOnly, getDeskCustomers);
 operationsRouter.get('/customers/:id', deskOnly, getDeskCustomer);
 

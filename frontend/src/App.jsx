@@ -49,6 +49,9 @@ import SignInPage from './pages/auth/SignInPage.jsx';
 import SystemStatusPage from './pages/SystemStatusPage.jsx';
 import OperationsComplaintsPage from './pages/operations/OperationsComplaintsPage.jsx';
 import OperationsInventoryPage from './pages/operations/OperationsInventoryPage.jsx';
+import OperationsRedosPage from './pages/operations/OperationsRedosPage.jsx';
+import RefundsPage from './pages/operations/RefundsPage.jsx';
+import RefundSettlementPrintPage from './pages/billing/RefundSettlementPrintPage.jsx';
 import OperationsRemovalsPage from './pages/operations/OperationsRemovalsPage.jsx';
 import OperationsOverviewPage from './pages/operations/OperationsOverviewPage.jsx';
 import OperationsQueuePage from './pages/operations/OperationsQueuePage.jsx';
@@ -111,6 +114,7 @@ export default function App() {
         <Route path="/invoices/:invoiceId/print" element={<InvoicePrintPage />} />
         <Route path="/customers/:customerId/report" element={<CustomerHistoryReportPage />} />
         <Route path="/adjustments/:adjustmentId/print" element={<AdjustmentPrintPage />} />
+        <Route path="/refunds/:refundId/print" element={<RefundSettlementPrintPage />} />
         <Route path="/quotations/:quotationId/print" element={<QuotationPrintPage />} />
         <Route element={<RequireWorkspaceRole role="admin" />}>
           <Route path="/admin" element={<AppLayout workspace={adminWorkspace} />}>
@@ -133,6 +137,7 @@ export default function App() {
             <Route path="reports" element={<ReportsPage />} />
             <Route path="pricing" element={<PricingPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />
+            <Route path="refunds" element={<RefundsPage />} />
             <Route path="money" element={<MoneyPage />} />
             <Route path="technician-payments" element={<TechnicianPaymentsPage />} />
             <Route path="users" element={<UsersPage />} />
@@ -188,6 +193,8 @@ export default function App() {
             <Route path="calls" element={<CallLogsPage />} />
             <Route path="inventory" element={<OperationsInventoryPage />} />
             <Route path="removals" element={<OperationsRemovalsPage />} />
+            <Route path="redos" element={<OperationsRedosPage />} />
+            <Route path="refunds" element={<RefundsPage />} />
             <Route path="technicians" element={<OperationsTechniciansPage />} />
             <Route path="reviews" element={<OperationsReviewsPage />} />
             <Route path="microphones" element={<OperationsMicrophonesPage />} />
