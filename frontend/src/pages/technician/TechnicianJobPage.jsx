@@ -29,7 +29,7 @@ function labelFor(status) {
   return 'Not done';
 }
 
-const AUTO_READ_SECONDS = 15;
+const AUTO_READ_SECONDS = 10;
 
 function Steps({ items }) {
   return (
@@ -63,7 +63,9 @@ export default function TechnicianJobPage() {
 
   const [imei, setImei] = useState('');
   const [simNumber, setSimNumber] = useState('');
-  const [place, setPlace] = useState('');
+  const [vehicleType, setVehicleType] = useState('');
+  const [spot, setSpot] = useState('');
+  const [otherSpot, setOtherSpot] = useState('');
   const [engineKillNote, setEngineKillNote] = useState('');
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState(null);
@@ -72,7 +74,15 @@ export default function TechnicianJobPage() {
     if (!job) return;
     setImei(job.deviceImei ?? '');
     setSimNumber(job.simNumber ?? '');
-    setPlace(job.testing?.location?.physicalLocation ?? '');
+    const saved = job.testing?.location;
+    setVehicleType(saved?.vehicleType ?? '');
+    if (saved?.fittingSpot === 'other') {
+      setSpot('other');
+      setOtherSpot((saved.physicalLocation ?? '').split(' · ').slice(1).join(' · '));
+    } else {
+      setSpot(saved?.fittingSpot ?? '');
+      setOtherSpot('');
+    }
   }, [job?.deviceImei, job?.simNumber, job?.id]);
 
   const pairedDevice = (data?.stock?.devices ?? []).find((device) => device.imei === imei.trim());
@@ -89,6 +99,7 @@ export default function TechnicianJobPage() {
     : false;
   const watching = Boolean(job?.deviceImei) && !closed && !submitted && testsOpen && job?.requestType !== 'removal';
   const [lastRead, setLastRead] = useState(null);
+  const [readError, setReadError] = useState('');
 
   /* While the tests are open the screen re-reads the portal by itself, so an
      ignition ON and then OFF (or a battery disconnect and reconnect) is caught
@@ -96,14 +107,30 @@ export default function TechnicianJobPage() {
   useEffect(() => {
     if (!watching) return undefined;
     let stopped = false;
-    const timer = setInterval(async () => {
-      if (stopped || document.hidden) return;
+    let running = false;
+    async function readNow() {
+      if (stopped || running) return;
+      running = true;
       try {
         await runTechnicianPortalCheck(id, { auto: true });
-        if (!stopped) { setLastRead(new Date()); await refresh(); }
-      } catch { /* the next round tries again */ }
-    }, AUTO_READ_SECONDS * 1000);
-    return () => { stopped = true; clearInterval(timer); };
+        if (!stopped) { setLastRead(new Date()); setReadError(''); await refresh(); }
+      } catch (problem) {
+        if (!stopped) setReadError(problem.message || 'The portal could not be read just now.');
+      } finally { running = false; }
+    }
+    /* Read straight away, every few seconds while the screen is showing, and the
+       moment the technician comes back to this tab from the portal. */
+    readNow();
+    const timer = setInterval(() => { if (!document.hidden) readNow(); }, AUTO_READ_SECONDS * 1000);
+    const onVisible = () => { if (!document.hidden) readNow(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watching, id]);
 
@@ -147,7 +174,7 @@ export default function TechnicianJobPage() {
 
   async function saveLocation(event) {
     event.preventDefault();
-    const ok = await run('location', () => saveTechnicianTest(id, { location: { physicalLocation: place } }));
+    const ok = await run('location', () => saveTechnicianTest(id, { location: { vehicleType, spot, other: otherSpot } }));
     if (ok) setMessage({ tone: 'ok', text: 'Fitting location saved.' });
   }
 
@@ -202,6 +229,7 @@ export default function TechnicianJobPage() {
   const readAt = lastRead ?? (t.portalCheck?.at ? new Date(t.portalCheck.at) : null);
   const ignitionText = telemetry?.ignitionOn === null || telemetry?.ignitionOn === undefined ? 'Not reported' : telemetry.ignitionOn ? 'ON' : 'OFF';
   const batteryText = telemetry?.batteryConnected === null || telemetry?.batteryConnected === undefined ? 'Not reported' : telemetry.batteryConnected ? 'Connected' : 'Disconnected';
+  const placeName = telemetry?.address && telemetry.address.trim() !== '-' ? telemetry.address.trim() : (t.location?.landmark || '');
   const hasPosition = telemetry?.latitude !== null && telemetry?.latitude !== undefined && telemetry?.longitude !== null && telemetry?.longitude !== undefined;
 
   return (
@@ -329,10 +357,10 @@ export default function TechnicianJobPage() {
             <Reading label="Ignition" value={ignitionText} tone={telemetry.ignitionOn === null ? 'plain' : telemetry.ignitionOn ? 'ok' : 'off'} />
             <Reading label="Main battery" value={batteryText} tone={telemetry.batteryConnected === null ? 'plain' : telemetry.batteryConnected ? 'ok' : 'bad'} note={telemetry.internalBatteryPercent != null ? `Tracker battery ${telemetry.internalBatteryPercent}%` : undefined} />
             <Reading
-              label="Position"
+              label="Location"
               value={hasPosition ? 'Received' : 'Not reported'}
               tone={hasPosition ? 'ok' : 'plain'}
-              note={hasPosition ? `${Number(telemetry.latitude).toFixed(5)}, ${Number(telemetry.longitude).toFixed(5)}` : undefined}
+              note={hasPosition ? (placeName || 'The portal has no street name for this spot') : undefined}
             />
             <Reading label="Last report" value={telemetry.lastSeenAt ? formatDateTime(telemetry.lastSeenAt) : 'Never'} note={telemetry.gpsState ? `Device is ${telemetry.gpsState}` : undefined} />
           </div>
@@ -341,6 +369,7 @@ export default function TechnicianJobPage() {
         )}
 
         {t.portalCheck?.message && telemetry?.found ? <p className="tj-hint">{t.portalCheck.message}</p> : null}
+        {readError ? <p className="tj-hint tj-hint--error" role="alert">Automatic read failed: {readError} It will try again.</p> : null}
 
         {!closed ? (
           <button type="button" className="btn btn--primary tj-btn" onClick={checkNow} disabled={busy === 'portal' || !job.deviceImei}>
@@ -349,7 +378,7 @@ export default function TechnicianJobPage() {
         ) : null}
 
         {telemetry?.found && telemetry.sensors?.length ? (
-          <details className="tj-sensors">
+          <details className="tj-sensors" open={telemetry.ignitionOn === null || telemetry.batteryConnected === null}>
             <summary>Everything the portal reports ({telemetry.sensors.length})</summary>
             <ul>
               {telemetry.sensors.map((sensor, index) => <li key={`${sensor.type}-${index}`}><span>{sensor.name || sensor.type}</span><strong>{sensor.value || '—'}</strong></li>)}
@@ -392,16 +421,51 @@ export default function TechnicianJobPage() {
           <span className={`tj-pill tj-pill--${toneFor(t.location?.status)}`}>{t.location?.status === 'verified' ? 'Done' : labelFor(t.location?.status)}</span>
         </div>
         <Steps items={[
-          { label: 'Position received', hint: 'The portal shows a location', done: Boolean(t.location?.gpsReceived) },
-          { label: 'Fitting place added', hint: 'Where the device sits in the vehicle', done: Boolean(t.location?.physicalLocation) },
+          { label: 'Location received', hint: placeName || 'The portal shows where the vehicle is', done: Boolean(t.location?.gpsReceived) },
+          { label: 'Fitting place added', hint: t.location?.physicalLocation || 'Pick the vehicle, then the place', done: Boolean(t.location?.physicalLocation) },
         ]} />
         {!closed ? (
           <form className="tj-form tj-form--inline" onSubmit={saveLocation}>
+            <fieldset className="tj-types">
+              <legend>1. What is the vehicle?</legend>
+              {(data?.fittingOptions ?? []).map((type) => (
+                <label key={type.key} className={vehicleType === type.key ? 'is-on' : ''}>
+                  <input
+                    type="radio"
+                    name="vehicle-type"
+                    value={type.key}
+                    checked={vehicleType === type.key}
+                    onChange={() => { setVehicleType(type.key); setSpot(''); setOtherSpot(''); }}
+                  />
+                  <span className="tj-types__icon" aria-hidden="true">{{ motorcycle: '🏍️', car: '🚗', truck: '🚚' }[type.key]}</span>
+                  <span>{type.label}</span>
+                </label>
+              ))}
+            </fieldset>
+
             <label className="tj-field">
-              <span>Where the device was fitted</span>
-              <input type="text" value={place} onChange={(event) => setPlace(event.target.value)} placeholder="e.g. behind the glovebox" />
+              <span>2. Where was the device fitted?</span>
+              <select value={spot} onChange={(event) => setSpot(event.target.value)} disabled={!vehicleType}>
+                <option value="">{vehicleType ? 'Choose a place' : 'Choose the vehicle first'}</option>
+                {(data?.fittingOptions ?? []).find((type) => type.key === vehicleType)?.spots.map((place) => (
+                  <option key={place} value={place}>{place}</option>
+                ))}
+                {vehicleType ? <option value="other">Somewhere else (write it)</option> : null}
+              </select>
             </label>
-            <button type="submit" className="btn btn--outline btn--small tj-btn" disabled={busy === 'location' || !place.trim()}>
+
+            {spot === 'other' ? (
+              <label className="tj-field">
+                <span>Write the place</span>
+                <input type="text" value={otherSpot} onChange={(event) => setOtherSpot(event.target.value)} placeholder="e.g. inside the roof console" maxLength={200} />
+              </label>
+            ) : null}
+
+            <button
+              type="submit"
+              className="btn btn--outline btn--small tj-btn"
+              disabled={busy === 'location' || !vehicleType || !spot || (spot === 'other' && !otherSpot.trim())}
+            >
               {busy === 'location' ? 'Saving…' : 'Save place'}
             </button>
           </form>

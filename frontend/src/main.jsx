@@ -23,9 +23,11 @@ import './styles/whatsapp.css';
 import './styles/topbar.css';
 import './styles/responsive.css';
 import './styles/sales-mobile.css';
+import './styles/screens-v2.css';
 
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import App from './App.jsx';
+import PushRegistrar from './components/app/PushRegistrar.jsx';
 import { AuthProvider } from './context/AuthProvider.jsx';
 import { SystemHealthProvider } from './context/SystemHealthProvider.jsx';
 
@@ -34,6 +36,7 @@ createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <AuthProvider>
         <SystemHealthProvider>
+          <PushRegistrar />
           <ErrorBoundary fullPage>
             <App />
           </ErrorBoundary>

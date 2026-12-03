@@ -1,3 +1,4 @@
+import { describeFitting, VEHICLE_TYPES } from '../../utils/fittingSpots.js';
 import Device, { USABLE_DEVICE_STATUSES } from '../../models/Device.js';
 import Job, { jobStatusLabels } from '../../models/Job.js';
 import Sim from '../../models/Sim.js';
@@ -167,6 +168,7 @@ async function getJob(user, id) {
     /* Money is never sent to the technician's portal. */
     job: job.toApiJson({ includeFinancials: false }),
     telemetry: job.deviceImei ? getDeviceTelemetry(job.deviceImei) : null,
+    fittingOptions: VEHICLE_TYPES,
     stock: {
       devices: devices.filter((device) => !device.job || device.job.toString() === job._id.toString()).map((device) => ({
         id: device._id.toString(),
@@ -286,7 +288,27 @@ async function selectStock(user, id, input) {
  * Reads the installed device from the tracking portal by its IMEI. Location,
  * ignition and battery disconnect are portal results, never typed in.
  */
-async function runPortalCheck(user, id, { auto = false } = {}) {
+/* One portal read per job at a time: two reads saving the same job at once would
+   fail with a version conflict, and the second would only repeat the first. */
+const portalChecksRunning = new Map();
+
+async function runPortalCheck(user, id, options = {}) {
+  const key = String(id);
+  const running = portalChecksRunning.get(key);
+  if (running) {
+    await running.catch(() => {});
+    return getJob(user, id);
+  }
+  const work = readPortalNow(user, id, options);
+  portalChecksRunning.set(key, work);
+  try {
+    return await work;
+  } finally {
+    portalChecksRunning.delete(key);
+  }
+}
+
+async function readPortalNow(user, id, { auto = false } = {}) {
   const technician = await currentTechnician(user);
   const job = await loadJob(technician, id);
   if (job.status === 'completed' || job.status === 'cancelled') {
@@ -336,9 +358,12 @@ async function saveTest(user, id, input) {
   const target = job.testing[key];
 
   if (key === 'location') {
-    const address = String(payload.physicalLocation ?? '').trim().slice(0, 400);
-    if (!address) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the physical location where the device was fitted.');
+    const fitting = describeFitting({ vehicleType: payload.vehicleType, spot: payload.spot, other: payload.other });
+    if (fitting.error) throw makeError(errorCodes.VALIDATION_ERROR, fitting.error);
+    const address = fitting.text;
     target.physicalLocation = address;
+    target.vehicleType = fitting.vehicleType;
+    target.fittingSpot = fitting.fittingSpot;
     target.note = String(payload.note ?? target.note ?? '').trim().slice(0, 500);
     job.installation.address = address;
     if (!job.installation.placement) job.installation.placement = 'Recorded during installation';

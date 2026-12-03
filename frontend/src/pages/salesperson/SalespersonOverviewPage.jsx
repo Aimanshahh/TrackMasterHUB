@@ -63,6 +63,12 @@ export default function SalespersonOverviewPage() {
         </div>
       </section>
 
+      <nav className="sp-quicklinks" aria-label="Quick links">
+        <Link to="/salesperson/hot-leads">Hot leads</Link>
+        <Link to="/salesperson/follow-ups">Follow-ups</Link>
+        <Link to="/salesperson/quotations">Quotations</Link>
+      </nav>
+
       <MonthlyTarget target={data?.target} />
 
       {summary.error ? <p className="app-notice app-notice--error" role="alert">Your desk data is unavailable: {summary.error}</p> : null}

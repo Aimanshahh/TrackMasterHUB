@@ -171,6 +171,48 @@ export function readSensors(item) {
   };
 }
 
+/* ---- Raw tracker attributes ------------------------------------------------
+   When the device list carries no `sensors`, GPSWOX still keeps the tracker's
+   last raw attributes (Traccar "other", XML or JSON): ignition, charge, power,
+   and the Teltonika io numbers. They are read as a fallback. */
+export function parseOtherAttributes(raw) {
+  const text = String(raw ?? '').trim();
+  const out = {};
+  if (!text) return out;
+  if (text.startsWith('{')) {
+    try {
+      for (const [key, value] of Object.entries(JSON.parse(text))) if (value === null || typeof value !== 'object') out[key.toLowerCase()] = String(value);
+      return out;
+    } catch { /* fall through to the XML reading */ }
+  }
+  for (const match of text.matchAll(/<([A-Za-z0-9_]+)>([^<]*)<\/\1>/g)) out[match[1].toLowerCase()] = match[2].trim();
+  return out;
+}
+
+const truthy = (value) => (/^(true|1|on|yes)$/i.test(String(value ?? '').trim()) ? true : /^(false|0|off|no)$/i.test(String(value ?? '').trim()) ? false : null);
+
+export function readAttributes(other) {
+  const ignition = truthy(other.ignition) ?? truthy(other.io239) ?? truthy(other.acc);
+  let battery = truthy(other.charge) ?? truthy(other.charging);
+  if (battery === null) {
+    const volts = other.power !== undefined ? Number(other.power) : other.io66 !== undefined ? Number(other.io66) / 1000 : other.external_voltage !== undefined ? Number(other.external_voltage) : NaN;
+    if (Number.isFinite(volts)) battery = volts >= MAIN_POWER_MIN_VOLTS;
+  }
+  return { ignitionOn: ignition, mainBatteryConnected: battery };
+}
+
+/** Every simple field the portal sent for the device, so a mismatch is visible on screen. */
+function portalFields(item, other) {
+  const fields = [];
+  const skip = new Set(['icon', 'icon_colors', 'driver_data', 'tail', 'services', 'sensors', 'device_data']);
+  for (const [key, value] of Object.entries(item)) {
+    if (skip.has(key) || (value !== null && typeof value === 'object')) continue;
+    fields.push({ type: 'field', name: key, value: plainText(value).slice(0, 60) });
+  }
+  for (const [key, value] of Object.entries(other)) fields.push({ type: 'attribute', name: key, value: String(value).slice(0, 60) });
+  return fields.slice(0, 60);
+}
+
 export function toDevice(item) {
   const lastSeen = parseTrackerTime(item.time);
   const imei = normalizeDeviceId(item.imei ?? item.device_data?.imei);
@@ -197,6 +239,8 @@ export function toDevice(item) {
   };
   const deviceData = item.device_data ?? {};
   const fromSensors = readSensors(item);
+  const other = parseOtherAttributes(deviceData.traccar?.other ?? item.other);
+  const fromAttributes = readAttributes(other);
   const latitude = readNumber(item.lat, deviceData.lat, item.latitude);
   const longitude = readNumber(item.lng, deviceData.lng, item.longitude);
   /* 0,0 is what a tracker sends before it has a fix: not a real position. */
@@ -219,16 +263,16 @@ export function toDevice(item) {
     /* Telemetry used by the installation tests. Every value is kept as the
        portal reported it, or null when the portal does not expose it. */
     objectStatus: String(item.object_status ?? item.status ?? deviceData.object_status ?? '').trim(),
-    ignitionOn: fromSensors.ignitionOn ?? readBoolean(item.ignition, deviceData.ignition, item.acc, deviceData.acc),
+    ignitionOn: fromSensors.ignitionOn ?? fromAttributes.ignitionOn ?? readBoolean(item.ignition, deviceData.ignition, item.acc, deviceData.acc),
     internalBatteryPercent: fromSensors.internalBatteryPercent,
-    sensors: fromSensors.summary,
+    sensors: [...fromSensors.summary, ...portalFields(item, other)],
     batteryTemperatureC: readNumber(
       item.battery_temperature,
       item.battery_temp,
       deviceData.battery_temperature,
       deviceData.battery_temp,
     ),
-    batteryConnected: fromSensors.mainBatteryConnected ?? readBoolean(
+    batteryConnected: fromSensors.mainBatteryConnected ?? fromAttributes.mainBatteryConnected ?? readBoolean(
       item.battery_connected,
       deviceData.battery_connected,
       item.power_connected,
@@ -599,9 +643,16 @@ export function getDeviceTelemetry(imei) {
   const key = normalizeDeviceId(imei);
   /* A device still in the technician-stock account is a real portal reading too: it is
      used only when no customer portal lists the IMEI, and its source says so. */
-  const device = key
-    ? state.devices.get(`imei:${key}`) ?? state.devices.get(`unique:${key}`) ?? state.stockDevices.get(`imei:${key}`) ?? state.stockDevices.get(`unique:${key}`)
-    : null;
+  /* A device can sit in both the customer portal and the technician-stock account.
+     The copy that reported most recently is the live one. */
+  const candidates = key
+    ? [
+      state.devices.get(`imei:${key}`) ?? state.devices.get(`unique:${key}`),
+      state.stockDevices.get(`imei:${key}`) ?? state.stockDevices.get(`unique:${key}`),
+    ].filter(Boolean)
+    : [];
+  const seen = (row) => (row.lastSeenAt ? new Date(row.lastSeenAt).getTime() : 0);
+  const device = candidates.reduce((best, row) => (!best || seen(row) > seen(best) ? row : best), null);
 
   if (!device) {
     return {

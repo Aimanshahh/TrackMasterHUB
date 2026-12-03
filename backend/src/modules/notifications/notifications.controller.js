@@ -1,3 +1,4 @@
+import { removeDeviceToken, saveDeviceToken } from './push.service.js';
 import { listNotifications, markAllRead, markRead } from './notifications.service.js';
 
 async function getNotifications(req, res, next) {
@@ -21,4 +22,18 @@ async function readAllNotifications(req, res, next) {
   } catch (error) { next(error); }
 }
 
-export { getNotifications, readNotification, readAllNotifications };
+async function registerDevice(req, res, next) {
+  try {
+    const token = String(req.body?.token ?? '').trim();
+    if (!token) return res.status(400).json({ error: { message: 'A device token is required.' } });
+    return res.json({ data: await saveDeviceToken(req.user.id, token) });
+  } catch (error) { next(error); }
+}
+
+async function unregisterDevice(req, res, next) {
+  try {
+    return res.json({ data: await removeDeviceToken(String(req.body?.token ?? '').trim()) });
+  } catch (error) { next(error); }
+}
+
+export { registerDevice, unregisterDevice, getNotifications, readNotification, readAllNotifications };

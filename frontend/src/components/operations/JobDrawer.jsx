@@ -187,6 +187,7 @@ export default function JobDrawer({ job, onClose, onSaved }) {
                 <Row label="Device IMEI">{job.deviceImei}</Row>
                 <Row label="SIM number">{job.simNumber}</Row>
                 <Row label="Device model">{inst.deviceModel}</Row>
+                <Row label="Vehicle location">{tests.location?.landmark || '—'}</Row>
                 <Row label="Device location in vehicle">{tests.location?.physicalLocation || inst.placement}</Row>
                 <Row label="Fitted at (address)">{inst.address}</Row>
                 <Row label="Engine / chassis number">{[job.vehicle?.engineNo, job.vehicle?.chassisNo].filter(Boolean).join(' / ')}</Row>

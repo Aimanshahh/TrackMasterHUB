@@ -227,7 +227,7 @@ export default function OperationsReviewsPage() {
                       <div><dt>Last report</dt><dd>{selected.telemetry.lastSeenAt ? formatDateTime(selected.telemetry.lastSeenAt) : 'never'}</dd></div>
                       <div><dt>Ignition</dt><dd>{selected.telemetry.ignitionOn === null ? 'not reported' : selected.telemetry.ignitionOn ? 'ON' : 'OFF'}</dd></div>
                       <div><dt>Battery</dt><dd>{selected.telemetry.batteryConnected === null ? 'not reported' : selected.telemetry.batteryConnected ? 'connected' : 'disconnected'}</dd></div>
-                      <div><dt>Position</dt><dd>{selected.telemetry.latitude !== null && selected.telemetry.longitude !== null ? `${selected.telemetry.latitude}, ${selected.telemetry.longitude}` : 'not reported'}</dd></div>
+                      <div><dt>Location</dt><dd>{selected.telemetry.latitude !== null && selected.telemetry.longitude !== null ? (selected.telemetry.address && selected.telemetry.address.trim() !== '-' ? selected.telemetry.address : 'Received (the portal has no street name)') : 'not reported'}</dd></div>
                     </dl>
                   ) : (
                     <p className="field-note">{selected.telemetry.error || 'This device is not listed on the tracking portal.'}</p>
@@ -243,10 +243,10 @@ export default function OperationsReviewsPage() {
                     <p className="field-note">Customer app login created on approval: <strong>{selected.suggestedLogin}</strong></p>
                   ) : null}
 
-                  <div className="field-engine-kill" hidden={!selected.testing.engineKillApplicable || selected.testing.engineKill === 'not_supported'}>
+                  <div className="field-engine-kill" hidden={!selected.testing.engineKillApplicable || !['requested', 'failed'].includes(selected.testing.engineKill)}>
                     <label><input type="checkbox" checked={activated} onChange={(event) => setActivated(event.target.checked)} /> Engine kill activated</label>
-                    <label><input type="checkbox" checked={restored} onChange={(event) => setRestored(event.target.checked)} /> Vehicle restored</label>
-                    <p className="field-note">Only test the engine kill with the vehicle stationary. A test that was not restored blocks approval.</p>
+                    <label><input type="checkbox" checked={restored} onChange={(event) => setRestored(event.target.checked)} /> Engine switched back on (vehicle can drive again)</label>
+                    <p className="field-note">Only test the engine kill with the vehicle stationary. If the engine was not switched back on, approval is blocked.</p>
                   </div>
 
                   <label className="field-field">

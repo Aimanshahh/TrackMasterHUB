@@ -147,6 +147,9 @@ const jobSchema = new mongoose.Schema(
       location: {
         status: { type: String, enum: ['pending', 'verified', 'failed'], default: 'pending' },
         physicalLocation: { type: String, trim: true, maxlength: 400, default: '' },
+        vehicleType: { type: String, enum: ['', 'motorcycle', 'car', 'truck'], default: '' },
+        fittingSpot: { type: String, trim: true, maxlength: 200, default: '' },
+        landmark: { type: String, trim: true, maxlength: 300, default: '' },
         latitude: { type: Number, default: null },
         longitude: { type: Number, default: null },
         gpsReceived: { type: Boolean, default: null },
@@ -266,9 +269,13 @@ const jobSchema = new mongoose.Schema(
       trim: true,
       maxlength: 20,
     },
+    /* The portal the device was found on, named as the tracking sync names it
+       ("Portal 1", "Portal 2", or an older label). Any name is accepted so a
+       portal that is added or renamed never blocks a job from being saved. */
     portalSource: {
       type: String,
-      enum: ['', 'Main Server (Active)', 'Main Server (AMC Expired)', 'L8 Server'],
+      trim: true,
+      maxlength: 80,
       default: '',
     },
     amcExpiryDate: {
@@ -451,6 +458,9 @@ function testingJson(job) {
     location: {
       ...read(t.location),
       physicalLocation: t.location?.physicalLocation ?? '',
+      vehicleType: t.location?.vehicleType ?? '',
+      fittingSpot: t.location?.fittingSpot ?? '',
+      landmark: t.location?.landmark ?? '',
       latitude: t.location?.latitude ?? null,
       longitude: t.location?.longitude ?? null,
       gpsReceived: t.location?.gpsReceived ?? null,

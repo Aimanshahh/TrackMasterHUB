@@ -10,6 +10,7 @@ export const TEMPLATE_VARIABLES = [
   { name: 'Helpline Number', secret: false, read: () => env.helplineNumber },
   { name: 'Login Email', secret: false, read: (customer) => customer.appLogin },
   { name: 'Password', secret: true, read: (customer) => customer.appPassword },
+  { name: 'Microphone Number', secret: false, read: (customer) => customer.microphoneNumber },
 ];
 
 /** Shown on the screen when a value is missing, so staff know what to fix. */
@@ -19,11 +20,17 @@ export const MISSING_HINTS = {
   'Helpline Number': 'the helpline number is not set on the server (HELPLINE_NUMBER)',
   'Login Email': 'this customer has no app login saved',
   Password: 'this customer has no app password saved',
+  'Microphone Number': 'no microphone number is assigned to this customer yet',
 };
 
 export const DEFAULT_TEMPLATES = [
   { key: 'helpline-numbers', name: 'Helpline Numbers', body: 'Hi [Customer Name], for support call [Helpline Number].' },
   { key: 'login-details', name: 'Login Details', body: 'Hi [Customer Name], your app login is [Login Email] and password is [Password].' },
+  {
+    key: 'welcome-microphone',
+    name: 'Welcome & Microphone Number',
+    body: 'Welcome to Track Master, [Customer Name]! Your microphone number is [Microphone Number]. For any help call [Helpline Number].',
+  },
 ];
 
 const PLACEHOLDER = /\[([^\]\n]{1,40})\]/g;

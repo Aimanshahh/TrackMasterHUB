@@ -61,17 +61,19 @@ export default function SalespersonRequestsPage() {
                   <StatusPill status={job.status} label={job.statusLabel} />
                 </header>
 
+                <p className="sp-jobcard__vehicle">
+                  {requestTypeLabel(job.requestType)}
+                  {[job.vehicle.label, job.vehicle.registration].filter(Boolean).length ? ` · ${[job.vehicle.label, job.vehicle.registration].filter(Boolean).join(' · ')}` : ''}
+                  {job.vehicle.station ? ` · ${job.vehicle.station}` : ''}
+                </p>
+
                 <dl className="sp-jobcard__facts">
-                  <div><dt>Request</dt><dd>{requestTypeLabel(job.requestType)}</dd></div>
-                  <div><dt>Vehicle</dt><dd>{[job.vehicle.label, job.vehicle.registration].filter(Boolean).join(' · ') || '—'}</dd></div>
-                  <div><dt>Station</dt><dd>{job.vehicle.station || '—'}</dd></div>
-                  <div><dt>Technician</dt><dd>{job.technician?.name || 'Not assigned'}</dd></div>
-                  <div><dt>Package</dt><dd>{job.packageName || 'Not recorded'}</dd></div>
+                  <div><dt>Package</dt><dd>{job.packageName || '—'}</dd></div>
                   <div><dt>Quoted</dt><dd>{job.quotedPrice === null || job.quotedPrice === undefined ? '—' : formatMoney(job.quotedPrice)}</dd></div>
-                  <div><dt>Device IMEI</dt><dd>{job.deviceImei || 'Not recorded'}</dd></div>
-                  <div><dt>SIM</dt><dd>{job.simNumber || 'Not recorded'}</dd></div>
+                  <div><dt>Technician</dt><dd>{job.technician?.name || 'Not assigned'}</dd></div>
                   <div><dt>Scheduled</dt><dd>{job.scheduledAt ? formatDayTime(job.scheduledAt) : 'Not scheduled'}</dd></div>
-                  <div><dt>Pushed</dt><dd>{formatDayTime(job.createdAt)}</dd></div>
+                  {job.deviceImei ? <div><dt>Device IMEI</dt><dd>{job.deviceImei}</dd></div> : null}
+                  {job.simNumber ? <div><dt>SIM</dt><dd>{job.simNumber}</dd></div> : null}
                 </dl>
 
                 {latest ? (
@@ -94,7 +96,7 @@ export default function SalespersonRequestsPage() {
 
                 <footer className="sp-jobcard__foot">
                   <Link to={`/salesperson/customers/${job.customer}`} className="sp-open">Open customer record</Link>
-                  <span className="sp-block__meta">{job.priority} priority</span>
+                  {job.priority ? <span className="sp-block__meta">{job.priority} priority</span> : null}
                 </footer>
               </li>
             );

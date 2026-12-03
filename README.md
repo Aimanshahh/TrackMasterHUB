@@ -814,3 +814,22 @@ provider's real payload.
 - Ignition, main battery and position are read from the portal's sensor list (the Ignition and Charging / External volts sensors; a 0,0 position counts as no position). The technician screen re-reads the portal every 15 seconds while tests are open, so ignition ON then OFF and battery disconnected then reconnected are caught by themselves. When the technician types an IMEI, its bound SIM is shown and filled in.
 - Sales package checks are pre-ticked: 24/7 support, geofence, battery notifications and jammer security in every package. Standard adds engine kill (optional) and one-way communication; Premium adds engine kill (optional) and two-way communication.
 - The technician submits once the three tests pass; Operations checks and approves on the Testing review page.
+
+## Android apps (Salesperson and Technician)
+
+Two separate APKs are built from the same React code with Capacitor. Each app only lets its own role sign in and sends the session as a Bearer token (the login response includes the token only when the request carries `X-Client-App: mobile`).
+
+1. On the server set `CLIENT_ORIGIN` to include the app's own origin: `http://localhost` when the API address is plain HTTP, `https://localhost` when it is HTTPS (comma separated with the web address).
+2. In GitHub open **Actions → Build Android apps → Run workflow**, enter the backend address (e.g. `https://api.example.com` or `http://203.0.113.10:4000`).
+3. When it finishes, download `trackmaster-salesperson-apk` and `trackmaster-technician-apk` from the run and share the `.apk` files.
+
+HTTPS is strongly recommended: with plain HTTP the login and token travel unencrypted. Phones must allow "install unknown apps" to install a shared APK. The APKs are debug-signed, which is fine for sharing inside the company; a Play Store release needs a proper signing key.
+
+### Phone alerts (push notifications)
+
+Alerts use Firebase Cloud Messaging (free). One-time setup:
+1. In the Firebase console create a project and add two Android apps with the package names `pk.trackmaster.sales` and `pk.trackmaster.technician`. Download the single `google-services.json` that covers both.
+2. In GitHub → Settings → Secrets and variables → Actions add a secret named `GOOGLE_SERVICES_JSON` with the full text of that file. The workflow puts it into both apps.
+3. In Firebase → Project settings → Service accounts generate a private key. On the server set `FIREBASE_SERVICE_ACCOUNT` to that JSON text (or the path to the file) and restart the backend.
+
+Without these the apps still work; only the phone alerts are off. Every in-app notification then also arrives as a phone alert, and tapping it opens the related screen.

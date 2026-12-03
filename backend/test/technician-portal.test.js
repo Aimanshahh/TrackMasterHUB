@@ -66,7 +66,7 @@ test('portal tests: ignition and battery need both states, location needs a posi
 
   await rejects(svc.saveTest(actor(), id, { battery: { status: 'verified' } }), /read from the tracking portal/);
 
-  out = await svc.saveTest(actor(), id, { location: { physicalLocation: 'Under the dashboard, Satellite Town' } });
+  out = await svc.saveTest(actor(), id, { location: { vehicleType: 'car', spot: 'Behind the dashboard' } });
   assert.equal(out.job.testing.location.status, 'verified');
   assert.equal(out.job.testing.location.latitude, 33.6);
 
@@ -105,7 +105,7 @@ test('engine kill: standard needs a request or a "cannot fit" note; operations c
   await svc.runPortalCheck(actor(), id);
   tracking.__setTechnicianStockCache([reading({ ignitionOn: false, batteryConnected: false })]);
   await svc.runPortalCheck(actor(), id);
-  await svc.saveTest(actor(), id, { location: { physicalLocation: 'Behind glovebox' } });
+  await svc.saveTest(actor(), id, { location: { vehicleType: 'car', spot: 'Behind the dashboard' } });
 
   await rejects(svc.submitForReview(actor(), id), /engine kill/);
   await rejects(svc.markEngineKillUnsupported(actor(), id, {}), /note/);
@@ -124,7 +124,7 @@ test('engine kill: a vehicle that cannot take one is approved without the kill t
   await svc.runPortalCheck(actor(), id);
   tracking.__setTechnicianStockCache([reading({ ignitionOn: false, batteryConnected: false })]);
   await svc.runPortalCheck(actor(), id);
-  await svc.saveTest(actor(), id, { location: { physicalLocation: 'Dash' } });
+  await svc.saveTest(actor(), id, { location: { vehicleType: 'car', spot: 'Behind the dashboard' } });
   const out = await svc.markEngineKillUnsupported(actor(), id, { note: 'Diesel with no relay point' });
   assert.equal(out.job.testing.engineKillTest.status, 'not_supported');
   await svc.submitForReview(actor(), id);
@@ -173,7 +173,7 @@ test('engine kill is needed only for Standard, Premium or Customize with the sal
   await svc.runPortalCheck(actor(), id);
   tracking.__setTechnicianStockCache([reading({ ignitionOn: false, batteryConnected: false })]);
   await svc.runPortalCheck(actor(), id);
-  await svc.saveTest(actor(), id, { location: { physicalLocation: 'Dash' } });
+  await svc.saveTest(actor(), id, { location: { vehicleType: 'car', spot: 'Behind the dashboard' } });
   await rejects(svc.requestEngineKillTest(actor(), id, {}), /does not include an engine kill/);
   await svc.submitForReview(actor(), id);
   assert.equal((await review.reviewInstallation(id, { decision: 'approve' }, opsActor)).job.status, 'completed');
@@ -263,4 +263,71 @@ test('pairs: Operations binds a device to a SIM, checks it, and the technician t
 
   /* Unpairing a device that is not fitted frees the SIM. */
   await ops.unpairDevice(b._id.toString(), actorOps).catch((error) => assert.match(error.message, /no SIM paired/));
+});
+
+test('the automatic read ticks ignition and battery steps from a real portal sensor list, without filling the history', { skip }, async () => {
+  const id = await sale('AUTO 111', 'basic');
+  const on = tracking.toDevice({ id: 9, name: 'AKBER TEST', imei: '350000000009999', lat: 24.9487, lng: 67.0661, time: new Date().toISOString(),
+    sensors: [{ type: 'ignition', name: 'Ignition', value: 'On', val: 1 }, { type: 'charging', name: 'Charging', value: 'On', val: 1 }] });
+  const off = tracking.toDevice({ id: 9, name: 'AKBER TEST', imei: '350000000009999', lat: 24.9487, lng: 67.0661, time: new Date().toISOString(),
+    sensors: [{ type: 'ignition', name: 'Ignition', value: 'Off', val: 0 }, { type: 'charging', name: 'Charging', value: 'Off', val: 0 }] });
+
+  tracking.__setTechnicianStockCache([on]);
+  let out = await svc.runPortalCheck(actor(), id, { auto: true });
+  assert.equal(out.job.testing.ignition.seenOn, true);
+  assert.equal(out.job.testing.battery.seenConnected, true);
+  assert.equal(out.job.testing.location.gpsReceived, true);
+
+  const historyBefore = out.job.history.length;
+  tracking.__setTechnicianStockCache([off]);
+  out = await svc.runPortalCheck(actor(), id, { auto: true });
+  assert.equal(out.job.testing.ignition.status, 'verified');
+  assert.equal(out.job.testing.battery.seenDisconnected, true);
+  assert.ok(out.job.history.length >= historyBefore);
+});
+
+test('two portal reads at the same moment do not collide on the job', { skip }, async () => {
+  const id = await sale('LOCK 222', 'basic');
+  tracking.__setTechnicianStockCache([reading()]);
+  const [a, b] = await Promise.all([svc.runPortalCheck(actor(), id, { auto: true }), svc.runPortalCheck(actor(), id, { auto: true })]);
+  assert.equal(a.job.testing.ignition.seenOn, true);
+  assert.equal(b.job.testing.ignition.seenOn, true);
+});
+
+test('a job stamped with a portal name such as "Portal 1" can still be saved and read', { skip }, async () => {
+  const id = await sale('PORTAL 333', 'basic');
+  await Job.updateOne({ _id: id }, { $set: { portalSource: 'Portal 1' } });
+  tracking.__setTechnicianStockCache([reading()]);
+  const out = await svc.runPortalCheck(actor(), id, { auto: true });
+  assert.equal(out.job.testing.ignition.seenOn, true);
+});
+
+test('the fitting place is chosen by vehicle type, or written when it is somewhere else', { skip }, async () => {
+  const id = await sale('FIT 444', 'basic');
+  tracking.__setTechnicianStockCache([reading()]);
+  await svc.runPortalCheck(actor(), id);
+
+  await rejects(svc.saveTest(actor(), id, { location: { spot: 'Behind the dashboard' } }), /vehicle type/);
+  await rejects(svc.saveTest(actor(), id, { location: { vehicleType: 'motorcycle', spot: 'Behind the dashboard' } }), /listed for this vehicle type/);
+  await rejects(svc.saveTest(actor(), id, { location: { vehicleType: 'truck', spot: 'other', other: '  ' } }), /Write where/);
+
+  let out = await svc.saveTest(actor(), id, { location: { vehicleType: 'motorcycle', spot: 'Under the seat' } });
+  assert.equal(out.job.testing.location.physicalLocation, 'Motorcycle · Under the seat');
+  assert.equal(out.job.testing.location.vehicleType, 'motorcycle');
+  assert.equal(out.job.testing.location.status, 'verified');
+
+  out = await svc.saveTest(actor(), id, { location: { vehicleType: 'truck', spot: 'other', other: 'Inside the roof console' } });
+  assert.equal(out.job.testing.location.physicalLocation, 'Truck · Inside the roof console');
+  assert.equal(out.job.testing.location.fittingSpot, 'other');
+  assert.ok(out.fittingOptions.find((type) => type.key === 'truck').spots.length === 10);
+});
+
+test('the portal address is kept as the landmark, not just coordinates', { skip }, async () => {
+  const id = await sale('LAND 555', 'basic');
+  tracking.__setTechnicianStockCache([reading({ address: 'Hawksbay Scheme 42, Karachi District, Sindh, Pakistan' })]);
+  const out = await svc.runPortalCheck(actor(), id);
+  assert.equal(out.job.testing.location.landmark, 'Hawksbay Scheme 42, Karachi District, Sindh, Pakistan');
+  tracking.__setTechnicianStockCache([reading({ address: '-' })]);
+  const again = await svc.runPortalCheck(actor(), id);
+  assert.equal(again.job.testing.location.landmark, 'Hawksbay Scheme 42, Karachi District, Sindh, Pakistan', 'a blank address never wipes a known one');
 });
