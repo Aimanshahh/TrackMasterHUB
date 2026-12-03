@@ -1,6 +1,7 @@
 import Notification from '../../models/Notification.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
+import { sendPush } from './push.service.js';
 
 /**
  * Create an in-app notification for one user. Called by the modules that own a
@@ -10,7 +11,7 @@ import { makeError } from '../../middleware/errors.js';
 async function notifyUser({ userId, type, title, body, link, meta }) {
   if (!userId) return null;
 
-  return Notification.create({
+  const created = await Notification.create({
     user: userId,
     type,
     title,
@@ -18,6 +19,9 @@ async function notifyUser({ userId, type, title, body, link, meta }) {
     link,
     meta,
   });
+  // Phone alert: never allowed to slow down or break the action that caused it.
+  sendPush(userId, { title, body, link }).catch(() => {});
+  return created;
 }
 
 async function listNotifications(userId, { unreadOnly = false, limit = 20 } = {}) {

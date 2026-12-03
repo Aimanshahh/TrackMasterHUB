@@ -9,7 +9,10 @@ function parseCookies(req, _res, next) {
     const value = cookie.slice(separator + 1).trim();
     try { return [name, decodeURIComponent(value)]; } catch { return [name, value]; }
   }).filter(Boolean));
-  req.sessionToken = req.cookies.session ?? null;
+  // Browsers send the httpOnly cookie. The Android apps cannot rely on cookies
+  // from their own origin, so they send the same token as a Bearer header.
+  const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '');
+  req.sessionToken = req.cookies.session ?? (bearer ? bearer[1].trim() : null);
   next();
 }
 

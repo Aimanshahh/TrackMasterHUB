@@ -1,0 +1,53 @@
+name: Build Android apps
+
+# Builds the Salesperson and Technician apps. Run it from the Actions tab, give it
+# the backend address (http:// or https://), then download the two APKs from the run.
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'Backend address the apps will call, e.g. https://api.example.com or http://203.0.113.10:4000'
+        required: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        role: [salesperson, technician]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the web app for this role
+        working-directory: frontend
+        env:
+          VITE_APP_MODE: mobile
+          VITE_APP_ROLE: ${{ matrix.role }}
+          VITE_API_BASE_URL: ${{ inputs.api_url }}
+        run: |
+          npm ci
+          node scripts/prepare-app.mjs ${{ matrix.role }} "${{ inputs.api_url }}"
+          npm run build
+      - name: Create the Android project and the APK
+        working-directory: frontend
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          npx cap add android
+          # Phone alerts: the Firebase file is optional; without it the app still works.
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; fi
+          npx cap sync android
+          cd android
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trackmaster-${{ matrix.role }}-apk
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk

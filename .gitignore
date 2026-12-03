@@ -22,3 +22,6 @@ dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# Generated Android project
+frontend/android/

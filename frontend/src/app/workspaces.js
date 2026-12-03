@@ -125,7 +125,7 @@ export const salespersonWorkspace = {
   navGroups: salespersonGroups,
   navItems: salespersonNavigationItems,
   tabs: salespersonTabs,
-  menuLinks: [{ to: '/salesperson/follow-ups', label: 'Follow-ups' }],
+  menuLinks: [{ to: '/salesperson/follow-ups', label: 'Follow-ups' }, { to: '/salesperson/hot-leads', label: 'Hot leads' }],
   pages: salespersonPages,
 };
 

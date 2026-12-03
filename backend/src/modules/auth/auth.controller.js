@@ -16,7 +16,9 @@ async function login(req, res, next) {
     await invalidateSession(req.sessionToken);
     const { token } = await issueSession(user);
     setSessionCookie(res, token);
-    return res.json({ data: { user: user.toApiJson() }, meta: { expiresInSeconds: env.sessionTtlDays * 86400 } });
+    // Only the mobile apps ask for the token in the body; a browser never sees it.
+    const forApp = req.headers['x-client-app'] === 'mobile';
+    return res.json({ data: { user: user.toApiJson(), ...(forApp ? { token } : {}) }, meta: { expiresInSeconds: env.sessionTtlDays * 86400 } });
   } catch (error) { next(error); }
 }
 
