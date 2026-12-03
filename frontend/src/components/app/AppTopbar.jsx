@@ -72,7 +72,6 @@ export default function AppTopbar({ workspace, onOpenNav, showMenu = true }) {
             <div className="app-menu__head">
               <strong>{name}</strong>
               <span>{user?.email}</span>
-              <small>Sessions expire after 7 days</small>
             </div>
             {(workspace.menuLinks ?? []).map((link) => (
               <Link key={link.to} className="app-menu__item" role="menuitem" to={link.to}>{link.label}</Link>
