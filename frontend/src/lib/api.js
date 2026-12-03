@@ -1,5 +1,15 @@
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
+/* The Android apps are built with VITE_APP_MODE=mobile (and VITE_APP_ROLE for the
+ * salesperson or technician app). Inside the app the page is not on the API's
+ * origin, so the session travels as a Bearer token instead of a cookie. */
+const IS_MOBILE_APP = import.meta.env.VITE_APP_MODE === 'mobile';
+const APP_ROLE = import.meta.env.VITE_APP_ROLE || '';
+const TOKEN_KEY = 'trackmaster.session';
+function readToken() { try { return IS_MOBILE_APP ? localStorage.getItem(TOKEN_KEY) : null; } catch { return null; } }
+function saveToken(token) { try { if (token) localStorage.setItem(TOKEN_KEY, token); else localStorage.removeItem(TOKEN_KEY); } catch { /* storage unavailable */ } }
+function authHeaders() { const token = readToken(); return token ? { Authorization: `Bearer ${token}` } : {}; }
+
 export class ApiError extends Error {
   constructor(
     message,
@@ -31,6 +41,7 @@ export async function apiRequest(path, { signal, headers, ...options } = {}) {
       credentials: 'include',
       headers: {
         Accept: 'application/json',
+        ...authHeaders(),
         ...headers,
       },
     });
@@ -195,12 +206,24 @@ export function fetchMe({ signal } = {}) {
   return apiRequest('/api/auth/me', { signal });
 }
 
-export function loginRequest(email, password) {
-  return apiRequest('/api/auth/login', {
+export async function loginRequest(email, password) {
+  const result = await apiRequest('/api/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(IS_MOBILE_APP ? { 'X-Client-App': 'mobile' } : {}) },
     body: JSON.stringify({ email, password }),
   });
+  if (IS_MOBILE_APP) {
+    const role = result?.data?.user?.role;
+    if (APP_ROLE && role !== APP_ROLE) {
+      // Wrong app for this account: sign the new session straight out again.
+      saveToken(result?.data?.token);
+      await logoutRequest().catch(() => {});
+      saveToken(null);
+      throw new ApiError(`This app is only for ${APP_ROLE} accounts. Please use the correct app for your role.`);
+    }
+    saveToken(result?.data?.token);
+  }
+  return result;
 }
 
 export function bootstrapRequest({ name, email, password }) {
@@ -211,8 +234,8 @@ export function bootstrapRequest({ name, email, password }) {
   });
 }
 
-export function logoutRequest() {
-  return apiRequest('/api/auth/logout', { method: 'POST' });
+export async function logoutRequest() {
+  try { return await apiRequest('/api/auth/logout', { method: 'POST' }); } finally { if (IS_MOBILE_APP) saveToken(null); }
 }
 
 export function fetchCustomer(id, { signal } = {}) {
@@ -505,7 +528,7 @@ export function cancelCertificateRecord(id, input) {
 async function fetchBlob(path) {
   let response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, { credentials: 'include', cache: 'no-store' });
+    response = await fetch(`${API_BASE_URL}${path}`, { credentials: 'include', cache: 'no-store', headers: authHeaders() });
   } catch {
     throw new ApiError('Could not reach the API. Check that the backend is running.');
   }

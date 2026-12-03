@@ -814,3 +814,13 @@ provider's real payload.
 - Ignition, main battery and position are read from the portal's sensor list (the Ignition and Charging / External volts sensors; a 0,0 position counts as no position). The technician screen re-reads the portal every 15 seconds while tests are open, so ignition ON then OFF and battery disconnected then reconnected are caught by themselves. When the technician types an IMEI, its bound SIM is shown and filled in.
 - Sales package checks are pre-ticked: 24/7 support, geofence, battery notifications and jammer security in every package. Standard adds engine kill (optional) and one-way communication; Premium adds engine kill (optional) and two-way communication.
 - The technician submits once the three tests pass; Operations checks and approves on the Testing review page.
+
+## Android apps (Salesperson and Technician)
+
+Two separate APKs are built from the same React code with Capacitor. Each app only lets its own role sign in and sends the session as a Bearer token (the login response includes the token only when the request carries `X-Client-App: mobile`).
+
+1. On the server set `CLIENT_ORIGIN` to include the app's own origin: `http://localhost` when the API address is plain HTTP, `https://localhost` when it is HTTPS (comma separated with the web address).
+2. In GitHub open **Actions → Build Android apps → Run workflow**, enter the backend address (e.g. `https://api.example.com` or `http://203.0.113.10:4000`).
+3. When it finishes, download `trackmaster-salesperson-apk` and `trackmaster-technician-apk` from the run and share the `.apk` files.
+
+HTTPS is strongly recommended: with plain HTTP the login and token travel unencrypted. Phones must allow "install unknown apps" to install a shared APK. The APKs are debug-signed, which is fine for sharing inside the company; a Play Store release needs a proper signing key.
