@@ -25,7 +25,6 @@ export default function TechnicianOverviewPage() {
 
   const firstName = (user?.name ?? '').split(' ')[0];
   const counts = data?.counts;
-  const errands = data?.errands ?? [];
   const today = data?.today ?? [];
   const next = data?.next ?? [];
 
@@ -37,10 +36,9 @@ export default function TechnicianOverviewPage() {
         </p>
         <h1>{greeting()}{firstName ? `, ${firstName}` : ''}.</h1>
         <p className="tech-hero__line">
-          {errands.length ? `${errands.length} job${errands.length === 1 ? '' : 's'} from Operations ${errands.length === 1 ? 'needs' : 'need'} you. ` : ''}
           {today.length
             ? `${today.length} installation${today.length === 1 ? '' : 's'} scheduled for today.`
-            : 'No installation scheduled for today.'}
+            : 'Nothing scheduled for today. Your next jobs are listed below.'}
         </p>
         {data?.technician?.station ? (
           <p className="tech-hero__station"><span aria-hidden="true">•</span> Station: {data.technician.station}</p>
@@ -53,27 +51,6 @@ export default function TechnicianOverviewPage() {
           <p>{error}</p>
           <button type="button" className="btn btn--outline btn--small" onClick={refresh}>Try again</button>
         </div>
-      ) : null}
-
-      {errands.length ? (
-        <section className="tech-errands" aria-label="Jobs that need you now">
-          <div className="tech-section__head"><h2>Needs you now</h2><span className="tech-errands__count">{errands.length}</span></div>
-          <ul>
-            {errands.map((job) => (
-              <li key={job.id}>
-                <Link className="tech-errand" data-kind={job.requestType} to={`/technician/installations/${job.id}`}>
-                  <span className="tech-errand__badge">{job.requestType === 'redo' ? 'Redo' : 'Remove device'}</span>
-                  <strong>{job.vehicle?.registration || 'No registration'} · {job.customerName}</strong>
-                  <span>
-                    {job.requestType === 'redo' ? (job.redoReason || 'Go back and fix the vehicle') : 'Take the device off this vehicle'}
-                  </span>
-                  <small>{job.scheduledAt ? formatDateTime(job.scheduledAt) : 'Any time'} · {job.statusLabel}</small>
-                  <span className="tech-errand__go" aria-hidden="true">→</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
       ) : null}
 
       {counts ? (
