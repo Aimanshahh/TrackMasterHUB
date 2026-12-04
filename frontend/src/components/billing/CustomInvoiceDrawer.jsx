@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 
-const EMPTY = { customerName: '', phone: '', registration: '', vehicleLabel: '', packageName: '', amount: '', dueDate: '', notes: '' };
+import { PAYMENT_METHOD_OPTIONS } from '../../app/billing.js';
+
+const EMPTY = { customerName: '', phone: '', registration: '', vehicleLabel: '', packageName: '', amount: '', dueDate: '', notes: '', paid: false, method: 'cash', receivedAt: '' };
 
 /**
  * A hand-made invoice: the manager types the customer, vehicle, package and price
@@ -53,7 +55,7 @@ export default function CustomInvoiceDrawer({ open, onClose, onSubmit }) {
         amount,
         dueDate: form.dueDate || undefined,
         notes: form.notes,
-      });
+      }, form.paid ? { method: form.method, receivedAt: form.receivedAt } : null);
       onClose();
     } catch (error_) {
       setError(error_.message || 'The invoice could not be created.');
@@ -117,6 +119,26 @@ export default function CustomInvoiceDrawer({ open, onClose, onSubmit }) {
               <input className="input" maxLength={400} value={form.notes} onChange={update('notes')} />
             </label>
           </div>
+
+          <div className="drawer__section-label">Payment</div>
+          <label className="check-row">
+            <input type="checkbox" checked={form.paid} onChange={(event) => setForm((current) => ({ ...current, paid: event.target.checked }))} />
+            <span>Already paid in full</span>
+          </label>
+          {form.paid ? (
+            <div className="field-grid">
+              <label className="field">
+                <span className="field__label">Method</span>
+                <select className="input" value={form.method} onChange={update('method')}>
+                  {PAYMENT_METHOD_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field__label">Date received</span>
+                <input className="input" type="date" value={form.receivedAt} max={new Date().toISOString().slice(0, 10)} onChange={update('receivedAt')} />
+              </label>
+            </div>
+          ) : null}
 
           {error ? <p className="form-alert" role="alert">{error}</p> : null}
 

@@ -10,17 +10,17 @@ const today = () => new Date().toISOString().slice(0, 10);
  * form starts at the remaining balance and offers the common splits rather than
  * forcing staff to work out the arithmetic.
  */
-export default function PaymentDrawer({ invoice, open, onClose, onSubmit }) {
+export default function PaymentDrawer({ invoice, open, onClose, onSubmit, partial = false }) {
   const [form, setForm] = useState({ amount: '', method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     if (!open || !invoice) return;
-    setForm({ amount: String(invoice.balance), method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
+    setForm({ amount: partial ? '' : String(invoice.balance), method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
     setError(null);
     setSaving(false);
-  }, [open, invoice]);
+  }, [open, invoice, partial]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -68,7 +68,7 @@ export default function PaymentDrawer({ invoice, open, onClose, onSubmit }) {
         <header className="drawer__head">
           <div>
             <p className="drawer__eyebrow">{invoice.reference} · {invoice.customer?.name || 'Customer'}</p>
-            <h2 className="drawer__title" id="payment-title">Record a payment</h2>
+            <h2 className="drawer__title" id="payment-title">{partial ? 'Record a part payment' : 'Mark as paid'}</h2>
             <p className="drawer__subtitle">
               {invoice.balance < invoice.amount
                 ? 'This invoice is partly paid, so only the remaining balance can be received against it.'
@@ -149,7 +149,7 @@ export default function PaymentDrawer({ invoice, open, onClose, onSubmit }) {
 
           <footer className="drawer__foot">
             <button type="button" className="btn btn--outline" onClick={onClose} disabled={saving}>Cancel</button>
-            <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? 'Recording…' : 'Record payment'}</button>
+            <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? 'Recording…' : partial ? 'Record payment' : 'Mark as paid'}</button>
           </footer>
         </form>
       </section>
