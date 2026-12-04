@@ -6,6 +6,7 @@ import {
   cancelCertificate,
   getCertificate,
   issueCertificates,
+  issueCustomCertificate,
   listCertificates,
   reissueCertificate,
   searchCertificateCustomers,
@@ -30,6 +31,10 @@ certificatesRouter.get('/customers', wrap(async (req, res) => {
 
 certificatesRouter.post('/', wrap(async (req, res) => {
   res.status(201).json({ data: { certificates: await issueCertificates(req.body ?? {}, req.user) } });
+}));
+
+certificatesRouter.post('/custom', wrap(async (req, res) => {
+  res.status(201).json({ data: { certificate: await issueCustomCertificate(req.body ?? {}, req.user) } });
 }));
 
 certificatesRouter.get('/:id', wrap(async (req, res) => {

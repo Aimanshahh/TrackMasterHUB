@@ -39,7 +39,7 @@ export default function CertificateTable({ certificates, onPreview, onReissue, o
               </td>
               <td className="ledger__action-col">
                 <button type="button" className="btn btn--outline btn--small" onClick={() => onPreview(cert)}>View</button>
-                {cert.status === 'active' && onReissue ? <button type="button" className="btn btn--outline btn--small" onClick={() => onReissue(cert)}>Reissue</button> : null}
+                {cert.status === 'active' && !cert.manual && onReissue ? <button type="button" className="btn btn--outline btn--small" onClick={() => onReissue(cert)}>Reissue</button> : null}
                 {cert.status === 'active' && onCancel ? <button type="button" className="btn btn--outline btn--small" onClick={() => onCancel(cert)}>Cancel</button> : null}
               </td>
             </tr>
