@@ -19,6 +19,9 @@ export const BUSINESS = {
   warrantyNote:
     'TrackMaster devices carry a 6-month warranty from the date of installation.',
 
+  rentalNote:
+    'The tracking device is provided on rental and remains the property of Track Master Pvt Ltd.',
+
   paymentNote:
     'Please quote the invoice number with every payment.',
 };
