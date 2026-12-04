@@ -134,9 +134,14 @@ export default function InvoiceTable({
                     </button>
                   ) : null}
                   {invoice.status === 'issued' && invoice.balance > 0 && onPay ? (
-                    <button type="button" className="btn btn--outline btn--small" disabled={busy} onClick={() => onPay(invoice)}>
-                      Record payment
-                    </button>
+                    <>
+                      <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={() => onPay(invoice, false)}>
+                        Mark as paid
+                      </button>
+                      <button type="button" className="btn btn--outline btn--small" disabled={busy} onClick={() => onPay(invoice, true)}>
+                        Part payment
+                      </button>
+                    </>
                   ) : null}
                   {invoice.status === 'issued' && invoice.refundable > 0 && onRefund ? (
                     <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={() => onRefund(invoice)}>

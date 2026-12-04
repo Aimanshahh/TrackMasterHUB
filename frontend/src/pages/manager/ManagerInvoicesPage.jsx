@@ -8,7 +8,7 @@ import PaymentDrawer from '../../components/billing/PaymentDrawer.jsx';
 import { INVOICE_FILTERS, PAYMENT_STATE_FILTERS } from '../../app/billing.js';
 import { useBillingSummary, useInvoices } from '../../hooks/useBilling.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
-import { createInvoiceRecord, issueInvoiceRecord } from '../../lib/api.js';
+import { createInvoiceRecord, issueInvoiceRecord, recordInvoicePayment } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
 
 export default function ManagerInvoicesPage() {
@@ -16,6 +16,7 @@ export default function ManagerInvoicesPage() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
   const [payingInvoice, setPayingInvoice] = useState(null);
+  const [partialPay, setPartialPay] = useState(false);
   const [adjusting, setAdjusting] = useState(null); // { invoice, kind }
   const [notice, setNotice] = useState(null);
   const [customOpen, setCustomOpen] = useState(false);
@@ -34,13 +35,14 @@ export default function ManagerInvoicesPage() {
     setNotice(`Invoice ${updated.reference} issued${updated.dueDate ? `, due ${new Date(updated.dueDate).toLocaleDateString('en-GB')}` : ''}.`);
   }
 
-  async function createCustom(input) {
+  async function createCustom(input, paid) {
     setNotice(null);
     const created = await createInvoiceRecord(input);
     const issued = await issueInvoiceRecord(created.data.invoice.id);
+    if (paid) await recordInvoicePayment(issued.data.invoice.id, { amount: issued.data.invoice.amount, method: paid.method, receivedAt: paid.receivedAt || undefined });
     await Promise.all([invoices.refresh(), summary.refresh()]);
     setPrintId(issued.data.invoice.id);
-    setNotice(`Invoice ${issued.data.invoice.reference} created for ${formatMoney(issued.data.invoice.amount)}.`);
+    setNotice(`Invoice ${issued.data.invoice.reference} created for ${formatMoney(issued.data.invoice.amount)}${paid ? ' and marked as paid' : ''}.`);
   }
 
   async function recordPayment(id, input) {
@@ -119,7 +121,7 @@ export default function ManagerInvoicesPage() {
             invoices={invoices.rows}
             busyId={invoices.busyId}
             onIssue={issue}
-            onPay={(invoice) => setPayingInvoice(invoice)}
+            onPay={(invoice, partial) => { setPartialPay(partial); setPayingInvoice(invoice); }}
             onCredit={(invoice) => setAdjusting({ invoice, kind: 'credit_note' })}
             onRefund={(invoice) => setAdjusting({ invoice, kind: 'refund' })}
             emptyMessage={
@@ -140,6 +142,7 @@ export default function ManagerInvoicesPage() {
 
       <PaymentDrawer
         invoice={payingInvoice}
+        partial={partialPay}
         open={Boolean(payingInvoice)}
         onClose={() => setPayingInvoice(null)}
         onSubmit={recordPayment}
