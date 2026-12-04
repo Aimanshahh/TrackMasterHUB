@@ -529,6 +529,10 @@ export function issueCertificatesRecord(input) {
   return sendJson('/api/certificates', 'POST', input);
 }
 
+export function issueCustomCertificateRecord(input) {
+  return sendJson('/api/certificates/custom', 'POST', input);
+}
+
 export function reissueCertificateRecord(id, input) {
   return sendJson(`/api/certificates/${encodeURIComponent(id)}/reissue`, 'POST', input);
 }

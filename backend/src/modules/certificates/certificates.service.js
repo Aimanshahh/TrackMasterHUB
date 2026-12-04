@@ -1,6 +1,6 @@
 import Activity from '../../models/Activity.js';
 import Certificate from '../../models/Certificate.js';
-import Customer from '../../models/Customer.js';
+import Customer, { phoneKeysOf } from '../../models/Customer.js';
 import Job from '../../models/Job.js';
 import { nextSequence } from '../../models/Counter.js';
 import { certificateBusiness as biz } from '../../config/business.js';
@@ -87,14 +87,16 @@ async function logActivity(type, label, description, actor, customerId) {
 }
 
 async function create(customer, job, input, actor, extra = {}) {
-  const { customerSnapshot, vehicleSnapshot } = buildSnapshots(customer, job, input);
-  const installedAt = parseDate(input.installedAt, 'Installation date') ?? installedDate(job);
+  const { customerSnapshot, vehicleSnapshot } = input.snapshots ?? buildSnapshots(customer, job, input);
+  const installedAt = parseDate(input.installedAt, 'Installation date') ?? (job ? installedDate(job) : null);
+  if (!installedAt) throw bad('Enter the installation date.');
   const expiresAt = parseDate(input.expiresAt, 'Expiry date') ?? addMonths(installedAt, biz.validMonths);
   if (expiresAt <= installedAt) throw bad('The expiry date must be after the installation date.');
 
   const fields = {
     customer: customer._id,
-    job: job._id,
+    job: job?._id,
+    manual: !job,
     customerSnapshot,
     vehicleSnapshot,
     showCnic: input.showCnic !== false,
@@ -195,9 +197,43 @@ export async function issueCertificates({ customerId, vehicles = [], customer: c
   return issued;
 }
 
+/**
+ * A certificate typed in by hand, for a vehicle with no installation job on the system.
+ * An existing customer with the same phone number is reused; otherwise a plain record is made.
+ */
+export async function issueCustomCertificate(input = {}, actor) {
+  const c = input.customer ?? {};
+  const v = input.vehicle ?? {};
+  const name = clean(c.name, 200);
+  const phone = clean(c.phone, 60);
+  const registration = clean(v.registration, 60).toUpperCase();
+  if (!name) throw bad('Enter the customer name.');
+  if (phoneKeysOf(phone).length === 0) throw bad('Enter the customer phone number.');
+  if (!registration) throw bad('Enter the vehicle registration number.');
+  if (!clean(v.makeModel, 120)) throw bad('Enter the vehicle make / model.');
+
+  const customer = (await Customer.findOne({ phoneKeys: { $in: phoneKeysOf(phone) } })) ?? (await Customer.create({ name, phone, owner: actor.id }));
+  const snapshots = {
+    customerSnapshot: { name, phone, cnic: clean(c.cnic, 20), address: clean(c.address, 400) },
+    vehicleSnapshot: {
+      registration,
+      makeModel: clean(v.makeModel, 120),
+      engineNo: clean(v.engineNo, 60),
+      chassisNo: clean(v.chassisNo, 60),
+      colour: clean(v.colour, 40),
+      deviceImei: clean(v.deviceImei, 20),
+      simNumber: clean(v.simNumber, 40),
+    },
+  };
+  const cert = await create(customer, null, { snapshots, showCnic: input.showCnic, installedAt: input.installedAt, expiresAt: input.expiresAt }, actor);
+  await logActivity('certificate.issued', `Custom certificate ${cert.number} issued for ${registration}`, name, actor, customer._id);
+  return cert.toApiJson();
+}
+
 export async function reissueCertificate(id, input = {}, actor) {
   const old = await Certificate.findById(id);
   if (!old) throw makeError(errorCodes.NOT_FOUND, 'No certificate matches that id.');
+  if (old.manual) throw makeError(errorCodes.CONFLICT, 'A custom certificate cannot be reissued. Cancel it and issue a new custom certificate.', 409);
   if (old.status !== 'active') throw makeError(errorCodes.CONFLICT, 'Only an active certificate can be reissued.', 409);
 
   const reason = clean(input.reason, 400);

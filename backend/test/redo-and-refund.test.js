@@ -126,3 +126,18 @@ test('a custom invoice is typed in by hand: it reuses a customer with the same p
   const issued = await billing.issueInvoice(first.id, ctx.actor);
   await billing.recordPayment(issued.id, { amount: 2000, method: 'cash' }, ctx.actor);
 });
+
+test('a custom certificate needs no installation, reuses a customer by phone and cannot be reissued', { skip }, async () => {
+  const certs = await import('../src/modules/certificates/certificates.service.js');
+  const input = { customer: { name: 'Hand Typed', phone: '0301-5550001', cnic: '42101-1111111-1', address: 'Karachi' }, vehicle: { registration: 'zz-1', makeModel: 'Hilux' }, installedAt: '2026-12-02' };
+  await rejects(certs.issueCustomCertificate({ ...input, vehicle: { registration: 'zz-1' } }, ctx.actor), /make/);
+  const cert = await certs.issueCustomCertificate(input, ctx.actor);
+  assert.equal(cert.manual, true);
+  assert.equal(cert.vehicle.registration, 'ZZ-1');
+  assert.ok(cert.expiresAt > cert.installedAt);
+  const again = await certs.issueCustomCertificate({ ...input, customer: { ...input.customer, name: 'Other' } }, ctx.actor);
+  assert.equal(again.customerId, cert.customerId);
+  await rejects(certs.reissueCertificate(cert.id, { reason: 'typo' }, ctx.actor), /custom certificate/);
+  const cancelled = await certs.cancelCertificate(cert.id, { reason: 'typed wrongly' }, ctx.actor);
+  assert.equal(cancelled.status, 'cancelled');
+});

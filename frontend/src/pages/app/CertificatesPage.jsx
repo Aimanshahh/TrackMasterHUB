@@ -4,7 +4,7 @@ import CertificateActionDrawer from '../../components/certificates/CertificateAc
 import CertificatePreview from '../../components/certificates/CertificatePreview.jsx';
 import CertificateTable from '../../components/certificates/CertificateTable.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
-import { fetchCertificate, fetchCertificateCustomers, fetchCertificates, issueCertificatesRecord } from '../../lib/api.js';
+import { fetchCertificate, fetchCertificateCustomers, fetchCertificates, issueCertificatesRecord, issueCustomCertificateRecord } from '../../lib/api.js';
 import { formatDay, toInputDate } from '../../lib/dates.js';
 
 const FILTERS = [
@@ -198,6 +198,81 @@ function IssueTab({ onIssued, onView }) {
   );
 }
 
+const EMPTY_CUSTOM = { name: '', phone: '', cnic: '', address: '', registration: '', makeModel: '', colour: '', engineNo: '', chassisNo: '', deviceImei: '', installedAt: toInputDate(new Date().toISOString()), expiresAt: '', showCnic: true };
+
+/** A certificate typed in by hand, for a vehicle that has no installation on the system. */
+function CustomTab({ onIssued }) {
+  const [form, setForm] = useState(EMPTY_CUSTOM);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+
+  async function submit(event) {
+    event.preventDefault();
+    setError(null);
+    if (!form.name.trim()) return setError('Enter the customer name.');
+    if (!form.phone.trim()) return setError('Enter the customer phone number.');
+    if (!form.registration.trim()) return setError('Enter the vehicle registration number.');
+    if (!form.makeModel.trim()) return setError('Enter the vehicle make / model.');
+    if (!form.installedAt) return setError('Enter the installation date.');
+    setSaving(true);
+    try {
+      const payload = await issueCustomCertificateRecord({
+        customer: { name: form.name, phone: form.phone, cnic: form.cnic, address: form.address },
+        vehicle: { registration: form.registration, makeModel: form.makeModel, colour: form.colour, engineNo: form.engineNo, chassisNo: form.chassisNo, deviceImei: form.deviceImei },
+        showCnic: form.showCnic,
+        installedAt: form.installedAt,
+        expiresAt: form.expiresAt || undefined,
+      });
+      setForm({ ...EMPTY_CUSTOM });
+      await onIssued([payload.data.certificate]);
+    } catch (error_) {
+      setError(error_.message || 'The certificate could not be created.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="panel cert-selected-panel" onSubmit={submit}>
+      <div className="panel__head">
+        <div>
+          <h2 className="panel__title">Custom certificate</h2>
+          <p className="panel__meta">Type in the customer and vehicle yourself. No installation record is needed.</p>
+        </div>
+      </div>
+
+      <div className="drawer__section-label">Customer</div>
+      <div className="field-grid">
+        <label className="field"><span className="field__label">Customer name <i>Required</i></span><input className="input" maxLength={200} value={form.name} onChange={update('name')} required /></label>
+        <label className="field"><span className="field__label">Phone number <i>Required</i></span><input className="input" type="tel" maxLength={60} value={form.phone} onChange={update('phone')} required /></label>
+        <label className="field"><span className="field__label">CNIC</span><input className="input" maxLength={20} value={form.cnic} onChange={update('cnic')} /></label>
+        <label className="cert-check"><input type="checkbox" checked={form.showCnic} onChange={(event) => setForm((c) => ({ ...c, showCnic: event.target.checked }))} /><span>Print CNIC on certificate</span></label>
+        <label className="field field--full"><span className="field__label">Address</span><input className="input" maxLength={400} value={form.address} onChange={update('address')} /></label>
+      </div>
+
+      <div className="drawer__section-label">Vehicle</div>
+      <div className="field-grid">
+        <label className="field"><span className="field__label">Registration no. <i>Required</i></span><input className="input" maxLength={60} value={form.registration} onChange={update('registration')} required /></label>
+        <label className="field"><span className="field__label">Make / model <i>Required</i></span><input className="input" maxLength={120} value={form.makeModel} onChange={update('makeModel')} required /></label>
+        <label className="field"><span className="field__label">Colour</span><input className="input" maxLength={40} value={form.colour} onChange={update('colour')} /></label>
+        <label className="field"><span className="field__label">Engine no.</span><input className="input" maxLength={60} value={form.engineNo} onChange={update('engineNo')} /></label>
+        <label className="field"><span className="field__label">Chassis no.</span><input className="input" maxLength={60} value={form.chassisNo} onChange={update('chassisNo')} /></label>
+        <label className="field"><span className="field__label">Tracker IMEI</span><input className="input" maxLength={20} value={form.deviceImei} onChange={update('deviceImei')} /></label>
+        <label className="field"><span className="field__label">Installed on <i>Required</i></span><input className="input" type="date" value={form.installedAt} onChange={update('installedAt')} required /></label>
+        <label className="field"><span className="field__label">Valid until <i>blank = 12 months</i></span><input className="input" type="date" value={form.expiresAt} onChange={update('expiresAt')} /></label>
+      </div>
+
+      {error ? <p className="form-alert" role="alert">{error}</p> : null}
+
+      <div className="cert-issue__foot">
+        <span className="cert-issue__count">Creates one certificate</span>
+        <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? 'Creating…' : 'Generate certificate'}</button>
+      </div>
+    </form>
+  );
+}
+
 function RegisterTab({ refreshKey, onPreview, onReissue, onCancel }) {
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -279,12 +354,14 @@ export default function CertificatesPage() {
     <div className="invoices-page">
       <div className="sp-chips" role="tablist" aria-label="Certificate desk">
         <button type="button" role="tab" aria-selected={tab === 'issue'} className={`sp-chip${tab === 'issue' ? ' is-active' : ''}`} onClick={() => setTab('issue')}>Issue certificates</button>
+        <button type="button" role="tab" aria-selected={tab === 'custom'} className={`sp-chip${tab === 'custom' ? ' is-active' : ''}`} onClick={() => setTab('custom')}>Custom certificate</button>
         <button type="button" role="tab" aria-selected={tab === 'register'} className={`sp-chip${tab === 'register' ? ' is-active' : ''}`} onClick={() => setTab('register')}>Register and history</button>
       </div>
 
       {notice ? <p className="form-notice" role="status">{notice}</p> : null}
 
       {tab === 'issue' ? <IssueTab onIssued={issued} onView={previewById} /> : null}
+      {tab === 'custom' ? <CustomTab onIssued={issued} /> : null}
       {tab === 'register' ? <RegisterTab refreshKey={refreshKey} onPreview={setPreview} onReissue={(certificate) => setAction({ certificate, mode: 'reissue' })} onCancel={(certificate) => setAction({ certificate, mode: 'cancel' })} /> : null}
 
       {preview ? <CertificatePreview certificate={preview} onClose={() => setPreview(null)} /> : null}

@@ -13,7 +13,9 @@ const certificateSchema = new mongoose.Schema(
     number: { type: String, required: true, unique: true },
     status: { type: String, enum: CERTIFICATE_STATUSES, default: 'active' },
     customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true, index: true },
-    job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', required: true, index: true },
+    job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', index: true },
+    /** True for a certificate typed in by hand, with no installation job behind it. */
+    manual: { type: Boolean, default: false },
 
     customerSnapshot: {
       name: String,
@@ -69,6 +71,7 @@ certificateSchema.methods.toApiJson = function () {
       deviceImei: this.vehicleSnapshot?.deviceImei ?? '',
       simNumber: this.vehicleSnapshot?.simNumber ?? '',
     },
+    manual: Boolean(this.manual),
     showCnic: this.showCnic,
     installedAt: this.installedAt?.toISOString() ?? null,
     expiresAt: this.expiresAt?.toISOString() ?? null,
