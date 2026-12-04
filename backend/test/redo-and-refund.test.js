@@ -111,3 +111,18 @@ test('the customer report lists redos, removals and refunds', { skip }, async ()
   assert.ok(report.money.invoices.some((invoice) => invoice.kind === 'redo'));
   assert.ok(report.timeline.some((event) => /Redo requested/.test(event.title ?? event.label ?? '')));
 });
+
+test('a custom invoice is typed in by hand: it reuses a customer with the same phone or creates one', { skip }, async () => {
+  const input = { customerName: 'Walk In', phone: '0345-1112223', registration: 'abc-123', vehicleLabel: 'Corolla', packageName: 'Standard package' };
+  await rejects(billing.createInvoice({ manual: { ...input, registration: '' }, amount: 5000 }, ctx.actor), /vehicle number/);
+  await rejects(billing.createInvoice({ manual: input }, ctx.actor), /amount/);
+  const first = await billing.createInvoice({ manual: input, amount: 5000 }, ctx.actor);
+  assert.equal(first.manual, true);
+  assert.equal(first.vehicle.registration, 'ABC-123');
+  assert.equal(first.packageName, 'Standard package');
+  assert.equal(first.customer.name, 'Walk In');
+  const second = await billing.createInvoice({ manual: { ...input, customerName: 'Walk In Again', phone: '+92 345 1112223', registration: 'xyz-9' }, amount: 7000 }, ctx.actor);
+  assert.equal(second.customer.id, first.customer.id);
+  const issued = await billing.issueInvoice(first.id, ctx.actor);
+  await billing.recordPayment(issued.id, { amount: 2000, method: 'cash' }, ctx.actor);
+});

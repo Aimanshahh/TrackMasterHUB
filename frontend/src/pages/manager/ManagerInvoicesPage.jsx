@@ -2,11 +2,13 @@ import { useState } from 'react';
 
 import InvoiceTable from '../../components/billing/InvoiceTable.jsx';
 import MoneyStrip from '../../components/billing/MoneyStrip.jsx';
+import CustomInvoiceDrawer from '../../components/billing/CustomInvoiceDrawer.jsx';
 import AdjustmentDrawer from '../../components/billing/AdjustmentDrawer.jsx';
 import PaymentDrawer from '../../components/billing/PaymentDrawer.jsx';
 import { INVOICE_FILTERS, PAYMENT_STATE_FILTERS } from '../../app/billing.js';
 import { useBillingSummary, useInvoices } from '../../hooks/useBilling.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
+import { createInvoiceRecord, issueInvoiceRecord } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
 
 export default function ManagerInvoicesPage() {
@@ -16,6 +18,8 @@ export default function ManagerInvoicesPage() {
   const [payingInvoice, setPayingInvoice] = useState(null);
   const [adjusting, setAdjusting] = useState(null); // { invoice, kind }
   const [notice, setNotice] = useState(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [printId, setPrintId] = useState(null);
 
   const status = filter === 'draft' ? 'draft' : '';
   const paymentState = PAYMENT_STATE_FILTERS.includes(filter) ? filter : '';
@@ -24,9 +28,19 @@ export default function ManagerInvoicesPage() {
 
   async function issue(invoice) {
     setNotice(null);
+    setPrintId(null);
     const updated = await invoices.issue(invoice.id);
     await summary.refresh();
     setNotice(`Invoice ${updated.reference} issued${updated.dueDate ? `, due ${new Date(updated.dueDate).toLocaleDateString('en-GB')}` : ''}.`);
+  }
+
+  async function createCustom(input) {
+    setNotice(null);
+    const created = await createInvoiceRecord(input);
+    const issued = await issueInvoiceRecord(created.data.invoice.id);
+    await Promise.all([invoices.refresh(), summary.refresh()]);
+    setPrintId(issued.data.invoice.id);
+    setNotice(`Invoice ${issued.data.invoice.reference} created for ${formatMoney(issued.data.invoice.amount)}.`);
   }
 
   async function recordPayment(id, input) {
@@ -49,7 +63,12 @@ export default function ManagerInvoicesPage() {
       <MoneyStrip summary={summary.data} />
 
       {summary.error ? <p className="app-notice app-notice--error" role="alert">Money totals are unavailable: {summary.error}</p> : null}
-      {notice ? <p className="form-notice" role="status">{notice}</p> : null}
+      {notice ? (
+        <p className="form-notice" role="status">
+          {notice}
+          {printId ? <> <a href={`/invoices/${printId}/print`} target="_blank" rel="noopener noreferrer">Open to print</a></> : null}
+        </p>
+      ) : null}
       {invoices.error ? <p className="app-notice app-notice--error" role="alert">Invoices could not be loaded: {invoices.error}</p> : null}
 
       <section className="panel">
@@ -61,9 +80,12 @@ export default function ManagerInvoicesPage() {
               {invoices.meta?.draftCount ? ` · ${invoices.meta.draftCount} not issued` : ''}
             </p>
           </div>
-          <button type="button" className="btn btn--outline btn--small" onClick={invoices.refresh}>
-            {invoices.status === 'loading' ? 'Loading…' : 'Refresh'}
-          </button>
+          <div className="panel__actions">
+            <button type="button" className="btn btn--primary btn--small" onClick={() => setCustomOpen(true)}>Custom invoice</button>
+            <button type="button" className="btn btn--outline btn--small" onClick={invoices.refresh}>
+              {invoices.status === 'loading' ? 'Loading…' : 'Refresh'}
+            </button>
+          </div>
         </div>
 
         <div className="ledger-toolbar">
@@ -103,7 +125,7 @@ export default function ManagerInvoicesPage() {
             emptyMessage={
               filter || search
                 ? 'No invoice matches this filter. Clear it to see the rest of the register.'
-                : 'Invoices are drafted from completed installations on the overview screen.'
+                : 'Invoices are drafted from completed installations on the overview screen, or created by hand with Custom invoice.'
             }
           />
         ) : null}
@@ -113,6 +135,8 @@ export default function ManagerInvoicesPage() {
         An invoice is issued once and settled by the payments recorded against it. A customer paying half now and half later
         leaves two payment entries on the same invoice; the invoice amount itself never changes.
       </p>
+
+      <CustomInvoiceDrawer open={customOpen} onClose={() => setCustomOpen(false)} onSubmit={createCustom} />
 
       <PaymentDrawer
         invoice={payingInvoice}

@@ -235,3 +235,80 @@
   .app-topbar__title strong { font-size: 16px; font-weight: 700; }
   .app-profile__avatar { width: 38px; height: 38px; border-radius: 50%; font-size: 14px; }
 }
+
+/* ---- Technician home: errands from Operations (removal / redo) ---- */
+.tech-errands { display: grid; gap: 10px; padding: 14px; border-radius: var(--v2-radius); border: 1.5px solid var(--brand); background: #fff5f4; }
+.tech-errands .tech-section__head { margin: 0; display: flex; align-items: center; justify-content: space-between; }
+.tech-errands h2 { margin: 0; font: 650 16px var(--font-display); color: var(--brand-deep); }
+.tech-errands__count { min-width: 26px; height: 26px; display: inline-grid; place-items: center; border-radius: 999px; background: var(--brand); color: #fff; font-size: 13px; font-weight: 700; }
+.tech-errands ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tech-errand { position: relative; display: grid; gap: 3px; padding: 12px 40px 12px 14px; border-radius: 12px; background: #fff; border: 1px solid #f0cfcc; color: var(--ink); text-decoration: none; }
+.tech-errand strong { font-size: 15px; overflow-wrap: anywhere; }
+.tech-errand > span:not(.tech-errand__badge):not(.tech-errand__go) { font-size: 13.5px; color: var(--ink-soft); }
+.tech-errand small { font-size: 12px; color: var(--muted); }
+.tech-errand__badge { justify-self: start; padding: 2px 9px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.tech-errand[data-kind='removal'] .tech-errand__badge { background: var(--ink); }
+.tech-errand__go { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--muted); }
+
+/* ======================= Desktop: calmer, smaller ======================= */
+@media (min-width: 721px) {
+  .app-page-head { padding-block: 22px 14px; }
+  .app-page-head h1 { font-size: 26px; margin-top: 4px; }
+  .app-page-head > p:last-child { font-size: 13px; margin-top: 4px; }
+  .app-page { padding-top: 16px; }
+
+  .ops-home { gap: 14px; }
+  .ops-home__tiles { gap: 12px; }
+  .ops-home__tile { min-height: 84px; padding: 12px 16px; gap: 6px; }
+  .ops-home__tile span { font-size: 12.5px; }
+  .ops-home__tile strong { font-size: 28px; }
+  .ops-home__actions .btn { min-height: 36px; padding: 0 16px; font-size: 13px; }
+  .ops-home .wa-card__head { padding: 12px 18px; }
+  .ops-home .wa-card__head h2 { font-size: 15px; }
+  .ops-home__group { padding: 12px 18px 4px; }
+  .ops-home__list li { padding: 9px 0; }
+  .ops-home__list li strong { font-size: 14px; }
+  .ops-home__list li > div span, .ops-home__list li time { font-size: 12.5px; }
+
+  .desk-search { max-width: 760px; gap: 12px; }
+  .desk-search__box { padding: 14px 16px; gap: 6px; }
+  .desk-search__input { min-height: 44px; font-size: 15px; padding-left: 42px; background-position: 13px 50%; }
+  .desk-search__hint { font-size: 12px; }
+  .desk-search__empty { padding: 22px 20px; }
+  .desk-search__empty h2 { font-size: 15px; }
+  .desk-search__empty p { font-size: 13px; }
+
+  .app-page-head, .app-page { max-width: 1180px; }
+}
+.ops-home__list { border: 0 !important; background: none !important; }
+
+/* ======================= Professional finish: quieter, consistent ======================= */
+/* No coloured edge bars: a number turns red only when it needs attention. */
+.ops-home__tile::before, .sp-metric::before { display: none; }
+.ops-home__tile, .sp-metric { box-shadow: none; border-color: #e4e2dc; }
+.ops-home__tile[data-tone='attention'], .sp-metric[data-alert='true'] { border-color: #e4e2dc; }
+.sp-block, .sp-toolbar, .sp-jobcard, .sp-card, .refund-card, .desk-search__box, .ops-home .wa-card { box-shadow: none; border-color: #e4e2dc; }
+.sp-summary-line { border-left: 1px solid #e4e2dc; }
+
+/* Technician: errands from Operations as one clean list card */
+.tech-errands { gap: 0; padding: 0; border: 1px solid #e4e2dc; border-radius: var(--v2-radius); background: #fff; overflow: hidden; }
+.tech-errands .tech-section__head { padding: 14px 16px 10px; }
+.tech-errands h2 { font: 650 15px var(--font-display); color: var(--ink); }
+.tech-errands__count { min-width: 22px; height: 22px; font-size: 12px; background: var(--ink); }
+.tech-errands ul { gap: 0; }
+.tech-errand { padding: 13px 40px 13px 16px; border: 0; border-top: 1px solid #ece9e3; border-radius: 0; background: #fff; }
+.tech-errand strong { font-size: 14.5px; font-weight: 650; }
+.tech-errand__badge { padding: 2px 8px; border-radius: 6px; background: #fdecea; color: var(--brand-deep); font-size: 10.5px; letter-spacing: .05em; }
+.tech-errand[data-kind='removal'] .tech-errand__badge { background: #eceae5; color: var(--ink-soft); }
+
+/* Operations screens: tidy pass */
+.vehicles-page__sync { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-soft); }
+.ops-table--devices .ops-row-action { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.ops-table--devices .ops-table__row { align-items: center; }
+.pending-page .sp-chips { gap: 6px; margin: 10px 0 14px; }
+.pending-page .sp-chip { min-height: 34px; padding: 0 14px; font-size: 13px; }
+.pending-page .ledger-scroll { background: #fff; border: 1px solid #e4e2dc; border-radius: var(--v2-radius, 12px); }
+.pending-page .ledger td, .pending-page .ledger th { padding-top: 12px; padding-bottom: 12px; }
+.ledger tbody tr { height: 56px; }
+.ledger tbody td { vertical-align: middle; }
+.panel__actions { display: flex; gap: 8px; align-items: center; }

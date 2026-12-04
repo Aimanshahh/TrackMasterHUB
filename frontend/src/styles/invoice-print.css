@@ -253,3 +253,32 @@
   font-size: 9.5pt;
   color: #3b4046;
 }
+
+/* Layout polish: the sheet fills the page, with the terms and contact strip anchored at the bottom. */
+.inv-sheet { display: flex; flex-direction: column; padding-top: 20mm; overflow: hidden; }
+.inv-sheet::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 7px; background: #d62a2e; }
+.inv-sheet > * { flex: none; }
+.inv-head { padding-bottom: 1.4rem; }
+.inv-meta { margin: 1.6rem 0 1.4rem; }
+.inv-meta dl { min-width: 16rem; }
+.inv-lines th, .inv-lines td { padding: 0.8rem 0.7rem; }
+.inv-lines tbody td { font-size: 11pt; }
+.inv-lines tbody tr:last-child td { border-bottom: 1px solid #d9d6cf; }
+.inv-totals { margin: 1.2rem 0 1.8rem; }
+.inv-totals dl { min-width: 18rem; padding: 0.9rem 1.1rem; background: #f7f6f3; border-radius: 6px; }
+.inv-totals__due { font-size: 13pt; }
+.inv-payments { margin-bottom: 1.6rem; }
+.inv-notes { padding: 0.7rem 0.9rem; border-left: 3px solid #d9d6cf; background: #faf9f7; }
+
+.inv-foot { margin-top: auto; padding-top: 1.6rem; }
+.inv-terms { padding: 0.8rem 1rem; border: 1px solid #e4e2dc; border-radius: 6px; }
+.inv-terms h2 { margin: 0 0 0.3rem; font-size: 8.5pt; letter-spacing: 0.1em; text-transform: uppercase; color: #6b6f75; }
+.inv-thanks { margin: 1.4rem 0 1rem; text-align: center; font-size: 11pt; color: #1c1f23; }
+.inv-contact { display: flex; justify-content: space-between; gap: 1rem; padding-top: 0.8rem; border-top: 1px solid #e4e2dc; font-size: 8.5pt; color: #555a60; line-height: 1.5; }
+.inv-contact span:last-child { text-align: right; }
+@media print { .inv-sheet { min-height: 297mm; } }
+.inv-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; margin: 0 0 1.4rem; }
+.inv-facts div { display: grid; gap: 0.15rem; padding: 0.7rem 0.85rem; border: 1px solid #e4e2dc; border-radius: 6px; }
+.inv-facts span { font-size: 7.5pt; letter-spacing: 0.1em; text-transform: uppercase; color: #6b6f75; }
+.inv-facts strong { font-size: 10.5pt; }
+.inv-foot .inv-thanks { margin: 1.6rem 0 1.2rem; }

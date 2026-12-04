@@ -61,7 +61,7 @@ export default function InvoicePrintPage() {
   const { invoice, payments, adjustments } = state;
   const stamp = stampFor(invoice);
   const vehicle = [invoice.vehicle?.label, invoice.vehicle?.registration].filter(Boolean).join(' · ');
-  const description = [invoice.packageName ? `${invoice.packageName} package` : 'GPS tracking installation', vehicle].filter(Boolean);
+  const description = [invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking installation', vehicle].filter(Boolean);
 
   return (
     <div className="inv-shell">
@@ -109,6 +109,15 @@ export default function InvoicePrintPage() {
             {invoice.job?.reference ? <div><dt>Job reference</dt><dd>{invoice.job.reference}</dd></div> : null}
           </dl>
         </section>
+
+        {invoice.vehicle?.registration || invoice.vehicle?.label ? (
+          <section className="inv-facts" aria-label="Vehicle and package">
+            <div><span>Vehicle</span><strong>{invoice.vehicle?.label || '—'}</strong></div>
+            <div><span>Registration no.</span><strong>{invoice.vehicle?.registration || '—'}</strong></div>
+            <div><span>Package</span><strong>{invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking'}</strong></div>
+            <div><span>Warranty</span><strong>6 months</strong></div>
+          </section>
+        ) : null}
 
         <table className="inv-lines">
           <thead>
@@ -201,13 +210,16 @@ export default function InvoicePrintPage() {
         {invoice.notes ? <p className="inv-notes">{invoice.notes}</p> : null}
 
         <footer className="inv-foot">
-          <p>{BUSINESS.warrantyNote}</p>
-          <p>{BUSINESS.paymentNote}</p>
-          <div className="inv-sign">
-            <span>Customer signature</span>
-            <span>Authorised signature</span>
+          <div className="inv-terms">
+            <h2>Terms</h2>
+            <p>{BUSINESS.warrantyNote}</p>
+            <p>{BUSINESS.paymentNote}</p>
           </div>
-          <p className="inv-site">{BUSINESS.website}</p>
+          <p className="inv-thanks">Thank you for choosing {BUSINESS.name}.</p>
+          <div className="inv-contact">
+            <span>{BUSINESS.email}<br />{BUSINESS.website}</span>
+            <span>{BUSINESS.phone}<br />{BUSINESS.address}</span>
+          </div>
         </footer>
       </article>
 

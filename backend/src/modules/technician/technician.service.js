@@ -110,7 +110,10 @@ async function getSummary(user) {
   const today = new Date();
   const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const endOfDay = new Date(startOfDay.getTime() + 86_400_000);
-  const dueToday = jobs.filter((job) => job.scheduledAt && job.scheduledAt >= startOfDay && job.scheduledAt < endOfDay);
+  /* Removals and redos are errands Operations handed over: they sit on top of the Home screen, apart from installations. */
+  const errands = jobs.filter((job) => job.requestType === 'removal' || job.requestType === 'redo');
+  const installs = jobs.filter((job) => job.requestType === 'new_installation');
+  const dueToday = installs.filter((job) => job.scheduledAt && job.scheduledAt >= startOfDay && job.scheduledAt < endOfDay);
 
   const [deviceCount, simCount, awaitingReview] = await Promise.all([
     Device.countDocuments({ technician: technician._id, status: { $in: USABLE_DEVICE_STATUSES } }),
@@ -121,14 +124,16 @@ async function getSummary(user) {
   return {
     technician: technician.toApiJson(),
     counts: {
-      openInstallations: jobs.length,
+      openInstallations: installs.length,
+      openErrands: errands.length,
       dueToday: dueToday.length,
       awaitingReview,
       devicesInStock: deviceCount,
       simsInStock: simCount,
     },
+    errands: errands.map(jobRow),
     today: dueToday.map(jobRow),
-    next: jobs.filter((job) => !dueToday.includes(job)).slice(0, 5).map(jobRow),
+    next: installs.filter((job) => !dueToday.includes(job)).slice(0, 5).map(jobRow),
   };
 }
 
