@@ -61,6 +61,7 @@ function jobRow(job) {
     deviceImei: job.deviceImei ?? '',
     simNumber: job.simNumber ?? '',
     notes: job.notes ?? '',
+    redoReason: job.requestType === 'redo' ? job.redo?.reason ?? '' : '',
     reviewStatus: job.testing?.review?.status ?? 'pending',
     submittedAt: job.testing?.submittedAt?.toISOString() ?? null,
     testing: {
@@ -103,7 +104,7 @@ function hintFor(value, candidates) {
 
 async function getSummary(user) {
   const technician = await currentTechnician(user);
-  const jobs = await Job.find({ technician: technician._id, requestType: { $in: ['new_installation', 'removal'] }, status: { $in: ACTIVE_JOB_STATUSES } })
+  const jobs = await Job.find({ technician: technician._id, requestType: { $in: ['new_installation', 'removal', 'redo'] }, status: { $in: ACTIVE_JOB_STATUSES } })
     .sort({ scheduledAt: 1, createdAt: 1 });
 
   const today = new Date();
@@ -133,7 +134,7 @@ async function getSummary(user) {
 
 async function listJobs(user, { status, page = 1, limit = 20 } = {}) {
   const technician = await currentTechnician(user);
-  const filter = { technician: technician._id, requestType: { $in: ['new_installation', 'removal'] } };
+  const filter = { technician: technician._id, requestType: { $in: ['new_installation', 'removal', 'redo'] } };
   if (status === 'open') filter.status = { $in: ACTIVE_JOB_STATUSES };
   else if (status && Object.keys(jobStatusLabels).includes(status)) filter.status = status;
 

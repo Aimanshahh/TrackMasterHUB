@@ -23,7 +23,7 @@ const ON_VEHICLE = {
   $or: [{ status: 'completed' }, { status: 'in_progress', 'testing.submittedAt': { $exists: true } }],
 };
 
-async function currentTechnician(user) {
+export async function currentTechnician(user) {
   const technician = await Technician.findOne({ user: user?.id });
   if (!technician || !technician.active) {
     throw makeError(errorCodes.FORBIDDEN, 'This login is not linked to an active technician record.', 403);
@@ -58,9 +58,12 @@ export async function searchInstalledVehicles(q) {
       { customerName: regex }, { phone: regex }, { deviceImei: regex }, { 'vehicle.label': regex },
     ] }],
   }).sort({ completedAt: -1 }).limit(20);
-  const open = await Job.find({ requestType: 'removal', status: { $in: OPEN }, removalFor: { $in: jobs.map((j) => j._id) } }).select('removalFor').lean();
+  const ids = jobs.map((j) => j._id);
+  const open = await Job.find({ requestType: 'removal', status: { $in: OPEN }, removalFor: { $in: ids } }).select('removalFor').lean();
+  const openRedo = await Job.find({ requestType: 'redo', status: { $in: OPEN }, redoFor: { $in: ids } }).select('redoFor').lean();
   const withOpenRemoval = new Set(open.map((row) => row.removalFor.toString()));
-  return jobs.map((job) => ({ ...vehicleRow(job), removalLogged: withOpenRemoval.has(job._id.toString()) }));
+  const withOpenRedo = new Set(openRedo.map((row) => row.redoFor.toString()));
+  return jobs.map((job) => ({ ...vehicleRow(job), removalLogged: withOpenRemoval.has(job._id.toString()), redoLogged: withOpenRedo.has(job._id.toString()) }));
 }
 
 const removalJobRow = (job) => ({

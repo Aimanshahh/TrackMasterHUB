@@ -854,3 +854,37 @@ export function decideQuotation(id, input) {
 export function reviseQuotation(id, input = {}) {
   return sendJson(`/api/quotations/${encodeURIComponent(id)}/revise`, 'POST', input);
 }
+
+/* ------------------------------------------------------------- Redo jobs */
+export function fetchRedoJobs({ signal } = {}) {
+  return apiRequest('/api/operations/redos', { signal });
+}
+export function logRedoJob(input) {
+  return sendJson('/api/operations/redos', 'POST', input);
+}
+export function cancelRedoJobRecord(id) {
+  return sendJson(`/api/operations/redos/${encodeURIComponent(id)}/cancel`, 'POST', {});
+}
+export function confirmRedoJob(id, input) {
+  return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/redo-confirm`, 'POST', input);
+}
+
+/* --------------------------------------------------------------- Refunds */
+export function searchRefundInvoices(q, { signal } = {}) {
+  return apiRequest(withQuery('/api/refunds/invoices', { q }), { signal });
+}
+export function fetchRefundRequests({ signal } = {}) {
+  return apiRequest('/api/refunds', { signal });
+}
+export function fetchRefundRequest(id, { signal } = {}) {
+  return apiRequest(`/api/refunds/${encodeURIComponent(id)}`, { signal });
+}
+export function createRefundRequest(input) {
+  return sendJson('/api/refunds', 'POST', input);
+}
+export function approveRefundRequest(id, input) {
+  return sendJson(`/api/refunds/${encodeURIComponent(id)}/approve`, 'POST', input);
+}
+export function rejectRefundRequest(id, input) {
+  return sendJson(`/api/refunds/${encodeURIComponent(id)}/reject`, 'POST', input);
+}

@@ -53,11 +53,12 @@ export function buildTimeline({ customer, jobs = [], complaints = [], invoices =
 
   for (const job of jobs) {
     const what = [job.vehicle?.label, job.vehicle?.registration].filter(Boolean).join(' · ') || 'Vehicle';
-    add(job.createdAt, 'installation', `Installation requested: ${what}`, '', 'Installations', job.reference);
+    const noun = { redo: 'Redo', removal: 'Device removal', follow_up: 'Follow-up visit' }[job.requestType] ?? 'Installation';
+    add(job.createdAt, 'installation', `${noun} requested: ${what}`, job.requestType === 'redo' ? job.redo?.reason ?? '' : '', 'Installations', job.reference);
     for (const entry of job.history ?? []) {
-      add(entry.at, 'installation', `Installation ${String(entry.status).replace(/_/g, ' ')}: ${what}`, entry.note, 'Installations', job.reference);
+      add(entry.at, 'installation', `${noun} ${String(entry.status).replace(/_/g, ' ')}: ${what}`, entry.note, 'Installations', job.reference);
     }
-    if (job.completedAt) add(job.completedAt, 'installation', `Installation completed: ${what}`, '', 'Installations', job.reference);
+    if (job.completedAt) add(job.completedAt, 'installation', `${noun} completed: ${what}`, '', 'Installations', job.reference);
   }
 
   for (const complaint of complaints) {

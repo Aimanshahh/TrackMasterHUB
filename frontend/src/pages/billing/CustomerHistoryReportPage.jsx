@@ -80,7 +80,7 @@ export default function CustomerHistoryReportPage() {
         <section className="rep-section"><h2>Totals</h2><Totals rows={data.totals} /></section>
 
         <section className="rep-section">
-          <h2>Installations</h2>
+          <h2>Installations, redos and removals</h2>
           {data.installations.length === 0 ? <p className="rep-empty">No installation has been requested for this customer.</p> : (
             <table className="rep-table">
               <thead><tr><th>Vehicle</th><th>Job</th><th>Status</th><th>Device / SIM</th><th>Dates</th></tr></thead>
@@ -88,7 +88,7 @@ export default function CustomerHistoryReportPage() {
                 {data.installations.map((row) => (
                   <tr key={row.reference}>
                     <td>{[row.vehicle.label, row.vehicle.registration].filter(Boolean).join(' · ') || '—'}{row.packageName ? <span className="rep-sub">{row.packageName}</span> : null}</td>
-                    <td>{row.reference}<span className="rep-sub">{row.requestType === 'follow_up' ? 'Follow-up visit' : 'New installation'}</span></td>
+                    <td>{row.reference}<span className="rep-sub">{{ follow_up: 'Follow-up visit', redo: 'Redo', removal: 'Device removal' }[row.requestType] ?? 'New installation'}</span>{row.redo ? <span className="rep-sub">{row.redo.fault === 'customer' ? 'Customer’s fault' : 'Our fault, free'}{row.redo.charge ? ` · charged ${formatMoney(row.redo.charge)}` : ''} · {row.redo.reason}{row.redo.workDone ? ` · Done: ${row.redo.workDone}` : ''}</span> : null}</td>
                     <td>{row.statusLabel}{row.technician ? <span className="rep-sub">{row.technician}</span> : null}</td>
                     <td>{row.deviceImei || '—'}<span className="rep-sub">{row.simNumber || ''}</span></td>
                     <td>Requested {day(row.requestedAt)}{row.completedAt ? <span className="rep-sub">Completed {day(row.completedAt)}</span> : null}</td>
@@ -154,14 +154,34 @@ export default function CustomerHistoryReportPage() {
             <Totals rows={data.money.totals} money />
             {data.money.invoices.length > 0 ? (
               <table className="rep-table" style={{ marginTop: 10 }}>
-                <thead><tr><th>Invoice</th><th>Status</th><th>Amount</th><th>Received</th><th>Balance</th></tr></thead>
+                <thead><tr><th>Invoice</th><th>Type</th><th>Status</th><th>Amount</th><th>Received</th><th>Balance</th></tr></thead>
                 <tbody>
                   {data.money.invoices.map((inv) => (
-                    <tr key={inv.id}><td>{inv.reference}<span className="rep-sub">{inv.vehicle?.registration}</span></td><td>{inv.status === 'issued' ? inv.paymentState : inv.status}</td><td>{formatMoney(inv.amount)}</td><td>{formatMoney(inv.netReceived ?? inv.paidAmount)}</td><td>{formatMoney(inv.balance)}</td></tr>
+                    <tr key={inv.id}><td>{inv.reference}<span className="rep-sub">{inv.vehicle?.registration}</span></td><td>{inv.kindLabel ?? 'Installation'}</td><td>{inv.status === 'issued' ? inv.paymentState : inv.status}</td><td>{formatMoney(inv.amount)}</td><td>{formatMoney(inv.netReceived ?? inv.paidAmount)}</td><td>{formatMoney(inv.balance)}</td></tr>
                   ))}
                 </tbody>
               </table>
             ) : <p className="rep-empty" style={{ marginTop: 8 }}>No invoice exists for this customer.</p>}
+
+            {data.money.refundRequests?.length > 0 ? (
+              <div style={{ marginTop: 16 }}>
+                <h2 style={{ marginBottom: 8 }}>Refunds</h2>
+                <table className="rep-table">
+                  <thead><tr><th>Request</th><th>Status</th><th>Kept by company</th><th>Refund</th><th>Reason</th></tr></thead>
+                  <tbody>
+                    {data.money.refundRequests.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.reference}<span className="rep-sub">{row.invoice.reference} · {day(row.createdAt)}</span></td>
+                        <td>{{ requested: 'Waiting for admin', approved: 'Approved', rejected: 'Rejected' }[row.status]}{row.decidedByName ? <span className="rep-sub">{row.decidedByName}</span> : null}</td>
+                        <td>{formatMoney(row.deductionsTotal)}<span className="rep-sub">{row.deductions.map((line) => `${line.label} ${formatMoney(line.amount)}`).join(' · ')}</span></td>
+                        <td>{formatMoney(row.refundAmount)}</td>
+                        <td>{row.reason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
 
             {data.money.amcPayments?.length > 0 ? (
               <div style={{ marginTop: 16 }}>

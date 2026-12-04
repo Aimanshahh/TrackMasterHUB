@@ -1,5 +1,6 @@
 import { applyShezzSync, previewShezzSync } from './shezz.service.js';
 import { cancelRemovalJob, createRemovalJob, listRemovalJobs, searchInstalledVehicles } from '../technician/removal.service.js';
+import { cancelRedoJob, createRedoJob, listRedoJobs } from '../technician/redo.service.js';
 import { bindSimFromPortal } from './stockPortal.service.js';
 import { getCustomerProfile, searchCustomers } from './customers.service.js';
 import { createTemplate, listTemplates, previewMessage, sendTemplateMessage } from './whatsapp.service.js';
@@ -69,4 +70,13 @@ export async function postRemoval(req, res, next) {
 }
 export async function postRemovalCancel(req, res, next) {
   try { return res.json({ data: await cancelRemovalJob(req.params.id, req.user) }); } catch (error) { next(error); }
+}
+export async function getRedos(req, res, next) {
+  try { return res.json({ data: await listRedoJobs() }); } catch (error) { next(error); }
+}
+export async function postRedo(req, res, next) {
+  try { return res.status(201).json({ data: await createRedoJob(req.body ?? {}, req.user) }); } catch (error) { next(error); }
+}
+export async function postRedoCancel(req, res, next) {
+  try { return res.json({ data: await cancelRedoJob(req.params.id, req.user) }); } catch (error) { next(error); }
 }

@@ -143,6 +143,7 @@ async function createInvoice(input, actor) {
     job: job?._id,
     jobReference: job?.reference,
     vehicle: job?.vehicle ?? {},
+    kind: ['installation', 'redo', 'removal', 'amc', 'other'].includes(input.kind) ? input.kind : 'installation',
     packageKey: job?.packageKey ?? null,
     listPrice: job?.listPrice ?? null,
     amount,
