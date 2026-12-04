@@ -115,7 +115,7 @@ export default function InvoicePrintPage() {
             <div><span>Vehicle</span><strong>{invoice.vehicle?.label || '—'}</strong></div>
             <div><span>Registration no.</span><strong>{invoice.vehicle?.registration || '—'}</strong></div>
             <div><span>Package</span><strong>{invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking'}</strong></div>
-            <div><span>Warranty</span><strong>6 months</strong></div>
+            <div><span>Device</span><strong>Rental</strong></div>
           </section>
         ) : null}
 
@@ -212,7 +212,7 @@ export default function InvoicePrintPage() {
         <footer className="inv-foot">
           <div className="inv-terms">
             <h2>Terms</h2>
-            <p>{BUSINESS.warrantyNote}</p>
+            <p>{BUSINESS.rentalNote}</p>
             <p>{BUSINESS.paymentNote}</p>
           </div>
           <p className="inv-thanks">Thank you for choosing {BUSINESS.name}.</p>
