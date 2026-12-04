@@ -14,7 +14,12 @@ import { DEFAULT_TEMPLATES, MISSING_HINTS, TEMPLATE_VARIABLES, placeholdersIn, r
 /** The two templates the system ships with. Safe to call any time: it only adds what is missing. */
 export async function ensureDefaultTemplates() {
   for (const template of DEFAULT_TEMPLATES) {
-    await MessageTemplate.updateOne({ key: template.key }, { $setOnInsert: { ...template, builtIn: true, active: true } }, { upsert: true });
+    try {
+      await MessageTemplate.updateOne({ key: template.key }, { $setOnInsert: { ...template, builtIn: true, active: true } }, { upsert: true });
+    } catch (error) {
+      // Two requests on a fresh database can both try to create the same default: the other one won, which is fine.
+      if (error?.code !== 11000 && !/E11000/.test(String(error?.message))) throw error;
+    }
   }
 }
 

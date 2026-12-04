@@ -300,3 +300,14 @@
 .tech-errand strong { font-size: 14.5px; font-weight: 650; }
 .tech-errand__badge { padding: 2px 8px; border-radius: 6px; background: #fdecea; color: var(--brand-deep); font-size: 10.5px; letter-spacing: .05em; }
 .tech-errand[data-kind='removal'] .tech-errand__badge { background: #eceae5; color: var(--ink-soft); }
+
+/* Operations screens: tidy pass */
+.vehicles-page__sync { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-soft); }
+.ops-table--devices .ops-row-action { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.ops-table--devices .ops-table__row { align-items: center; }
+.pending-page .sp-chips { gap: 6px; margin: 10px 0 14px; }
+.pending-page .sp-chip { min-height: 34px; padding: 0 14px; font-size: 13px; }
+.pending-page .ledger-scroll { background: #fff; border: 1px solid #e4e2dc; border-radius: var(--v2-radius, 12px); }
+.pending-page .ledger td, .pending-page .ledger th { padding-top: 12px; padding-bottom: 12px; }
+.ledger tbody tr { height: 56px; }
+.ledger tbody td { vertical-align: middle; }

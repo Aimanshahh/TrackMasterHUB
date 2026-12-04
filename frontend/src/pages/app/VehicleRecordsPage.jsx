@@ -159,13 +159,7 @@ export default function VehicleRecordsPage() {
 
   return (
     <div className="vehicles-page">
-      <header className="vehicles-page__head">
-        <div>
-          <h1>Vehicles</h1>
-          <p>Manage and monitor all registered vehicles.</p>
-        </div>
-        <span>{sync?.syncedAt ? `Last synced ${formatDateTime(sync.syncedAt)}` : 'Waiting for first sync'}</span>
-      </header>
+      <p className="vehicles-page__sync">{sync?.syncedAt ? `Last synced with the tracking server ${formatDateTime(sync.syncedAt)}` : 'Waiting for the first sync with the tracking server'}</p>
       <div className="lookup-bar">
         <div className="lookup-bar__field">
           <span className="lookup-bar__label">Find a vehicle</span>
