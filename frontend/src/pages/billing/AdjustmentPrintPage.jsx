@@ -107,10 +107,6 @@ export default function AdjustmentPrintPage() {
               ? 'This receipt confirms the amount above was paid back to the customer.'
               : 'This credit note reduces the amount due on the invoice named above. The original invoice is unchanged.'}
           </p>
-          <div className="inv-sign">
-            <span>Customer signature</span>
-            <span>Authorised signature</span>
-          </div>
         </footer>
       </article>
 

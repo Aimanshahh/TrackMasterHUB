@@ -73,7 +73,6 @@ export default function RefundSettlementPrintPage() {
 
         <footer className="inv-foot">
           <p>Reason: {row.reason}. The charges above are kept by the company. The refunded amount was paid back to the customer by {row.method.replace(/_/g, ' ')}.</p>
-          <div className="inv-sign"><span>Customer signature</span><span>Authorised signature</span></div>
         </footer>
       </article>
       <p className="inv-back no-print"><Link to="/">Return to the app</Link></p>

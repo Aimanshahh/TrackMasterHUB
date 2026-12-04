@@ -53,6 +53,10 @@ const invoiceSchema = new mongoose.Schema(
       enum: PACKAGE_KEYS,
       default: null,
     },
+    /** Free-text package for custom invoices raised by hand. */
+    packageLabel: { type: String, trim: true, maxlength: 120 },
+    /** True when the manager typed the details in instead of billing an installation. */
+    manual: { type: Boolean, default: false },
     /** The package rate at the time of sale, kept for audit. */
     listPrice: {
       type: Number,
@@ -154,7 +158,8 @@ invoiceSchema.methods.toApiJson = function () {
       registration: this.vehicle?.registration ?? '',
     },
     packageKey: this.packageKey ?? null,
-    packageName: this.packageKey ? packageCatalog[this.packageKey]?.name ?? this.packageKey : '',
+    packageName: this.packageKey ? packageCatalog[this.packageKey]?.name ?? this.packageKey : this.packageLabel ?? '',
+    manual: Boolean(this.manual),
     listPrice: this.listPrice ?? null,
     amount: this.amount,
     paidAmount: Math.round(this.paidAmount * 100) / 100,

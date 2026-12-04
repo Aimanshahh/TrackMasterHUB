@@ -9,6 +9,8 @@ const LOGO_MARK = fileURLToPath(new URL('../../assets/trackmaster-mark.png', imp
 const WHITE = rgb(1, 1, 1);
 const INK = rgb(0.11, 0.13, 0.19);
 const RED = rgb(0.84, 0.16, 0.18);
+const GREY = rgb(0.45, 0.47, 0.53);
+const RULE = rgb(0.82, 0.82, 0.84);
 const PAGE_HEIGHT = 841.92;
 
 const formatDate = (value) => {
@@ -18,6 +20,9 @@ const formatDate = (value) => {
   const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   return `${day}-${months[d.getUTCMonth()]}-${d.getUTCFullYear()}`;
 };
+
+/** The built-in PDF fonts only know Latin characters; drop anything else instead of failing. */
+const safe = (value) => String(value ?? '').replace(/[^\u0020-\u007e\u00a0-\u00ff\u2014]/g, '').replace(/\u2014/g, '-').trim();
 
 const display = (value) => String(value || '—').trim() || '—';
 
@@ -33,47 +38,97 @@ function drawTextTop(page, font, text, x, top, width, { size = 9, color = INK, a
   page.drawText(text, { x: drawX, y: PAGE_HEIGHT - top - fontSize, size: fontSize, font, color });
 }
 
+
+/** Small capital labels with a little air between the letters, like the template's. */
+function drawSpaced(page, font, text, x, top, size, color, spacing) {
+  let cursor = x;
+  for (const char of text) {
+    page.drawText(char, { x: cursor, y: PAGE_HEIGHT - top - size, size, font, color });
+    cursor += font.widthOfTextAtSize(char, size) + spacing;
+  }
+}
+
+/** Long text wraps onto up to `maxLines` lines instead of running off the page. */
+function wrapped(page, font, text, x, top, width, size, maxLines) {
+  const words = text.split(/\s+/);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (font.widthOfTextAtSize(next, size) <= width || !line) line = next;
+    else { lines.push(line); line = word; }
+  }
+  if (line) lines.push(line);
+  lines.slice(0, maxLines).forEach((l, i) => drawTextTop(page, font, l, x, top + i * (size + 3), width, { size, color: INK }));
+}
+
 /** Renders the stored certificate data onto the supplied Track Master template. */
 export async function renderCertificatePdf(cert) {
   const [templateBytes, stampBytes, logoBytes] = await Promise.all([readFile(TEMPLATE), readFile(STAMP), readFile(LOGO_MARK)]);
   const pdf = await PDFDocument.load(templateBytes);
   const page = pdf.getPage(0);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const stamp = await pdf.embedPng(stampBytes);
   const logo = await pdf.embedPng(logoBytes);
 
-  page.drawImage(logo, {
-    x: 203,
-    y: PAGE_HEIGHT - 520,
-    width: 190,
-    height: 190,
-    opacity: 0.07,
-  });
+  // The template carries sample text, so blank out everything that varies and redraw it.
+  cover(page, 430, 75, 112, 32); // certificate number + issue date
+  cover(page, 30, 262, 536, 506); // vehicle + client sections and the old signature block
 
-  const fields = [
-    [505, 44, 58, 18, cert.number, 10, RED],
-    [62, 340, 125, 22, display(cert.vehicle.registration), 13, INK],
-    [225, 340, 125, 22, display(cert.vehicle.makeModel), 9, INK],
-    [390, 340, 125, 22, display(cert.vehicle.colour), 9, INK],
-    [62, 389, 125, 22, display(cert.vehicle.engineNo), 9, INK],
-    [225, 389, 125, 22, display(cert.vehicle.chassisNo), 9, INK],
-    [390, 389, 125, 22, display(cert.vehicle.deviceImei), 8, INK],
-    [62, 437, 125, 22, formatDate(cert.installedAt), 9, INK],
-    [225, 437, 125, 22, formatDate(cert.expiresAt), 9, INK],
-    [160, 533, 370, 20, display(cert.customer.name).toUpperCase(), 8, INK],
-    [160, 561, 370, 20, cert.showCnic ? display(cert.customer.cnic) : '—', 8, INK],
-    [160, 589, 370, 20, display(cert.customer.phone), 8, INK],
-    [160, 617, 370, 24, display(cert.customer.address), 7.5, INK],
+  page.drawImage(logo, { x: 203, y: PAGE_HEIGHT - 520, width: 190, height: 190, opacity: 0.07 });
+
+  const number = safe(cert.number);
+  drawTextTop(page, bold, number, 432, 76, 100, { size: 16, color: RED, align: 'right' });
+  const issued = cert.issuedAt ? `Issued ${formatDate(cert.issuedAt)}` : '';
+  if (issued) drawTextTop(page, regular, issued, 432, 96, 100, { size: 7.5, color: GREY, align: 'right' });
+
+  const LEFT = 62;
+  const WIDTH = 472;
+
+  const heading = (text, top) => {
+    drawSpaced(page, bold, text, LEFT, top, 7, RED, 1.2);
+    page.drawLine({ start: { x: LEFT, y: PAGE_HEIGHT - top - 13 }, end: { x: LEFT + WIDTH, y: PAGE_HEIGHT - top - 13 }, thickness: 0.8, color: INK });
+  };
+
+  const cell = (label, value, x, top, width, size = 10) => {
+    drawSpaced(page, regular, label, x, top, 6.2, GREY, 0.9);
+    drawTextTop(page, bold, safe(value), x, top + 13, width, { size, color: INK });
+    page.drawLine({ start: { x, y: PAGE_HEIGHT - top - 33 }, end: { x: x + width, y: PAGE_HEIGHT - top - 33 }, thickness: 0.4, color: RULE });
+  };
+
+  heading('VEHICLE DETAILS', 288);
+  const colX = [LEFT, LEFT + 163, LEFT + 326];
+  const colW = 146;
+  const rowTop = [312, 364, 416];
+  const v = cert.vehicle;
+  cell('REGISTRATION NO.', display(v.registration), colX[0], rowTop[0], colW, 13);
+  cell('MAKE / MODEL', display(v.makeModel), colX[1], rowTop[0], colW);
+  cell('COLOUR', display(v.colour), colX[2], rowTop[0], colW);
+  cell('ENGINE NO.', display(v.engineNo), colX[0], rowTop[1], colW);
+  cell('CHASSIS NO.', display(v.chassisNo), colX[1], rowTop[1], colW);
+  cell('TRACKER IMEI', display(v.deviceImei), colX[2], rowTop[1], colW);
+  cell('DATE OF INSTALLATION', formatDate(cert.installedAt), colX[0], rowTop[2], colW);
+  cell('VALID UNTIL', formatDate(cert.expiresAt), colX[1], rowTop[2], colW);
+
+  heading('CLIENT DETAILS', 490);
+  const clientRows = [
+    ['NAME', display(cert.customer.name).toUpperCase()],
+    ['CNIC NO.', cert.showCnic ? display(cert.customer.cnic) : '—'],
+    ['MOBILE NO.', display(cert.customer.phone)],
   ];
-
-  for (const [x, top, width, height, text, size, color] of fields) {
-    cover(page, x - 2, top - 2, width + 4, height);
-    drawTextTop(page, bold, text, x, top, width, { size, color });
+  let top = 514;
+  for (const [label, value] of clientRows) {
+    drawSpaced(page, regular, label, LEFT, top + 3, 6.2, GREY, 0.9);
+    drawTextTop(page, bold, safe(value), 150, top, WIDTH - 88, { size: 10, color: INK });
+    page.drawLine({ start: { x: LEFT, y: PAGE_HEIGHT - top - 20 }, end: { x: LEFT + WIDTH, y: PAGE_HEIGHT - top - 20 }, thickness: 0.4, color: RULE });
+    top += 30;
   }
+  drawSpaced(page, regular, 'ADDRESS', LEFT, top + 3, 6.2, GREY, 0.9);
+  wrapped(page, bold, safe(display(cert.customer.address)), 150, top, WIDTH - 88, 9.5, 2);
 
-  // Replace the template's sample signature block with one supplied stamp.
-  cover(page, 330, 640, 210, 130);
-  page.drawImage(stamp, { x: 378, y: PAGE_HEIGHT - 745, width: 80, height: 80 });
+  page.drawText('Thank you for choosing Track Master.', { x: LEFT, y: PAGE_HEIGHT - 712, size: 8, font: regular, color: INK });
+  page.drawImage(stamp, { x: 420, y: PAGE_HEIGHT - 745, width: 80, height: 80 });
 
   if (cert.status !== 'active') {
     const text = cert.status === 'cancelled' ? 'CANCELLED' : 'REPLACED';

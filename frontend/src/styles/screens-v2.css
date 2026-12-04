@@ -311,3 +311,4 @@
 .pending-page .ledger td, .pending-page .ledger th { padding-top: 12px; padding-bottom: 12px; }
 .ledger tbody tr { height: 56px; }
 .ledger tbody td { vertical-align: middle; }
+.panel__actions { display: flex; gap: 8px; align-items: center; }

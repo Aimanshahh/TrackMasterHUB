@@ -1,7 +1,7 @@
 import Activity from '../../models/Activity.js';
 import Invoice, { INVOICE_STATUSES } from '../../models/Invoice.js';
 import Job from '../../models/Job.js';
-import Customer from '../../models/Customer.js';
+import Customer, { phoneKeysOf } from '../../models/Customer.js';
 import InvoiceAdjustment from '../../models/InvoiceAdjustment.js';
 import Payment, { PAYMENT_METHODS, paymentMethodLabels } from '../../models/Payment.js';
 import { invoiceFigures, paymentStateOf, round2 as roundMoney } from '../../utils/invoiceMath.js';
@@ -90,6 +90,24 @@ async function getInvoiceDetail(id) {
 }
 
 /**
+ * A hand-made invoice still belongs to a customer record, so payments and the
+ * customer history keep working. An existing customer with the same phone number
+ * is reused; otherwise a plain record is created from the name and phone typed in.
+ */
+async function customerForManualInvoice(manual, actor) {
+  const name = String(manual.customerName ?? '').trim().slice(0, 200);
+  const phone = String(manual.phone ?? '').trim().slice(0, 60);
+  if (!name) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the customer name.');
+  if (phoneKeysOf(phone).length === 0) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the customer phone number.');
+  if (!String(manual.registration ?? '').trim()) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the vehicle number.');
+  if (!String(manual.packageName ?? '').trim()) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the package.');
+
+  const existing = await Customer.findOne({ phoneKeys: { $in: phoneKeysOf(phone) } });
+  if (existing) return existing;
+  return Customer.create({ name, phone, owner: actor.id });
+}
+
+/**
  * Draft an invoice. The manager owns this step; the amount starts at what the
  * installation was actually sold for so nobody retypes a price from memory.
  */
@@ -112,6 +130,8 @@ async function createInvoice(input, actor) {
 
     customer = await Customer.findById(job.customer);
     if (!customer) throw makeError(errorCodes.VALIDATION_ERROR, 'The customer for this installation no longer exists.');
+  } else if (input.manual) {
+    customer = await customerForManualInvoice(input.manual, actor);
   } else if (input.customerId) {
     customer = await Customer.findById(input.customerId);
     if (!customer) throw makeError(errorCodes.VALIDATION_ERROR, 'That customer record does not exist.');
@@ -142,9 +162,13 @@ async function createInvoice(input, actor) {
     customerName: customer.name,
     job: job?._id,
     jobReference: job?.reference,
-    vehicle: job?.vehicle ?? {},
+    vehicle: input.manual
+      ? { registration: String(input.manual.registration ?? '').trim().toUpperCase().slice(0, 60), label: String(input.manual.vehicleLabel ?? '').trim().slice(0, 120) }
+      : job?.vehicle ?? {},
     kind: ['installation', 'redo', 'removal', 'amc', 'other'].includes(input.kind) ? input.kind : 'installation',
     packageKey: job?.packageKey ?? null,
+    packageLabel: input.manual ? String(input.manual.packageName ?? '').trim().slice(0, 120) : undefined,
+    manual: Boolean(input.manual),
     listPrice: job?.listPrice ?? null,
     amount,
     dueDate,

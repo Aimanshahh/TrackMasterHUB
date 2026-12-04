@@ -61,7 +61,7 @@ export default function InvoicePrintPage() {
   const { invoice, payments, adjustments } = state;
   const stamp = stampFor(invoice);
   const vehicle = [invoice.vehicle?.label, invoice.vehicle?.registration].filter(Boolean).join(' · ');
-  const description = [invoice.packageName ? `${invoice.packageName} package` : 'GPS tracking installation', vehicle].filter(Boolean);
+  const description = [invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking installation', vehicle].filter(Boolean);
 
   return (
     <div className="inv-shell">
@@ -203,10 +203,6 @@ export default function InvoicePrintPage() {
         <footer className="inv-foot">
           <p>{BUSINESS.warrantyNote}</p>
           <p>{BUSINESS.paymentNote}</p>
-          <div className="inv-sign">
-            <span>Customer signature</span>
-            <span>Authorised signature</span>
-          </div>
           <p className="inv-site">{BUSINESS.website}</p>
         </footer>
       </article>
