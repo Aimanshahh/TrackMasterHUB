@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import CertificateEditDrawer from '../../components/certificates/CertificateEditDrawer.jsx';
 import CertificateActionDrawer from '../../components/certificates/CertificateActionDrawer.jsx';
 import CertificatePreview from '../../components/certificates/CertificatePreview.jsx';
 import CertificateTable from '../../components/certificates/CertificateTable.jsx';
@@ -273,7 +274,7 @@ function CustomTab({ onIssued }) {
   );
 }
 
-function RegisterTab({ refreshKey, onPreview, onReissue, onCancel }) {
+function RegisterTab({ refreshKey, onPreview, onEdit, onReissue, onCancel }) {
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
   const query = useDebounced(search);
@@ -313,6 +314,7 @@ function RegisterTab({ refreshKey, onPreview, onReissue, onCancel }) {
         <CertificateTable
           certificates={state.rows}
           onPreview={onPreview}
+          onEdit={onEdit}
           onReissue={onReissue}
           onCancel={onCancel}
           emptyMessage={filter || query ? 'No certificate matches this filter.' : 'No certificate has been issued yet. Use “Issue certificates” to create the first one.'}
@@ -329,6 +331,7 @@ export default function CertificatesPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [preview, setPreview] = useState(null);
   const [action, setAction] = useState(null); // { certificate, mode }
+  const [editing, setEditing] = useState(null);
 
   const previewById = useCallback(async (id) => {
     try {
@@ -362,9 +365,10 @@ export default function CertificatesPage() {
 
       {tab === 'issue' ? <IssueTab onIssued={issued} onView={previewById} /> : null}
       {tab === 'custom' ? <CustomTab onIssued={issued} /> : null}
-      {tab === 'register' ? <RegisterTab refreshKey={refreshKey} onPreview={setPreview} onReissue={(certificate) => setAction({ certificate, mode: 'reissue' })} onCancel={(certificate) => setAction({ certificate, mode: 'cancel' })} /> : null}
+      {tab === 'register' ? <RegisterTab refreshKey={refreshKey} onPreview={setPreview} onEdit={(certificate) => setEditing(certificate)} onReissue={(certificate) => setAction({ certificate, mode: 'reissue' })} onCancel={(certificate) => setAction({ certificate, mode: 'cancel' })} /> : null}
 
       {preview ? <CertificatePreview certificate={preview} onClose={() => setPreview(null)} /> : null}
+      {editing ? <CertificateEditDrawer certificate={editing} onClose={() => setEditing(null)} onDone={(certificate) => { setEditing(null); setRefreshKey((key) => key + 1); setNotice(`Certificate ${certificate.number} updated.`); setPreview(certificate); }} /> : null}
       {action ? <CertificateActionDrawer certificate={action.certificate} mode={action.mode} onClose={() => setAction(null)} onDone={actionDone} /> : null}
     </div>
   );

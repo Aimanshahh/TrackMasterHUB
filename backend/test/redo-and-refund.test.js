@@ -141,3 +141,22 @@ test('a custom certificate needs no installation, reuses a customer by phone and
   const cancelled = await certs.cancelCertificate(cert.id, { reason: 'typed wrongly' }, ctx.actor);
   assert.equal(cancelled.status, 'cancelled');
 });
+
+test('an active certificate can be edited in place and keeps its number; a letterhead PDF renders', { skip }, async () => {
+  const certs = await import('../src/modules/certificates/certificates.service.js');
+  const { renderCertificatePdf } = await import('../src/modules/certificates/certificate.pdf.js');
+  const cert = await certs.issueCustomCertificate({ customer: { name: 'Edit Me', phone: '0302-7770001' }, vehicle: { registration: 'ed-1', makeModel: 'Civic' }, installedAt: '2026-12-02' }, ctx.actor);
+  const edited = await certs.editCertificate(cert.id, { customer: { name: 'Edited Name', cnic: '42101-2222222-2' }, vehicle: { registration: 'ed-2', colour: 'Red' }, expiresAt: '2028-01-01' }, ctx.actor);
+  assert.equal(edited.number, cert.number);
+  assert.equal(edited.customer.name, 'Edited Name');
+  assert.equal(edited.vehicle.registration, 'ED-2');
+  assert.equal(edited.vehicle.colour, 'Red');
+  assert.equal(edited.vehicle.makeModel, 'Civic');
+  assert.ok(edited.editedAt);
+  await rejects(certs.editCertificate(cert.id, { expiresAt: '2020-01-01' }, ctx.actor), /after the installation/);
+  const plain = await renderCertificatePdf(edited);
+  const letter = await renderCertificatePdf(edited, { letterhead: true });
+  assert.ok(plain.length > 1000 && letter.length > 1000 && letter.length < plain.length);
+  await certs.cancelCertificate(cert.id, { reason: 'done testing' }, ctx.actor);
+  await rejects(certs.editCertificate(cert.id, {}, ctx.actor), /active/);
+});

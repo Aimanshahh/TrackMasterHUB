@@ -39,6 +39,9 @@ const certificateSchema = new mongoose.Schema(
     issuedAt: { type: Date, default: Date.now },
     issuedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
 
+    editedAt: { type: Date, default: null },
+    editedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+
     reissueOf: { type: mongoose.Schema.Types.ObjectId, ref: 'Certificate', default: null },
     reissueReason: { type: String, trim: true, maxlength: 400, default: '' },
     replacedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Certificate', default: null },
@@ -77,6 +80,7 @@ certificateSchema.methods.toApiJson = function () {
     expiresAt: this.expiresAt?.toISOString() ?? null,
     issuedAt: this.issuedAt?.toISOString() ?? null,
     issuedBy: this.issuedBy?.name ? { id: this.issuedBy._id.toString(), name: this.issuedBy.name } : { id: id(this.issuedBy) },
+    editedAt: this.editedAt?.toISOString() ?? null,
     reissueOf: id(this.reissueOf),
     reissueReason: this.reissueReason || '',
     replacedBy: id(this.replacedBy),

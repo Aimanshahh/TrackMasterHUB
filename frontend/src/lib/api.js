@@ -556,8 +556,12 @@ async function fetchBlob(path) {
   return response.blob();
 }
 
-export function fetchCertificatePdf(id) {
-  return fetchBlob(`/api/certificates/${encodeURIComponent(id)}/pdf`);
+export function editCertificateRecord(id, input) {
+  return sendJson(`/api/certificates/${encodeURIComponent(id)}`, 'PATCH', input);
+}
+
+export function fetchCertificatePdf(id, { letterhead = false } = {}) {
+  return fetchBlob(`/api/certificates/${encodeURIComponent(id)}/pdf${letterhead ? '?letterhead=1' : ''}`);
 }
 
 /* ---- customer import ---- */
