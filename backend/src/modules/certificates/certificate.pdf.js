@@ -66,9 +66,11 @@ function wrapped(page, font, text, x, top, width, size, maxLines) {
 /** Renders the stored certificate data onto the supplied Track Master template. */
 export async function renderCertificatePdf(cert, { letterhead = false } = {}) {
   const [templateBytes, stampBytes, logoBytes] = await Promise.all([readFile(TEMPLATE), readFile(STAMP), readFile(LOGO_MARK)]);
-  // Letterhead: a blank page with no logo, header or footer, for paper that is already printed with them.
-  const pdf = letterhead ? await PDFDocument.create() : await PDFDocument.load(templateBytes);
-  const page = letterhead ? pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]) : pdf.getPage(0);
+  // Plain (the default) is a blank page with no logo, header or footer, for paper that is already printed.
+  // Letterhead adds the Track Master logo, header and footer from the template.
+  const plain = !letterhead;
+  const pdf = plain ? await PDFDocument.create() : await PDFDocument.load(templateBytes);
+  const page = plain ? pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]) : pdf.getPage(0);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const stamp = await pdf.embedPng(stampBytes);
@@ -77,7 +79,7 @@ export async function renderCertificatePdf(cert, { letterhead = false } = {}) {
   const number = safe(cert.number);
   const issued = cert.issuedAt ? `Issued ${formatDate(cert.issuedAt)}` : '';
 
-  if (letterhead) {
+  if (plain) {
     // The title, intro and number normally come from the template; draw them in the body area instead.
     const centre = (font, text, top, size, color) => drawTextTop(page, font, text, 62, top, 472, { size, color, align: 'center' });
     centre(bold, 'VEHICLE TRACKER CERTIFICATE', 140, 19, INK);

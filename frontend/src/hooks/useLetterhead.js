@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 
-const KEY = 'tm-letterhead-paper';
+const KEY = 'tm-letterhead-v2';
 
 /**
- * "Print on letterhead paper": leave out the logo, header and footer because the paper
- * already carries them. The choice is remembered on this browser only.
+ * Letterhead on = print the Track Master logo, address and footer (for blank paper).
+ * Off (the default) = plain, for paper that is already printed. Remembered on this browser only.
  */
 export function useLetterhead() {
   const [on, setOn] = useState(() => {
