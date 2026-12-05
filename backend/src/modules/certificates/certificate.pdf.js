@@ -11,6 +11,7 @@ const INK = rgb(0.11, 0.13, 0.19);
 const RED = rgb(0.84, 0.16, 0.18);
 const GREY = rgb(0.45, 0.47, 0.53);
 const RULE = rgb(0.82, 0.82, 0.84);
+const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.92;
 
 const formatDate = (value) => {
@@ -63,25 +64,37 @@ function wrapped(page, font, text, x, top, width, size, maxLines) {
 }
 
 /** Renders the stored certificate data onto the supplied Track Master template. */
-export async function renderCertificatePdf(cert) {
+export async function renderCertificatePdf(cert, { letterhead = false } = {}) {
   const [templateBytes, stampBytes, logoBytes] = await Promise.all([readFile(TEMPLATE), readFile(STAMP), readFile(LOGO_MARK)]);
-  const pdf = await PDFDocument.load(templateBytes);
-  const page = pdf.getPage(0);
+  // Letterhead: a blank page with no logo, header or footer, for paper that is already printed with them.
+  const pdf = letterhead ? await PDFDocument.create() : await PDFDocument.load(templateBytes);
+  const page = letterhead ? pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]) : pdf.getPage(0);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const stamp = await pdf.embedPng(stampBytes);
   const logo = await pdf.embedPng(logoBytes);
 
-  // The template carries sample text, so blank out everything that varies and redraw it.
-  cover(page, 430, 75, 112, 32); // certificate number + issue date
-  cover(page, 30, 262, 536, 506); // vehicle + client sections and the old signature block
-
-  page.drawImage(logo, { x: 203, y: PAGE_HEIGHT - 520, width: 190, height: 190, opacity: 0.07 });
-
   const number = safe(cert.number);
-  drawTextTop(page, bold, number, 432, 76, 100, { size: 16, color: RED, align: 'right' });
   const issued = cert.issuedAt ? `Issued ${formatDate(cert.issuedAt)}` : '';
-  if (issued) drawTextTop(page, regular, issued, 432, 96, 100, { size: 7.5, color: GREY, align: 'right' });
+
+  if (letterhead) {
+    // The title, intro and number normally come from the template; draw them in the body area instead.
+    const centre = (font, text, top, size, color) => drawTextTop(page, font, text, 62, top, 472, { size, color, align: 'center' });
+    centre(bold, 'VEHICLE TRACKER CERTIFICATE', 140, 19, INK);
+    centre(regular, 'Track Master Pvt. Ltd. certifies that a GPS vehicle tracking device has been', 178, 9, INK);
+    centre(regular, 'installed in the vehicle described below. This certificate records the installation', 191, 9, INK);
+    centre(regular, 'and its period of validity.', 204, 9, INK);
+    centre(bold, `CERTIFICATE NO. ${number}${issued ? `   ·   ${issued}` : ''}`, 238, 9.5, RED);
+  } else {
+    // The template carries sample text, so blank out everything that varies and redraw it.
+    cover(page, 430, 75, 112, 32); // certificate number + issue date
+    cover(page, 30, 262, 536, 506); // vehicle + client sections and the old signature block
+
+    page.drawImage(logo, { x: 203, y: PAGE_HEIGHT - 520, width: 190, height: 190, opacity: 0.07 });
+
+    drawTextTop(page, bold, number, 432, 76, 100, { size: 16, color: RED, align: 'right' });
+    if (issued) drawTextTop(page, regular, issued, 432, 96, 100, { size: 7.5, color: GREY, align: 'right' });
+  }
 
   const LEFT = 62;
   const WIDTH = 472;

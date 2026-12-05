@@ -282,3 +282,10 @@
 .inv-facts span { font-size: 7.5pt; letter-spacing: 0.1em; text-transform: uppercase; color: #6b6f75; }
 .inv-facts strong { font-size: 10.5pt; }
 .inv-foot .inv-thanks { margin: 1.6rem 0 1.2rem; }
+
+/* Letterhead paper: keep the space but leave out what the paper already prints. */
+.inv-toolbar__check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.inv-sheet--letterhead::before, .inv-sheet--letterhead::after { display: none; }
+.inv-sheet--letterhead .inv-brand { visibility: hidden; }
+.inv-sheet--letterhead .inv-contact, .inv-sheet--letterhead .inv-thanks { visibility: hidden; }
+.inv-sheet--letterhead .inv-head { border-bottom-color: transparent; }

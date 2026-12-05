@@ -6,6 +6,7 @@ import {
   cancelCertificate,
   getCertificate,
   issueCertificates,
+  editCertificate,
   issueCustomCertificate,
   listCertificates,
   reissueCertificate,
@@ -41,9 +42,13 @@ certificatesRouter.get('/:id', wrap(async (req, res) => {
   res.json({ data: { certificate: await getCertificate(req.params.id) } });
 }));
 
+certificatesRouter.patch('/:id', wrap(async (req, res) => {
+  res.json({ data: { certificate: await editCertificate(req.params.id, req.body ?? {}, req.user) } });
+}));
+
 certificatesRouter.get('/:id/pdf', wrap(async (req, res) => {
   const cert = await getCertificate(req.params.id);
-  const pdf = await renderCertificatePdf(cert);
+  const pdf = await renderCertificatePdf(cert, { letterhead: req.query.letterhead === '1' });
   const safeName = `Tracker-Certificate-${cert.number}`.replace(/[^A-Za-z0-9._-]/g, '_');
   res.set({
     'Content-Type': 'application/pdf',

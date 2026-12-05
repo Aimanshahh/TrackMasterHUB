@@ -33,6 +33,7 @@ const activitySchema = new mongoose.Schema(
         'certificate.issued',
         'certificate.reissued',
         'certificate.cancelled',
+        'certificate.edited',
         'import.completed',
         'customer.briefing_completed',
         'quotation.created',

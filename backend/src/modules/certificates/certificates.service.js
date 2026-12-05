@@ -230,6 +230,50 @@ export async function issueCustomCertificate(input = {}, actor) {
   return cert.toApiJson();
 }
 
+/**
+ * Correct the details printed on an active certificate. The number stays the same and the
+ * certificate records when it was last edited; the old wording is kept in the activity log.
+ */
+export async function editCertificate(id, input = {}, actor) {
+  const cert = await Certificate.findById(id);
+  if (!cert) throw makeError(errorCodes.NOT_FOUND, 'No certificate matches that id.');
+  if (cert.status !== 'active') throw makeError(errorCodes.CONFLICT, 'Only an active certificate can be edited.', 409);
+
+  const c = input.customer ?? {};
+  const v = input.vehicle ?? {};
+  const before = `${cert.vehicleSnapshot.registration} · ${cert.customerSnapshot.name}`;
+  const set = (target, key, value, max) => { if (value !== undefined) target[key] = clean(value, max); };
+
+  set(cert.customerSnapshot, 'name', c.name, 200);
+  set(cert.customerSnapshot, 'phone', c.phone, 60);
+  set(cert.customerSnapshot, 'cnic', c.cnic, 20);
+  set(cert.customerSnapshot, 'address', c.address, 400);
+  if (v.registration !== undefined) cert.vehicleSnapshot.registration = clean(v.registration, 60).toUpperCase();
+  set(cert.vehicleSnapshot, 'makeModel', v.makeModel, 120);
+  set(cert.vehicleSnapshot, 'colour', v.colour, 40);
+  set(cert.vehicleSnapshot, 'engineNo', v.engineNo, 60);
+  set(cert.vehicleSnapshot, 'chassisNo', v.chassisNo, 60);
+  set(cert.vehicleSnapshot, 'deviceImei', v.deviceImei, 20);
+  if (input.showCnic !== undefined) cert.showCnic = Boolean(input.showCnic);
+
+  if (!cert.customerSnapshot.name) throw bad('The customer name cannot be empty.');
+  if (!cert.vehicleSnapshot.registration) throw bad('The registration number cannot be empty.');
+  const installedAt = parseDate(input.installedAt, 'Installation date') ?? cert.installedAt;
+  const expiresAt = parseDate(input.expiresAt, 'Expiry date') ?? cert.expiresAt;
+  if (expiresAt <= installedAt) throw bad('The expiry date must be after the installation date.');
+  cert.installedAt = installedAt;
+  cert.expiresAt = expiresAt;
+
+  cert.editedAt = new Date();
+  cert.editedBy = actor.id;
+  cert.markModified('customerSnapshot');
+  cert.markModified('vehicleSnapshot');
+  await cert.save();
+
+  await logActivity('certificate.edited', `Certificate ${cert.number} edited`, `${before} → ${cert.vehicleSnapshot.registration} · ${cert.customerSnapshot.name}`, actor, cert.customer);
+  return cert.toApiJson();
+}
+
 export async function reissueCertificate(id, input = {}, actor) {
   const old = await Certificate.findById(id);
   if (!old) throw makeError(errorCodes.NOT_FOUND, 'No certificate matches that id.');
