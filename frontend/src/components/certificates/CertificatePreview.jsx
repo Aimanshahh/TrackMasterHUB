@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { useLetterhead } from '../../hooks/useLetterhead.js';
 import { fetchCertificatePdf } from '../../lib/api.js';
 
 /**
@@ -11,14 +10,13 @@ import { fetchCertificatePdf } from '../../lib/api.js';
 export default function CertificatePreview({ certificate, onClose }) {
   const [state, setState] = useState({ status: 'loading', url: null, blob: null, error: null });
   const frameRef = useRef(null);
-  const [letterhead, chooseLetterhead] = useLetterhead();
 
   useEffect(() => {
     let objectUrl = null;
     let cancelled = false;
     setState({ status: 'loading', url: null, blob: null, error: null });
 
-    fetchCertificatePdf(certificate.id, { letterhead })
+    fetchCertificatePdf(certificate.id)
       .then((blob) => {
         if (cancelled) return;
         objectUrl = URL.createObjectURL(blob);
@@ -30,7 +28,7 @@ export default function CertificatePreview({ certificate, onClose }) {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [certificate.id, certificate.editedAt, letterhead]);
+  }, [certificate.id, certificate.editedAt]);
 
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') onClose(); };
@@ -38,7 +36,7 @@ export default function CertificatePreview({ certificate, onClose }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const fileName = `Tracker-Certificate-${certificate.number}${letterhead ? '-letterhead' : ''}.pdf`;
+  const fileName = `Tracker-Certificate-${certificate.number}.pdf`;
 
   function print() {
     try {
@@ -59,10 +57,6 @@ export default function CertificatePreview({ certificate, onClose }) {
             <h2 className="drawer__title" id="cert-preview-title">Certificate {certificate.number}</h2>
           </div>
           <div className="cert-preview__actions">
-            <label className="inv-toolbar__check" title="Adds the Track Master logo, header and footer. Leave it off when printing on paper that already has them.">
-              <input type="checkbox" checked={letterhead} onChange={(event) => chooseLetterhead(event.target.checked)} />
-              <span>Letterhead (logo and footer)</span>
-            </label>
             <button type="button" className="btn btn--outline btn--small" disabled={state.status !== 'ready'} onClick={print}>Print</button>
             <a
               className={`btn btn--primary btn--small${state.status !== 'ready' ? ' is-disabled' : ''}`}

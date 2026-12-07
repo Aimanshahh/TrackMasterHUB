@@ -4,7 +4,6 @@ import { Link, useParams } from 'react-router-dom';
 import logoUrl from '../../assets/brand/trackmaster-logo.png';
 import { BUSINESS, BUSINESS_DETAILS_INCOMPLETE } from '../../content/business.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
-import { useLetterhead } from '../../hooks/useLetterhead.js';
 import { fetchInvoiceDetail } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
 import '../../styles/invoice-print.css';
@@ -30,7 +29,6 @@ function stampFor(invoice) {
  */
 export default function InvoicePrintPage() {
   const { invoiceId } = useParams();
-  const [letterhead, chooseLetterhead] = useLetterhead();
   const [state, setState] = useState({ status: 'loading', invoice: null, payments: [], adjustments: [], error: null });
 
   useDocumentTitle(state.invoice ? `Invoice ${state.invoice.reference}` : 'Invoice');
@@ -70,10 +68,6 @@ export default function InvoicePrintPage() {
       <div className="inv-toolbar">
         <button type="button" className="btn btn--outline btn--small" onClick={() => window.history.back()}>← Back</button>
         <div className="inv-toolbar__right">
-          <label className="inv-toolbar__check" title="Adds the Track Master logo, address and footer. Leave it off when printing on paper that already has them.">
-            <input type="checkbox" checked={letterhead} onChange={(event) => chooseLetterhead(event.target.checked)} />
-            <span>Letterhead (logo and footer)</span>
-          </label>
           <span className="inv-toolbar__hint">Choose “Save as PDF” in the print window to download a PDF.</span>
           <button type="button" className="btn btn--primary btn--small" onClick={() => window.print()}>Print / Save as PDF</button>
         </div>
@@ -85,7 +79,7 @@ export default function InvoicePrintPage() {
         </p>
       ) : null}
 
-      <article className={`inv-sheet${letterhead ? '' : ' inv-sheet--plain'}`} data-tone={stamp.tone}>
+      <article className="inv-sheet inv-sheet--plain" data-tone={stamp.tone}>
         <header className="inv-head">
           <div className="inv-brand">
             <img src={logoUrl} alt="" className="inv-logo" />
