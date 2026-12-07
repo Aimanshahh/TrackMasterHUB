@@ -1,12 +1,10 @@
 name: Build Android apps
 
-# Builds the Salesperson and Technician apps. Run it from the Actions tab, give it
-# the backend address (http:// or https://), then download the two APKs from the run.
 on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: 'Backend address the apps will call, e.g. https://api.example.com or http://203.0.113.10:4000'
+        description: 'Backend address the apps will call, e.g. http://81.17.101.141'
         required: true
 
 jobs:
@@ -26,6 +24,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
       - name: Build the web app for this role
         working-directory: frontend
         env:
@@ -36,17 +35,23 @@ jobs:
           npm ci
           node scripts/prepare-app.mjs ${{ matrix.role }} "${{ inputs.api_url }}"
           npm run build
+
       - name: Create the Android project and the APK
         working-directory: frontend
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          npx cap add android
+        run: |   
           # Phone alerts: the Firebase file is optional; without it the app still works.
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; fi
+          
+          # Sync the web code to the native android folder
           npx cap sync android
+          
+          # Move to the android folder and build
           cd android
+          chmod +x gradlew
           ./gradlew assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: trackmaster-${{ matrix.role }}-apk
