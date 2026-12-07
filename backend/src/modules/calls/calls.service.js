@@ -8,9 +8,23 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function findCustomerId(key) {
   const regex = phoneRegexFor(key);
   if (!regex) return null;
-  const matches = await Customer.find({ phone: regex }).select('_id').limit(2);
+  // The number can be the customer's main phone, one of their stored phone keys, or the secondary contact from the security briefing.
+  const matches = await Customer.find({ $or: [{ phoneKeys: key }, { phone: regex }, { 'briefing.secondaryPhone': regex }] }).select('_id').limit(2);
   // Two customers sharing a number is ambiguous: leave the call unmatched rather than guess.
   return matches.length === 1 ? matches[0]._id : null;
+}
+
+/** Calls that arrived before their customer existed (e.g. before an import) get linked now. */
+export async function relinkCalls() {
+  const rows = await CallLog.find({ customer: null, phoneKey: { $ne: '' } }).select('phoneKey').limit(20000);
+  const cache = new Map();
+  let linked = 0;
+  for (const row of rows) {
+    if (!cache.has(row.phoneKey)) cache.set(row.phoneKey, await findCustomerId(row.phoneKey));
+    const id = cache.get(row.phoneKey);
+    if (id) { await CallLog.updateOne({ _id: row._id }, { $set: { customer: id } }); linked += 1; }
+  }
+  return linked;
 }
 
 /** Store one delivery. Repeats of the same call id are ignored, so the provider can safely retry. */

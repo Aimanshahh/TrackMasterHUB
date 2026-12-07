@@ -7,6 +7,7 @@ import {
   fetchImportBatch,
   fetchImportFields,
   fetchImportReport,
+  fetchImportActivityReport,
   fetchImportRows,
   fetchImports,
   previewImportBatch,
@@ -53,6 +54,14 @@ function SummaryTiles({ summary }) {
     ['Other rows skipped', Math.max(0, (summary.skipped ?? 0) - (summary.duplicates ?? 0))],
     ['Rows with errors', summary.errors, summary.errors > 0],
   ];
+  if (summary.needsReview != null) tiles.push(['Marked for review', summary.needsReview]);
+  if (summary.activity) {
+    tiles.push(
+      ['History lines on a vehicle', summary.activity.onVehicle],
+      ['History lines on a customer', summary.activity.onCustomer],
+      ['History lines not attached', summary.activity.notAttached, summary.activity.notAttached > 0],
+    );
+  }
   return (
     <ul className="imp-summary">
       {tiles.map(([label, value, bad]) => (
@@ -299,6 +308,10 @@ export default function ImportCustomersPage() {
     try { downloadBlob(await fetchImportReport(upload.batch.id), `${upload.batch.fileName}-report.csv`); } catch (error_) { setError(error_.message); }
   }
 
+  async function downloadActivityReport() {
+    try { downloadBlob(await fetchImportActivityReport(upload.batch.id), `${upload.batch.fileName}-activity-not-attached.csv`); } catch (error_) { setError(error_.message); }
+  }
+
   const headers = upload?.batch.headers ?? [];
   const groups = upload ? [...new Set(upload.fields.map((field) => field.group))] : [];
   const mappedHeaders = new Set(Object.values(mapping).filter(Boolean));
@@ -457,6 +470,9 @@ export default function ImportCustomersPage() {
           <SummaryTiles summary={result.batch.summary} />
           <div className="imp-actions">
             <button type="button" className="btn btn--outline" onClick={downloadReport}>Download report (CSV)</button>
+            {result.batch.summary?.activity?.notAttached > 0 ? (
+              <button type="button" className="btn btn--outline" onClick={downloadActivityReport}>Download history not attached (CSV)</button>
+            ) : null}
             <button type="button" className="btn btn--primary" onClick={reset}>Import another file</button>
           </div>
         </section>

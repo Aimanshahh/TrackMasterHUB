@@ -3,6 +3,7 @@ import express, { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import {
   batchReportCsv,
+  batchActivityReportCsv,
   confirmBatch,
   createBatchFromUpload,
   deleteBatch,
@@ -50,6 +51,12 @@ importsRouter.get('/:id/report.csv', wrap(async (req, res) => {
   const { name, csv } = await batchReportCsv(req.params.id);
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name.replace(/[^A-Za-z0-9._-]/g, '_')}"` });
   res.send(`﻿${csv}`);
+}));
+
+importsRouter.get('/:id/activity-report.csv', wrap(async (req, res) => {
+  const { name, csv } = await batchActivityReportCsv(req.params.id);
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name.replace(/[^A-Za-z0-9._-]/g, '_')}"` });
+  res.send(`\uFEFF${csv}`);
 }));
 
 importsRouter.post('/:id/preview', wrap(async (req, res) => {

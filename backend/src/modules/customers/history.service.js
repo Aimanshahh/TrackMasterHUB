@@ -5,7 +5,7 @@ import InvoiceAdjustment from '../../models/InvoiceAdjustment.js';
 import Job from '../../models/Job.js';
 import Payment from '../../models/Payment.js';
 import RefundRequest from '../../models/RefundRequest.js';
-import TimelineEvent from '../../models/TimelineEvent.js';
+import TimelineEvent, { MONEY_KINDS } from '../../models/TimelineEvent.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { invoiceFigures, round2 } from '../../utils/invoiceMath.js';
@@ -48,7 +48,7 @@ export async function getCustomerHistory(customerId, user) {
     includeMoney ? InvoiceAdjustment.find({ customer: customer._id }).sort({ issuedAt: 1 }) : [],
     listMessagesForCustomer(customer._id),
     CALL_ROLES.includes(user.role) ? listCallsForCustomer(customer._id) : [],
-    TimelineEvent.find({ customer: customer._id, isHistoricalData: true }).sort({ createdAt: 1 }),
+    TimelineEvent.find({ customer: customer._id, isHistoricalData: true }).sort({ date: 1, createdAt: 1 }),
     TimelineEvent.find({ customer: customer._id, kind: 'whatsapp' }).sort({ date: 1 }),
     includeMoney ? RefundRequest.find({ customer: customer._id }).sort({ createdAt: 1 }) : [],
   ]);
@@ -56,7 +56,7 @@ export async function getCustomerHistory(customerId, user) {
   // Imported history with no known date. Prices are money, so only the roles that may see money get them.
   const legacyTimeline = legacyRows.map((row) => {
     const json = row.toApiJson();
-    return includeMoney ? json : { ...json, detail: json.kind === 'package' ? '' : json.detail };
+    return includeMoney ? json : { ...json, detail: MONEY_KINDS.includes(json.kind) ? '' : json.detail };
   });
 
   const installations = jobs.map((job) => {
