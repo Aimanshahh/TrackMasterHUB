@@ -17,7 +17,7 @@ function parseCookies(req, _res, next) {
 }
 
 function setSessionCookie(res, token) {
-  res.setHeader('Set-Cookie', `session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax${env.isProduction ? '; Secure' : ''}; Path=/; Max-Age=${env.sessionTtlDays * 24 * 60 * 60}`);
+  res.setHeader('Set-Cookie', `session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax${env.isProduction ? '' : ''}; Path=/; Max-Age=${env.sessionTtlDays * 24 * 60 * 60}`);
 }
 
 function clearSessionCookie(res) {
@@ -25,7 +25,7 @@ function clearSessionCookie(res) {
   // support, including ones that ignore Max-Age on a redirect response.
   res.setHeader(
     'Set-Cookie',
-    `session=; HttpOnly; SameSite=Lax${env.isProduction ? '; Secure' : ''}; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`,
+    `session=; HttpOnly; SameSite=Lax${env.isProduction ? '' : ''}; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`,
   );
 }
 

@@ -31,6 +31,7 @@ export async function apiRequest(path, { signal, headers, ...options } = {}) {
 
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
+      credentials: 'include',
       ...options,
       signal,
       // Identity-dependent answers must never come from the HTTP cache: a
