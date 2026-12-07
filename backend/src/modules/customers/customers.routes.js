@@ -1,6 +1,6 @@
 import express from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
-import { checkDuplicates, getCustomerHistoryReport, getCustomers, getCustomer, createCustomerRecord, patchCustomerRecord, deleteCustomerRecord } from './customers.controller.js';
+import { getCustomerYears, checkDuplicates, getCustomerHistoryReport, getCustomers, getCustomer, createCustomerRecord, patchCustomerRecord, deleteCustomerRecord } from './customers.controller.js';
 import { deleteHotLead, getHotLeads, postHotLead } from './hotLeads.controller.js';
 
 const router = express.Router();
@@ -8,6 +8,7 @@ const router = express.Router();
 router.use(requireAuth);
 
 router.get('/', getCustomers);
+router.get('/years', getCustomerYears);
 
 /* Hot leads: a flag on the same customer record, not a second customer. */
 router.get('/hot-leads', requireRole('admin', 'manager', 'salesperson'), getHotLeads);

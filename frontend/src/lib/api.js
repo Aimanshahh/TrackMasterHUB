@@ -604,6 +604,22 @@ export function confirmImportBatch(id, input) {
   return sendJson(`/api/imports/${encodeURIComponent(id)}/confirm`, 'POST', input);
 }
 
+export function undoImportBatch(id) {
+  return sendJson(`/api/imports/${encodeURIComponent(id)}/undo`, 'POST', {});
+}
+
+export function removeImportDuplicates() {
+  return sendJson('/api/imports/cleanup/duplicates', 'POST', {});
+}
+
+export function resetImportedData() {
+  return sendJson('/api/imports/cleanup/reset', 'POST', {});
+}
+
+export function fetchCustomerYears({ signal } = {}) {
+  return apiRequest('/api/customers/years', { signal });
+}
+
 export function fetchImportReport(id) {
   return fetchBlob(`/api/imports/${encodeURIComponent(id)}/report.csv`);
 }

@@ -1,23 +1,32 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useCustomers } from '../../hooks/useCustomers.js';
 import Panel from '../../components/app/Panel.jsx';
 import CustomerTable from '../../components/customers/CustomerTable.jsx';
-import { createCustomer } from '../../lib/api.js';
+import { createCustomer, fetchCustomerYears } from '../../lib/api.js';
 
 export default function CustomersPage() {
   useDocumentTitle('Customers');
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
-  const [filters, setFilters] = useState({ category: '', priority: '' });
+  const [filters, setFilters] = useState({ category: '', priority: '', year: '' });
+  const [page, setPage] = useState(1);
+  const [years, setYears] = useState([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [form, setForm] = useState({ name: '', email: '', phone: '', company: '', category: '', priority: 'normal' });
-  const customers = useCustomers({ search, category: filters.category, priority: filters.priority, limit: 50 });
+  const customers = useCustomers({ search, category: filters.category, priority: filters.priority, year: filters.year, page, limit: 50 });
   const rows = useMemo(() => customers.rows, [customers.rows]);
+
+  useEffect(() => {
+    fetchCustomerYears().then((payload) => setYears(payload.data ?? [])).catch(() => setYears([]));
+  }, []);
+
+  // Any new search or filter starts again from the first page.
+  useEffect(() => { setPage(1); }, [search, filters.category, filters.priority, filters.year]);
 
   async function submitCustomer(event) {
     event.preventDefault();
@@ -70,9 +79,15 @@ export default function CustomersPage() {
         <div className="customer-table__search"><input className="customer-table__search-input" aria-label="Search customers" placeholder="Search by name, email, phone or company…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
         <label><span>Category</span><select aria-label="Filter customers by category" value={filters.category} onChange={(event) => setFilters((current) => ({ ...current, category: event.target.value }))}><option value="">All categories</option><option value="Individual">Individual</option><option value="Fleet">Fleet</option><option value="Corporate">Corporate</option><option value="Dealer">Dealer</option><option value="Other">Other</option></select></label>
         <label><span>Priority</span><select aria-label="Filter customers by priority" value={filters.priority} onChange={(event) => setFilters((current) => ({ ...current, priority: event.target.value }))}><option value="">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
+        <label><span>Year</span><select aria-label="Filter customers by year" value={filters.year} onChange={(event) => setFilters((current) => ({ ...current, year: event.target.value }))}><option value="">All years</option>{years.map((entry) => <option key={entry.year} value={entry.year}>{entry.year} ({entry.count})</option>)}</select></label>
         <span className="field__hint">{customers.meta?.total ?? rows.length} records</span>
       </div>
       {rows.length > 0 ? <CustomerTable customers={rows} showToolbar={false} onSelect={(id) => navigate(`/admin/customers/${id}`)} /> : null}
+      {(customers.meta?.pages ?? 1) > 1 ? <div className="customer-actions" style={{ justifyContent: 'center', margin: '1rem 0' }}>
+        <button type="button" className="btn btn--outline btn--small" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>← Previous</button>
+        <span className="field__hint">Page {page} of {customers.meta.pages}</span>
+        <button type="button" className="btn btn--outline btn--small" disabled={page >= customers.meta.pages} onClick={() => setPage((current) => current + 1)}>Next →</button>
+      </div> : null}
     </Panel>
   </div>;
 }

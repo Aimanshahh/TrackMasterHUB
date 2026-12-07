@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
 
-export const IMPORT_STATUSES = ['uploaded', 'previewed', 'importing', 'completed', 'failed'];
+export const IMPORT_STATUSES = ['uploaded', 'previewed', 'importing', 'completed', 'failed', 'undone'];
 export const importStatusLabels = {
   uploaded: 'Uploaded',
   previewed: 'Previewed',
   importing: 'Importing',
+  undone: 'Undone',
   completed: 'Completed',
   failed: 'Failed',
 };
@@ -20,6 +21,8 @@ const importBatchSchema = new mongoose.Schema(
     fileType: { type: String, enum: ['xlsx', 'csv'] },
     fileHash: { type: String, index: true },
     status: { type: String, enum: IMPORT_STATUSES, default: 'uploaded' },
+    /** Row number the running import has reached; also keeps a long import from looking stuck. */
+    progress: { type: Number, default: 0 },
     headers: { type: [String], default: [] },
     rows: { type: [mongoose.Schema.Types.Mixed], default: [] }, // [{ n, cells[] }]
     /** 'trackmaster-master' for the two-sheet master workbook, otherwise empty. */
@@ -48,6 +51,7 @@ importBatchSchema.methods.toApiJson = function ({ withHeaders = false } = {}) {
     status: this.status,
     statusLabel: importStatusLabels[this.status],
     rowCount: this.rowCount,
+    progress: this.progress ?? 0,
     kind: this.kind || '',
     activityCount: this.activity?.length ?? 0,
     summary: this.summary,

@@ -4,7 +4,20 @@ import Invoice from '../../models/Invoice.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 
-async function buildFilter({ q, category, priority, followUp, owner }) {
+/** The year a customer counts under: first installation date for imported customers, otherwise when they were added. */
+async function customerYears(owner) {
+  const rows = await Customer.find(owner ? { owner } : {}).select('registeredAt createdAt').lean();
+  const counts = new Map();
+  for (const row of rows) {
+    const date = row.registeredAt ?? row.createdAt;
+    if (!date) continue;
+    const year = new Date(date).getUTCFullYear();
+    counts.set(year, (counts.get(year) ?? 0) + 1);
+  }
+  return [...counts.entries()].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
+}
+
+async function buildFilter({ q, category, priority, followUp, owner, year }) {
   const filter = {};
 
   if (q) {
@@ -36,6 +49,13 @@ async function buildFilter({ q, category, priority, followUp, owner }) {
 
   if (owner) {
     filter.owner = owner;
+  }
+
+  const y = Number.parseInt(year, 10);
+  if (Number.isInteger(y) && y > 1990 && y < 2200) {
+    const range = { $gte: new Date(Date.UTC(y, 0, 1)), $lt: new Date(Date.UTC(y + 1, 0, 1)) };
+    const inYear = { $or: [{ registeredAt: range }, { registeredAt: null, createdAt: range }] };
+    return { $and: [filter, inYear] };
   }
 
   return filter;
@@ -227,4 +247,4 @@ async function deleteCustomer(id) {
   return { deleted: true, id: String(id) };
 }
 
-export { checkDuplicateCustomers, listCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer, buildFilter };
+export { customerYears, checkDuplicateCustomers, listCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer, buildFilter };
