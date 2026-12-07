@@ -7,9 +7,9 @@ const allowedSorts = new Set(['createdAt', 'updatedAt', 'name', 'priority', 'fol
 
 async function getCustomers(req, res, next) {
   try {
-    const { q, category, priority, followUp, year, sort = 'createdAt', direction = 'desc', page = '1', limit = '20' } = req.query;
+    const { q, category, priority, followUp, year, month, sort = 'createdAt', direction = 'desc', page = '1', limit = '20' } = req.query;
     const owner = req.user.role === 'admin' ? undefined : req.user.id;
-    const filter = await buildFilter({ q, category, priority, followUp, owner, year });
+    const filter = await buildFilter({ q, category, priority, followUp, owner, year, month });
     const safeSort = allowedSorts.has(sort) ? sort : 'createdAt';
     const safeDirection = direction === 'asc' ? 'asc' : 'desc';
     const safePage = Math.max(1, Number.parseInt(page, 10) || 1);

@@ -1,6 +1,7 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { setMongoUri, connectDatabase } from './config/db.js';
+import { backfillRegisteredAt } from './modules/customers/customers.service.js';
 import { startMessageSweep } from './modules/messaging/messaging.service.js';
 import { startTrackingSync } from './modules/tracking/tracking.service.js';
 
@@ -15,6 +16,9 @@ async function start() {
     console.error(`[trackmaster-hub-api] MongoDB connection failed:`, error.message);
     process.exit(1);
   }
+
+  // Older imported customers get their first-installation year filled in from their vehicles.
+  backfillRegisteredAt().then((n) => { if (n) console.log(`[trackmaster-hub-api] installation year filled in for ${n} imported customers`); }).catch((error) => console.error('[trackmaster-hub-api] year backfill failed:', error.message));
 
   const app = createApp();
   startTrackingSync();
