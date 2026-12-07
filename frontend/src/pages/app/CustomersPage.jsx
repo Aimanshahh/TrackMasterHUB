@@ -12,13 +12,13 @@ export default function CustomersPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
-  const [filters, setFilters] = useState({ category: '', priority: '', year: '' });
+  const [filters, setFilters] = useState({ category: '', priority: '', year: '', month: '' });
   const [page, setPage] = useState(1);
   const [years, setYears] = useState([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [form, setForm] = useState({ name: '', email: '', phone: '', company: '', category: '', priority: 'normal' });
-  const customers = useCustomers({ search, category: filters.category, priority: filters.priority, year: filters.year, page, limit: 50 });
+  const customers = useCustomers({ search, category: filters.category, priority: filters.priority, year: filters.year, month: filters.month, page, limit: 50 });
   const rows = useMemo(() => customers.rows, [customers.rows]);
 
   useEffect(() => {
@@ -26,7 +26,7 @@ export default function CustomersPage() {
   }, []);
 
   // Any new search or filter starts again from the first page.
-  useEffect(() => { setPage(1); }, [search, filters.category, filters.priority, filters.year]);
+  useEffect(() => { setPage(1); }, [search, filters.category, filters.priority, filters.year, filters.month]);
 
   async function submitCustomer(event) {
     event.preventDefault();
@@ -79,7 +79,8 @@ export default function CustomersPage() {
         <div className="customer-table__search"><input className="customer-table__search-input" aria-label="Search customers" placeholder="Search by name, email, phone or company…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
         <label><span>Category</span><select aria-label="Filter customers by category" value={filters.category} onChange={(event) => setFilters((current) => ({ ...current, category: event.target.value }))}><option value="">All categories</option><option value="Individual">Individual</option><option value="Fleet">Fleet</option><option value="Corporate">Corporate</option><option value="Dealer">Dealer</option><option value="Other">Other</option></select></label>
         <label><span>Priority</span><select aria-label="Filter customers by priority" value={filters.priority} onChange={(event) => setFilters((current) => ({ ...current, priority: event.target.value }))}><option value="">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
-        <label><span>Year</span><select aria-label="Filter customers by year" value={filters.year} onChange={(event) => setFilters((current) => ({ ...current, year: event.target.value }))}><option value="">All years</option>{years.map((entry) => <option key={entry.year} value={entry.year}>{entry.year} ({entry.count})</option>)}</select></label>
+        <label><span>Year</span><select aria-label="Filter customers by year" value={filters.year} onChange={(event) => setFilters((current) => ({ ...current, year: event.target.value, month: '' }))}><option value="">All years</option>{years.map((entry) => <option key={entry.year} value={entry.year}>{entry.year} ({entry.count})</option>)}</select></label>
+        <label><span>Month</span><select aria-label="Filter customers by installation month" value={filters.month} disabled={!filters.year} onChange={(event) => setFilters((current) => ({ ...current, month: event.target.value }))}><option value="">All months</option>{['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((name, index) => <option key={name} value={index + 1}>{name}</option>)}</select></label>
         <span className="field__hint">{customers.meta?.total ?? rows.length} records</span>
       </div>
       {rows.length > 0 ? <CustomerTable customers={rows} showToolbar={false} onSelect={(id) => navigate(`/admin/customers/${id}`)} /> : null}

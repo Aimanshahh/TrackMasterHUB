@@ -127,3 +127,14 @@ test('duplicate imported customers are merged, and imported data can be reset wi
   assert.equal(await Customer.countDocuments({ 'legacy.imported': true }), 0);
   assert.ok(await Customer.findById(hand._id));
 });
+
+test('older imported customers get their installation year filled in from their vehicles', { skip }, async () => {
+  const { backfillRegisteredAt } = await import('../src/modules/customers/customers.service.js');
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Job } = await import('../src/models/Job.js');
+  const c = await Customer.create({ name: 'Old Import', phone: '0301-4445556', owner: ctx.admin._id, legacy: { imported: true } });
+  await Job.create({ customer: c._id, customerName: c.name, phone: c.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'OLD-1' }, completedAt: new Date(Date.UTC(2024, 5, 1)), createdBy: ctx.admin._id, legacy: { imported: true } });
+  await Job.create({ customer: c._id, customerName: c.name, phone: c.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'OLD-2' }, completedAt: new Date(Date.UTC(2023, 2, 1)), createdBy: ctx.admin._id, legacy: { imported: true } });
+  assert.ok(await backfillRegisteredAt() >= 1);
+  assert.equal(new Date((await Customer.findById(c._id)).registeredAt).getUTCFullYear(), 2023);
+});

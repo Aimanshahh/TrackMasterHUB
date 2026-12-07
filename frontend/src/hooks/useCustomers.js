@@ -4,7 +4,7 @@ import { fetchCustomers } from '../lib/api.js';
 
 const SEARCH_DEBOUNCE_MS = 320;
 
-export function useCustomers({ search = '', category = '', priority = '', followUp = '', year = '', sort = 'createdAt', direction = 'desc', page = 1, limit = 20 } = {}) {
+export function useCustomers({ search = '', category = '', priority = '', followUp = '', year = '', month = '', sort = 'createdAt', direction = 'desc', page = 1, limit = 20 } = {}) {
   const [debouncedSearch, setDebouncedSearch] = useState(search);
   const [state, setState] = useState({ status: 'loading', rows: [], meta: null, error: null });
 
@@ -16,13 +16,13 @@ export function useCustomers({ search = '', category = '', priority = '', follow
   const load = useCallback(async (signal) => {
     setState((previous) => ({ ...previous, status: previous.rows.length ? 'refreshing' : 'loading', error: null }));
     try {
-      const payload = await fetchCustomers({ q: debouncedSearch, category, priority, followUp, year, sort, direction, page, limit }, { signal });
+      const payload = await fetchCustomers({ q: debouncedSearch, category, priority, followUp, year, month, sort, direction, page, limit }, { signal });
       setState({ status: 'ready', rows: payload.data ?? [], meta: payload.meta ?? null, error: null });
     } catch (error) {
       if (error.name === 'AbortError') return;
       setState((previous) => ({ ...previous, status: 'error', error: error.message }));
     }
-  }, [debouncedSearch, category, priority, followUp, year, sort, direction, page, limit]);
+  }, [debouncedSearch, category, priority, followUp, year, month, sort, direction, page, limit]);
 
   useEffect(() => {
     const controller = new AbortController();

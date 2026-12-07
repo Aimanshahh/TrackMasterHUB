@@ -17,7 +17,30 @@ async function customerYears(owner) {
   return [...counts.entries()].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
 }
 
-async function buildFilter({ q, category, priority, followUp, owner, year }) {
+/**
+ * Imported customers made before the year filter existed have no first-installation date stored.
+ * Fill it in from their vehicles' installation dates. Safe to run any number of times.
+ */
+async function backfillRegisteredAt() {
+  const { default: Job } = await import('../../models/Job.js');
+  const missing = await Customer.find({ 'legacy.imported': true, registeredAt: null }).select('_id').lean();
+  if (!missing.length) return 0;
+  const ids = missing.map((c) => c._id);
+  const jobs = await Job.find({ customer: { $in: ids }, completedAt: { $ne: null } }).select('customer completedAt').lean();
+  const first = new Map();
+  for (const job of jobs) {
+    const key = String(job.customer);
+    if (!first.has(key) || job.completedAt < first.get(key)) first.set(key, job.completedAt);
+  }
+  let filled = 0;
+  for (const [id, date] of first) {
+    await Customer.updateOne({ _id: id }, { $set: { registeredAt: date } });
+    filled += 1;
+  }
+  return filled;
+}
+
+async function buildFilter({ q, category, priority, followUp, owner, year, month }) {
   const filter = {};
 
   if (q) {
@@ -53,7 +76,10 @@ async function buildFilter({ q, category, priority, followUp, owner, year }) {
 
   const y = Number.parseInt(year, 10);
   if (Number.isInteger(y) && y > 1990 && y < 2200) {
-    const range = { $gte: new Date(Date.UTC(y, 0, 1)), $lt: new Date(Date.UTC(y + 1, 0, 1)) };
+    const m = Number.parseInt(month, 10);
+    const range = Number.isInteger(m) && m >= 1 && m <= 12
+      ? { $gte: new Date(Date.UTC(y, m - 1, 1)), $lt: new Date(Date.UTC(y, m, 1)) }
+      : { $gte: new Date(Date.UTC(y, 0, 1)), $lt: new Date(Date.UTC(y + 1, 0, 1)) };
     const inYear = { $or: [{ registeredAt: range }, { registeredAt: null, createdAt: range }] };
     return { $and: [filter, inYear] };
   }
@@ -247,4 +273,4 @@ async function deleteCustomer(id) {
   return { deleted: true, id: String(id) };
 }
 
-export { customerYears, checkDuplicateCustomers, listCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer, buildFilter };
+export { backfillRegisteredAt, customerYears, checkDuplicateCustomers, listCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer, buildFilter };
