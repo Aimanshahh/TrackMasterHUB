@@ -21,7 +21,7 @@ export function createApp() {
       origin: env.clientOrigins,
       credentials: true,
       methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Client-App', 'X-Request-Id'],
       exposedHeaders: ['X-Request-Id'],
       maxAge: 600,
     }),
