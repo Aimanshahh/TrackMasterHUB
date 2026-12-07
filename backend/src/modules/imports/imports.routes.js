@@ -5,6 +5,7 @@ import {
   batchReportCsv,
   batchActivityReportCsv,
   confirmBatch,
+  undoBatch,
   createBatchFromUpload,
   deleteBatch,
   getBatch,
@@ -64,5 +65,9 @@ importsRouter.post('/:id/preview', wrap(async (req, res) => {
 }));
 
 importsRouter.post('/:id/confirm', wrap(async (req, res) => {
-  res.json({ data: await confirmBatch(req.params.id, req.body ?? {}, req.user) });
+  res.json({ data: await confirmBatch(req.params.id, req.body ?? {}, req.user, { background: req.body?.background === true }) });
+}));
+
+importsRouter.post('/:id/undo', wrap(async (req, res) => {
+  res.json({ data: await undoBatch(req.params.id) });
 }));

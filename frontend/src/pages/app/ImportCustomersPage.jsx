@@ -11,6 +11,7 @@ import {
   fetchImportRows,
   fetchImports,
   previewImportBatch,
+  undoImportBatch,
   uploadImportFile,
 } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
@@ -96,7 +97,7 @@ function RowsTable({ rows }) {
   );
 }
 
-function BatchHistory({ refreshKey, onOpen, onDeleted }) {
+function BatchHistory({ refreshKey, onOpen, onDeleted, onUndo }) {
   const [state, setState] = useState({ status: 'loading', rows: [], error: null });
 
   useEffect(() => {
@@ -135,7 +136,10 @@ function BatchHistory({ refreshKey, onOpen, onDeleted }) {
                   <td><span className="state-tag" data-state={STATUS_TONES[batch.status] ?? 'muted'}>{batch.statusLabel}</span></td>
                   <td className="ledger__action-col">
                     <button type="button" className="btn btn--outline btn--small" onClick={() => onOpen(batch.id)}>Details</button>
-                    {batch.status !== 'completed' ? (
+                    {batch.status === 'completed' || batch.status === 'failed' ? (
+                      <button type="button" className="btn btn--outline btn--small" onClick={() => onUndo(batch.id)}>Undo import</button>
+                    ) : null}
+                    {batch.status !== 'completed' && batch.status !== 'importing' ? (
                       <button type="button" className="btn btn--outline btn--small" onClick={() => onDeleted(batch.id)}>Remove</button>
                     ) : null}
                   </td>
@@ -208,6 +212,7 @@ export default function ImportCustomersPage() {
   const [acknowledged, setAcknowledged] = useState(false);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null);
   const [error, setError] = useState(null);
   const [historyKey, setHistoryKey] = useState(0);
   const [detailId, setDetailId] = useState(null);
@@ -221,6 +226,18 @@ export default function ImportCustomersPage() {
       setHistoryKey((key) => key + 1);
     } catch (error_) {
       setError(error_.message || 'The import could not be removed.');
+    }
+  }
+
+  async function undoBatch(id) {
+    if (!window.confirm('Undo this import? Every customer, vehicle and history line it created is deleted so you can import the file again. Nothing else is touched.')) return;
+    setError(null);
+    try {
+      const payload = await undoImportBatch(id);
+      window.alert(`Undone: ${payload.data.customers} customers, ${payload.data.vehicles} vehicles and ${payload.data.historyLines} history lines removed.`);
+      setHistoryKey((key) => key + 1);
+    } catch (error_) {
+      setError(error_.message || 'The import could not be undone.');
     }
   }
 
@@ -293,13 +310,26 @@ export default function ImportCustomersPage() {
     setError(null);
     setBusy(true);
     try {
-      const payload = await confirmImportBatch(upload.batch.id, { previewHash: preview.batch.previewHash });
+      // The server imports in the background; a long file must not depend on one request staying open.
+      let payload = await confirmImportBatch(upload.batch.id, { previewHash: preview.batch.previewHash, background: true });
+      const started = Date.now();
+      while (payload.data.batch.status === 'importing') {
+        setProgress(payload.data.batch.progress ?? 0);
+        await new Promise((resolve) => { setTimeout(resolve, 3000); });
+        try {
+          payload = { data: (await fetchImportBatch(upload.batch.id)).data };
+        } catch (pollError) {
+          if (Date.now() - started > 30 * 60 * 1000) throw pollError; // a short network blip just means ask again
+        }
+      }
+      if (payload.data.batch.status === 'failed') throw new Error(payload.data.batch.error || 'The import stopped with an error.');
       setResult(payload.data);
       setStep(3);
       setHistoryKey((key) => key + 1);
     } catch (error_) {
       setError(error_.message || 'The import could not be completed.');
     } finally {
+      setProgress(null);
       setBusy(false);
     }
   }
@@ -453,7 +483,7 @@ export default function ImportCustomersPage() {
           <div className="imp-actions">
             <button type="button" className="btn btn--outline" onClick={() => setStep(1)} disabled={busy}>Back to columns</button>
             <button type="button" className="btn btn--primary" onClick={confirm} disabled={busy || !importable || (errorCount > 0 && !acknowledged)}>
-              {busy ? 'Importing…' : `Import ${preview.batch.summary.newCustomers} customers and ${preview.batch.summary.newVehicles} vehicles`}
+              {busy ? (progress == null ? 'Importing…' : `Importing… row ${progress} of ${preview.batch.rowCount}. Keep this page open.`) : `Import ${preview.batch.summary.newCustomers} customers and ${preview.batch.summary.newVehicles} vehicles`}
             </button>
           </div>
         </section>
@@ -479,7 +509,7 @@ export default function ImportCustomersPage() {
       ) : null}
 
       {detailId ? <BatchDetail id={detailId} onClose={() => setDetailId(null)} onContinue={continueBatch} /> : null}
-      <BatchHistory refreshKey={historyKey} onOpen={setDetailId} onDeleted={removeBatch} />
+      <BatchHistory refreshKey={historyKey} onOpen={setDetailId} onDeleted={removeBatch} onUndo={undoBatch} />
     </div>
   );
 }

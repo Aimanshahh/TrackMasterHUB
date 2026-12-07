@@ -84,3 +84,24 @@ test('robocalls are tied to a customer by main or secondary number, and re-linke
   assert.equal(String((await CallLog.findOne({ callId: 'early-1' })).customer), String(c._id));
   assert.equal(String((await CallLog.findOne({ callId: 'sec-1' })).customer), String(c._id));
 });
+
+test('customers can be counted and filtered by year, and an import can be undone', { skip }, async () => {
+  const { customerYears, buildFilter } = await import('../src/modules/customers/customers.service.js');
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Job } = await import('../src/models/Job.js');
+  const { default: ImportBatch } = await import('../src/models/ImportBatch.js');
+  const zeeshan = await Customer.findOne({ name: 'Zeeshan Ali' });
+  assert.equal(new Date(zeeshan.registeredAt).getUTCFullYear(), 2025);
+  const years = await customerYears();
+  assert.ok(years.find((y) => y.year === 2025)?.count >= 1);
+  const inYear = await Customer.find(await buildFilter({ year: '2025' }));
+  assert.ok(inYear.some((c) => c.name === 'Zeeshan Ali'));
+  assert.ok(!(await Customer.find(await buildFilter({ year: '2019' }))).some((c) => c.name === 'Zeeshan Ali'));
+
+  const batch = await ImportBatch.findOne({ kind: 'trackmaster-master' });
+  const out = await svc.undoBatch(batch.id);
+  assert.ok(out.customers >= 2);
+  assert.equal(await Customer.countDocuments({ 'legacy.batch': batch._id }), 0);
+  assert.equal(await Job.countDocuments({ 'legacy.batch': batch._id }), 0);
+  assert.equal((await ImportBatch.findById(batch.id)).status, 'undone');
+});

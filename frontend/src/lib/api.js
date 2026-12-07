@@ -603,6 +603,14 @@ export function confirmImportBatch(id, input) {
   return sendJson(`/api/imports/${encodeURIComponent(id)}/confirm`, 'POST', input);
 }
 
+export function undoImportBatch(id) {
+  return sendJson(`/api/imports/${encodeURIComponent(id)}/undo`, 'POST', {});
+}
+
+export function fetchCustomerYears({ signal } = {}) {
+  return apiRequest('/api/customers/years', { signal });
+}
+
 export function fetchImportReport(id) {
   return fetchBlob(`/api/imports/${encodeURIComponent(id)}/report.csv`);
 }

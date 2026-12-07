@@ -120,6 +120,8 @@ const customerSchema = new mongoose.Schema(
      * customers, so they skip new-customer onboarding and the security briefing.
      * Columns the import did not recognise are kept in `extra`.
      */
+    /** First installation date for imported customers; the year dropdown counts customers by this (or the created date when empty). */
+    registeredAt: { type: Date, index: true },
     legacy: {
       imported: { type: Boolean, default: false },
       legacyId: { type: String, trim: true, maxlength: 80 },

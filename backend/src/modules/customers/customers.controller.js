@@ -1,4 +1,4 @@
-import { checkDuplicateCustomers, buildFilter, listCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer } from './customers.service.js';
+import { customerYears, checkDuplicateCustomers, buildFilter, listCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer } from './customers.service.js';
 import { getCustomerHistory } from './history.service.js';
 import { makeError } from '../../middleware/errors.js';
 import { errorCodes } from '../../config/errorCodes.js';
@@ -7,14 +7,20 @@ const allowedSorts = new Set(['createdAt', 'updatedAt', 'name', 'priority', 'fol
 
 async function getCustomers(req, res, next) {
   try {
-    const { q, category, priority, followUp, sort = 'createdAt', direction = 'desc', page = '1', limit = '20' } = req.query;
+    const { q, category, priority, followUp, year, sort = 'createdAt', direction = 'desc', page = '1', limit = '20' } = req.query;
     const owner = req.user.role === 'admin' ? undefined : req.user.id;
-    const filter = await buildFilter({ q, category, priority, followUp, owner });
+    const filter = await buildFilter({ q, category, priority, followUp, owner, year });
     const safeSort = allowedSorts.has(sort) ? sort : 'createdAt';
     const safeDirection = direction === 'asc' ? 'asc' : 'desc';
     const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
     const safeLimit = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 20));
     return res.json(await listCustomers({ filter, sort: safeSort, direction: safeDirection, page: safePage, limit: safeLimit, includeFinancials: req.user.role !== 'operations' }));
+  } catch (error) { next(error); }
+}
+
+async function getCustomerYears(req, res, next) {
+  try {
+    return res.json({ data: await customerYears(req.user.role === 'admin' ? undefined : req.user.id) });
   } catch (error) { next(error); }
 }
 
@@ -73,4 +79,4 @@ async function deleteCustomerRecord(req, res, next) {
   } catch (error) { next(error); }
 }
 
-export { checkDuplicates, getCustomerHistoryReport, getCustomers, getCustomer, createCustomerRecord, patchCustomerRecord, deleteCustomerRecord };
+export { getCustomerYears, checkDuplicates, getCustomerHistoryReport, getCustomers, getCustomer, createCustomerRecord, patchCustomerRecord, deleteCustomerRecord };

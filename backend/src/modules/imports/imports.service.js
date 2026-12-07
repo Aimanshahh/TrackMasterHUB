@@ -5,6 +5,7 @@ import User from '../../models/User.js';
 import Customer, { CUSTOMER_CATEGORIES } from '../../models/Customer.js';
 import Counter from '../../models/Counter.js';
 import ImportBatch from '../../models/ImportBatch.js';
+import Invoice from '../../models/Invoice.js';
 import Job from '../../models/Job.js';
 import TimelineEvent from '../../models/TimelineEvent.js';
 import { coreVrn } from '../../utils/vrn.js';
@@ -485,7 +486,7 @@ export async function previewBatch(id, { mapping, options } = {}) {
 
 /* ------------------------------------------------------------------ confirm */
 
-export async function confirmBatch(id, { previewHash } = {}, actor) {
+export async function confirmBatch(id, { previewHash } = {}, actor, { background = false } = {}) {
   const current = await ImportBatch.findById(id).select('status previewHash updatedAt startedAt summary');
   if (!current) throw makeError(errorCodes.NOT_FOUND, 'No import matches that id.');
 
@@ -508,6 +509,16 @@ export async function confirmBatch(id, { previewHash } = {}, actor) {
   }
   await ImportBatch.updateOne({ _id: id }, { $set: { status: 'importing', startedAt: new Date(), error: '' } });
 
+  // The import can take minutes, so a browser or proxy timeout must not decide whether it finishes.
+  // With `background` the request answers at once and the screen polls the batch until it is done.
+  if (background) {
+    runImport(id, actor).catch(() => { /* the batch stores the error; the screen shows it */ });
+    return { batch: (await ImportBatch.findById(id)).toApiJson({ withHeaders: true }), repeated: false, running: true };
+  }
+  return runImport(id, actor);
+}
+
+async function runImport(id, actor) {
   const batch = await ImportBatch.findById(id);
   try {
     const { results, prepared, fileCustomers } = await buildPlan(batch);
@@ -517,6 +528,7 @@ export async function confirmBatch(id, { previewHash } = {}, actor) {
 
     for (let i = 0; i < results.length; i += 1) {
       const result = results[i];
+      if (i % 20 === 0) await ImportBatch.updateOne({ _id: id }, { $set: { progress: i } }); // keeps the import from looking stuck
       if (result.status !== 'ok' || !COUNTED[result.outcome]) continue;
       const { values, extra } = prepared[i];
 
@@ -577,6 +589,7 @@ export async function confirmBatch(id, { previewHash } = {}, actor) {
             packagePrice: values.packagePrice === '' ? null : values.packagePrice,
             packageFeatures: values.packageFeatures ?? [],
             deviceOwnership: values.deviceOwnership || 'company',
+            registeredAt: values.installedDate ?? undefined,
             source: 'Legacy import',
             accountStatus: 'active',
             briefingCompleted: false,
@@ -587,6 +600,7 @@ export async function confirmBatch(id, { previewHash } = {}, actor) {
           group.name = customer.name;
         }
         result.customerId = group.customerId;
+        if (values.installedDate) await Customer.updateOne({ _id: group.customerId }, { $min: { registeredAt: values.installedDate } });
         await fillAppLogin(group.customerId, values);
         if (group.customerId && values.packageKey) {
           await Customer.updateOne({ _id: group.customerId }, {
@@ -718,10 +732,29 @@ export async function getBatchRows(id, { status, page = 1, limit = 50 } = {}) {
   return { data: all.slice((safePage - 1) * safeLimit, safePage * safeLimit), meta: { total: all.length, page: safePage, limit: safeLimit, pages: Math.ceil(all.length / safeLimit) } };
 }
 
+/** Removes everything a finished import created, so the file can be imported again cleanly. */
+export async function undoBatch(id) {
+  const batch = await ImportBatch.findById(id).select('status');
+  if (!batch) throw makeError(errorCodes.NOT_FOUND, 'No import matches that id.');
+  if (batch.status === 'importing') throw makeError(errorCodes.CONFLICT, 'This import is still running. Wait for it to finish first.', 409);
+  const customers = await Customer.find({ 'legacy.batch': batch._id }).select('_id');
+  const ids = customers.map((c) => c._id);
+  if (ids.length && await Invoice.countDocuments({ customer: { $in: ids } })) {
+    throw makeError(errorCodes.CONFLICT, 'Some of these customers already have invoices, so this import cannot be undone automatically.', 409);
+  }
+  const jobs = await Job.deleteMany({ 'legacy.batch': batch._id });
+  const events = await TimelineEvent.deleteMany({ batch: batch._id });
+  const removed = await Customer.deleteMany({ 'legacy.batch': batch._id });
+  batch.status = 'undone';
+  batch.summary = { ...(batch.summary ?? {}), undone: true };
+  await batch.save();
+  return { customers: removed.deletedCount, vehicles: jobs.deletedCount, historyLines: events.deletedCount };
+}
+
 export async function deleteBatch(id) {
   const batch = await ImportBatch.findById(id).select('status');
   if (!batch) throw makeError(errorCodes.NOT_FOUND, 'No import matches that id.');
-  if (batch.status === 'completed') throw makeError(errorCodes.CONFLICT, 'Completed imports cannot be deleted from history.', 409);
+  if (batch.status === 'completed') throw makeError(errorCodes.CONFLICT, 'Completed imports cannot be deleted from history. Undo the import first.', 409);
   await ImportBatch.deleteOne({ _id: id });
   return { deleted: true };
 }
