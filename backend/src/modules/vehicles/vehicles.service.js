@@ -5,7 +5,7 @@ import { engineKillLabels } from '../../utils/installation.js';
 import { makeError } from '../../middleware/errors.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import DeviceRemoval from '../../models/DeviceRemoval.js';
-import TimelineEvent from '../../models/TimelineEvent.js';
+import TimelineEvent, { MONEY_KINDS } from '../../models/TimelineEvent.js';
 import { coreVrn, deviceRoleLabels, splitVrn } from '../../utils/vrn.js';
 import { ensureTrackingLoaded, getSyncStatus, normalizePlate, statusFor, syncTracking } from '../tracking/tracking.service.js';
 
@@ -251,10 +251,10 @@ async function getVehicleProfile(id, lookup = '') {
   const legacyRows = await TimelineEvent.find({
     isHistoricalData: true,
     $or: [{ job: { $in: jobs.map((j) => j._id) } }, ...(plate && customerJob?.customer ? [{ customer: customerJob.customer, vrn: plateRegex(plate) }] : [])],
-  }).sort({ createdAt: 1 });
+  }).sort({ date: 1, createdAt: 1 });
   const legacyTimeline = legacyRows.map((row) => {
     const json = row.toApiJson();
-    return json.kind === 'package' ? { ...json, detail: '' } : json;
+    return MONEY_KINDS.includes(json.kind) ? { ...json, detail: '' } : json;
   });
 
   const deviceList = installs.filter((j) => j.status !== 'cancelled' && splitVrn(j.vehicle?.registration).role).length > 1

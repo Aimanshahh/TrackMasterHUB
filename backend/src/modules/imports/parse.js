@@ -1,8 +1,10 @@
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import { parse as parseCsv } from 'csv-parse/sync';
 
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
+import { buildMasterUpload, looksLikeMaster } from './master.js';
 
 export const MAX_ROWS = 5000;
 export const MAX_BYTES = 8 * 1024 * 1024;
@@ -36,16 +38,40 @@ export function detectType(buffer, fileName = '') {
   throw bad('Upload an Excel (.xlsx) or CSV (.csv) file.');
 }
 
-async function readXlsx(buffer) {
-  const workbook = new ExcelJS.Workbook();
+/**
+ * Some tools write a sheet's data-table link as an absolute path ("/xl/tables/table1.xml"), which the
+ * Excel reader cannot follow. Making those links relative ("../tables/table1.xml") fixes the file.
+ */
+async function repairTableLinks(buffer) {
+  const zip = await JSZip.loadAsync(buffer);
+  let changed = false;
+  for (const name of Object.keys(zip.files)) {
+    if (!/^xl\/worksheets\/_rels\/.+\.rels$/.test(name)) continue;
+    const xml = await zip.file(name).async('string');
+    const fixed = xml.replace(/Target="\/xl\/([^"]+)"/g, 'Target="../$1"');
+    if (fixed !== xml) { zip.file(name, fixed); changed = true; }
+  }
+  return changed ? zip.generateAsync({ type: 'nodebuffer' }) : null;
+}
+
+async function loadWorkbook(buffer) {
+  const attempt = async (data) => {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(data);
+    return workbook;
+  };
   try {
-    await workbook.xlsx.load(buffer);
+    return await attempt(buffer);
   } catch {
+    try {
+      const repaired = await repairTableLinks(buffer);
+      if (repaired) return await attempt(repaired);
+    } catch { /* fall through to the friendly message */ }
     throw bad('This Excel file could not be read. Save it again as .xlsx and retry.');
   }
-  const sheet = workbook.worksheets.find((candidate) => candidate.actualRowCount > 0);
-  if (!sheet) throw bad('The Excel file has no data.');
+}
 
+function sheetRows(sheet) {
   const rows = [];
   const sheetValues = sheet.getSheetValues();
   const width = sheet.actualColumnCount;
@@ -57,6 +83,21 @@ async function readXlsx(buffer) {
     rows.push(cells);
   }
   return rows;
+}
+
+async function readXlsx(buffer) {
+  const workbook = await loadWorkbook(buffer);
+  const sheet = workbook.worksheets.find((candidate) => candidate.actualRowCount > 0);
+  if (!sheet) throw bad('The Excel file has no data.');
+  return sheetRows(sheet);
+}
+
+/** The TrackMaster master workbook has two named sheets; any other workbook is read from its first sheet. */
+async function readMasterWorkbook(buffer) {
+  const workbook = await loadWorkbook(buffer);
+  const names = workbook.worksheets.map((sheet) => sheet.name);
+  if (!looksLikeMaster(names)) return null;
+  return Object.fromEntries(workbook.worksheets.map((sheet) => [sheet.name, sheetRows(sheet)]));
 }
 
 function readCsv(buffer) {
@@ -73,6 +114,14 @@ export async function parseUpload(buffer, fileName) {
   if (buffer.length > MAX_BYTES) throw bad('The file is larger than 8 MB. Split it into smaller files.');
 
   const type = detectType(buffer, fileName);
+  if (type === 'xlsx') {
+    const sheets = await readMasterWorkbook(buffer);
+    if (sheets) {
+      const master = buildMasterUpload(sheets);
+      if (master.rows.length > MAX_ROWS) throw bad(`The master sheet has ${master.rows.length} rows. Import at most ${MAX_ROWS} at a time.`);
+      return master;
+    }
+  }
   const all = type === 'xlsx' ? await readXlsx(buffer) : readCsv(buffer);
   const nonEmpty = all.filter((row) => row.some((cell) => String(cell ?? '').trim() !== ''));
   if (nonEmpty.length < 2) throw bad('The file needs a header row and at least one data row.');

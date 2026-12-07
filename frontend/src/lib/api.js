@@ -607,6 +607,10 @@ export function fetchImportReport(id) {
   return fetchBlob(`/api/imports/${encodeURIComponent(id)}/report.csv`);
 }
 
+export function fetchImportActivityReport(id) {
+  return fetchBlob(`/api/imports/${encodeURIComponent(id)}/activity-report.csv`);
+}
+
 export function fetchCalls(params = {}, { signal } = {}) {
   return apiRequest(withQuery('/api/calls', params), { signal });
 }

@@ -70,9 +70,9 @@ export default function InvoicePrintPage() {
       <div className="inv-toolbar">
         <button type="button" className="btn btn--outline btn--small" onClick={() => window.history.back()}>← Back</button>
         <div className="inv-toolbar__right">
-          <label className="inv-toolbar__check" title="Hides the logo, address and footer so it prints cleanly on paper that already has them.">
+          <label className="inv-toolbar__check" title="Leaves a clear band at the top and bottom for pre-printed letterhead paper.">
             <input type="checkbox" checked={letterhead} onChange={(event) => chooseLetterhead(event.target.checked)} />
-            <span>Letterhead paper</span>
+            <span>Letterhead</span>
           </label>
           <span className="inv-toolbar__hint">Choose “Save as PDF” in the print window to download a PDF.</span>
           <button type="button" className="btn btn--primary btn--small" onClick={() => window.print()}>Print / Save as PDF</button>
@@ -85,7 +85,7 @@ export default function InvoicePrintPage() {
         </p>
       ) : null}
 
-      <article className={`inv-sheet${letterhead ? ' inv-sheet--letterhead' : ''}`} data-tone={stamp.tone}>
+      <article className={`inv-sheet inv-sheet--plain${letterhead ? ' inv-sheet--letterhead' : ''}`} data-tone={stamp.tone}>
         <header className="inv-head">
           <div className="inv-brand">
             <img src={logoUrl} alt="" className="inv-logo" />

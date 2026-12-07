@@ -59,9 +59,9 @@ export default function CertificatePreview({ certificate, onClose }) {
             <h2 className="drawer__title" id="cert-preview-title">Certificate {certificate.number}</h2>
           </div>
           <div className="cert-preview__actions">
-            <label className="inv-toolbar__check" title="Leaves out the logo, header and footer so it prints cleanly on paper that already has them.">
+            <label className="inv-toolbar__check" title="Leaves a clear band at the top and bottom for pre-printed letterhead paper.">
               <input type="checkbox" checked={letterhead} onChange={(event) => chooseLetterhead(event.target.checked)} />
-              <span>Letterhead paper</span>
+              <span>Letterhead</span>
             </label>
             <button type="button" className="btn btn--outline btn--small" disabled={state.status !== 'ready'} onClick={print}>Print</button>
             <a

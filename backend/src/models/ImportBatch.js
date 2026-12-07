@@ -22,6 +22,10 @@ const importBatchSchema = new mongoose.Schema(
     status: { type: String, enum: IMPORT_STATUSES, default: 'uploaded' },
     headers: { type: [String], default: [] },
     rows: { type: [mongoose.Schema.Types.Mixed], default: [] }, // [{ n, cells[] }]
+    /** 'trackmaster-master' for the two-sheet master workbook, otherwise empty. */
+    kind: { type: String, default: '' },
+    /** Cleaned activity-history rows of the master workbook, attached to vehicles when the import runs. */
+    activity: { type: [mongoose.Schema.Types.Mixed], default: [] },
     rowCount: { type: Number, default: 0 },
     mapping: { type: mongoose.Schema.Types.Mixed, default: {} },
     options: { type: mongoose.Schema.Types.Mixed, default: { onExisting: 'attach' } },
@@ -44,6 +48,8 @@ importBatchSchema.methods.toApiJson = function ({ withHeaders = false } = {}) {
     status: this.status,
     statusLabel: importStatusLabels[this.status],
     rowCount: this.rowCount,
+    kind: this.kind || '',
+    activityCount: this.activity?.length ?? 0,
     summary: this.summary,
     createdBy: this.createdBy?.name ? { id: this.createdBy._id.toString(), name: this.createdBy.name } : { id: this.createdBy?.toString() ?? '' },
     createdAt: this.createdAt.toISOString(),

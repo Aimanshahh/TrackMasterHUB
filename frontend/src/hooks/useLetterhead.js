@@ -1,10 +1,10 @@
 import { useCallback, useState } from 'react';
 
-const KEY = 'tm-letterhead-paper';
+const KEY = 'tm-letterhead-v2';
 
 /**
- * "Print on letterhead paper": leave out the logo, header and footer because the paper
- * already carries them. The choice is remembered on this browser only.
+ * Letterhead on = leave a clear band at the top and bottom (for pre-printed paper).
+ * Off (the default) = the normal layout. Remembered on this browser only.
  */
 export function useLetterhead() {
   const [on, setOn] = useState(() => {

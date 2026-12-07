@@ -30,6 +30,12 @@ export const IMPORT_FIELDS = [
   { key: 'amcExpiry', label: 'AMC expiry date', group: 'Commercial', required: false, synonyms: ['amc expiry', 'amc expiry date', 'amc expires', 'amc end date', 'amc due date', 'amc date', 'amc'] },
   { key: 'inspectionStatus', label: 'Inspection status (Redo, Removal, Installed)', group: 'Vehicle', required: false, synonyms: ['inspection status', 'inspection', 'redo removal', 'physical status'] },
   { key: 'installedAt', label: 'Installation date', group: 'Vehicle', required: false, synonyms: ['installation date', 'install date', 'date of installation', 'installed on', 'installed at', 'installed', 'activation date'] },
+  { key: 'dob', label: 'Date of birth', group: 'Security briefing', required: false, synonyms: ['date of birth', 'dob', 'birth date', 'birthday'] },
+  { key: 'ePin', label: 'E-PIN', group: 'Security briefing', required: false, synonyms: ['e pin', 'epin', 'emergency pin'] },
+  { key: 'tPin', label: 'T-PIN', group: 'Security briefing', required: false, synonyms: ['t pin', 'tpin', 'tracking pin'] },
+  { key: 'secondaryPhone', label: 'Secondary phone', group: 'Security briefing', required: false, synonyms: ['secondary phone', 'secondary contact', 'second contact', 'alternate phone', 'alternate number'] },
+  { key: 'secondaryRelation', label: 'Secondary relation', group: 'Security briefing', required: false, synonyms: ['secondary relation', 'relation', 'relationship'] },
+  { key: 'geofence', label: 'Geo-fence area', group: 'Security briefing', required: false, synonyms: ['geo fence area', 'geo fencing', 'geofence', 'geo fence'] },
 ];
 
 export const FIELD_KEYS = IMPORT_FIELDS.map((field) => field.key);

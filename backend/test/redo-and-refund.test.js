@@ -156,7 +156,7 @@ test('an active certificate can be edited in place and keeps its number; a lette
   await rejects(certs.editCertificate(cert.id, { expiresAt: '2020-01-01' }, ctx.actor), /after the installation/);
   const plain = await renderCertificatePdf(edited);
   const letter = await renderCertificatePdf(edited, { letterhead: true });
-  assert.ok(plain.length > 1000 && letter.length > 1000 && letter.length < plain.length);
+  assert.ok(plain.length > 1000 && letter.length > 1000 && plain.length < letter.length);
   await certs.cancelCertificate(cert.id, { reason: 'done testing' }, ctx.actor);
   await rejects(certs.editCertificate(cert.id, {}, ctx.actor), /active/);
 });

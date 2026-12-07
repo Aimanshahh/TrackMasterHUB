@@ -13,11 +13,15 @@ import { makeError } from '../../middleware/errors.js';
 import { phoneKey } from '../../utils/phone.js';
 import { suggestMapping } from './automap.js';
 import { FIELD_KEYS, IMPORT_FIELDS } from './fields.js';
-import { normalizeRow } from './normalize.js';
+import { normalizeRow, plateKey } from './normalize.js';
+import { relinkCalls } from '../calls/calls.service.js';
+import { MASTER_KIND } from './master.js';
 import { parseUpload } from './parse.js';
 
 const bad = (message) => makeError(errorCodes.VALIDATION_ERROR, message);
 const STALE_IMPORT_MS = 2 * 60 * 1000;
+
+const isMaster = (batch) => batch.kind === MASTER_KIND;
 
 const sha = (value) => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -64,7 +68,7 @@ function cleanMapping(input, headers) {
 
 function cleanOptions(input, headers, mapping) {
   const mappedHeaders = new Set(Object.values(mapping ?? {}).filter(Boolean));
-  const availableExtras = headers.filter((header) => !mappedHeaders.has(header));
+  const availableExtras = headers.filter((header) => !mappedHeaders.has(header) && !header.startsWith('__'));
   const requestedExtras = input?.extraHeaders;
   const extraHeaders = requestedExtras === undefined
     ? availableExtras
@@ -95,6 +99,8 @@ export async function createBatchFromUpload(buffer, fileName, actor) {
     fileName: String(fileName || 'upload').slice(0, 200),
     fileType: parsed.type,
     fileHash,
+    kind: parsed.kind ?? '',
+    activity: parsed.activity ?? [],
     headers: parsed.headers,
     rows: parsed.rows,
     rowCount: parsed.rows.length,
@@ -107,6 +113,35 @@ export async function createBatchFromUpload(buffer, fileName, actor) {
     sample: parsed.rows.slice(0, 5).map((row) => row.cells),
     alreadyImported: earlier ? { id: earlier._id.toString(), at: earlier.createdAt.toISOString(), fileName: earlier.fileName } : null,
     fields: importFields(),
+  };
+}
+
+
+const identityOf = (values, n) => (values.legacyId
+  ? `L:${values.legacyId}`
+  : values.phoneKey
+    ? `P:${values.phoneKey}`
+    : values.name
+      ? `N:${values.name.toLowerCase().replace(/\s+/g, ' ')}`
+      : `R:${n}`);
+
+/** History lines the master workbook cleaning prepared for a row, plus a "needs review" line when the sheet flagged it. */
+function masterLines(values) {
+  const lines = [...(values.history ?? [])];
+  if (values.review) lines.push({ kind: 'note', action: 'Needs review', detail: values.review, date: null });
+  return lines;
+}
+
+function eventDoc(base, line, batchId) {
+  const date = line.date ? new Date(`${line.date}T00:00:00Z`) : null;
+  return {
+    ...base,
+    kind: line.kind,
+    action: String(line.action ?? '').slice(0, 200),
+    detail: String(line.detail ?? '').slice(0, 400),
+    date: date && !Number.isNaN(date.getTime()) ? date : null,
+    isHistoricalData: true,
+    batch: batchId,
   };
 }
 
@@ -152,6 +187,7 @@ async function buildPlan(batch) {
     const result = {
       n: row.n, status: 'ok', outcome: '', message: '', warnings: [...warnings],
       customerName: values.name, phone: values.phone, legacyId: values.legacyId, registration: values.registration,
+      ...(values.review ? { review: values.review } : {}),
     };
     prepared.push({ values, extra: keptExtra });
 
@@ -245,6 +281,14 @@ async function buildPlan(batch) {
         const secondDevice = values.deviceRole && first.role && values.deviceRole !== first.role && first.identity === identity;
         if (secondDevice) {
           vehicle = 'device';
+        } else if (isMaster(batch) && first.identity === identity) {
+          // The same vehicle listed again for the same customer (a repeat or re-installation): keep it as history on that vehicle.
+          vehicle = 'file_history';
+          result.historyOfRow = first.n;
+        } else if (isMaster(batch)) {
+          // The same plate under a different customer: the vehicle changed hands, so it is kept as its own record.
+          result.warnings.push(`${values.registration} also appears on row ${first.n} under a different customer; kept as a separate vehicle record.`);
+          vehicle = 'create';
         } else {
           Object.assign(result, { status: 'skipped', outcome: 'duplicate_in_file', message: `${values.registration} also appears on row ${first.n} of this file.` });
           vehicle = 'duplicate';
@@ -261,6 +305,12 @@ async function buildPlan(batch) {
 
     if (vehicle === 'history') {
       Object.assign(result, { outcome: 'add_history', customerPlan: 'existing', message: `${values.registration} is already recorded. Its history from the sheet is added; nothing else is changed.` });
+      results.push(result);
+      continue;
+    }
+
+    if (vehicle === 'file_history') {
+      Object.assign(result, { outcome: 'add_history', customerPlan: customer.kind === 'create' ? 'create' : customer.kind, message: `${values.registration} is listed again (row ${result.historyOfRow}). Added to that vehicle's history.` });
       results.push(result);
       continue;
     }
@@ -285,6 +335,88 @@ async function buildPlan(batch) {
   }
 
   return { results, prepared, fileCustomers, salespeople: [...salespersonFound.values()].sort((a, b) => b.count - a.count), accounts: salespeople };
+}
+
+/** The security-briefing details the sheet knew. Imported customers skip the briefing, but what is known is kept. */
+function briefingFor(values) {
+  const briefing = {};
+  if (values.cnic) briefing.cnic = values.cnic.slice(0, 20);
+  if (values.dobDate) briefing.dob = values.dobDate;
+  if (values.ePin) briefing.ePin = values.ePin.slice(0, 12);
+  if (values.tPin) briefing.tPin = values.tPin.slice(0, 40);
+  if (values.secondaryPhone) briefing.secondaryPhone = values.secondaryPhone.slice(0, 60);
+  if (values.secondaryRelation) briefing.secondaryRelation = values.secondaryRelation.slice(0, 80);
+  if (values.geofence) briefing.geofenceAddress = values.geofence.slice(0, 400);
+  return Object.keys(briefing).length ? briefing : null;
+}
+
+
+/**
+ * Work out where each activity row belongs. A row the sheet matched to a master record goes to that
+ * record's vehicle; any other row goes to a customer only when its phone number belongs to exactly
+ * one customer. Anything else is left unattached and listed in the activity report.
+ */
+function planActivity(batch, results) {
+  const byRow = new Map();
+  const byPhone = new Map();
+  for (const result of results) {
+    if (result.status === 'error' || result.status === 'skipped') continue;
+    byRow.set(result.n, result);
+    const key = phoneKey(result.phone);
+    if (!key) continue;
+    const customers = byPhone.get(key) ?? new Set();
+    customers.add(result.customerId ?? `row:${result.n}`);
+    byPhone.set(key, customers);
+  }
+  const plan = [];
+  for (const activity of batch.activity ?? []) {
+    const row = activity.masterRow ? byRow.get(activity.masterRow) : null;
+    if (row) { plan.push({ activity, how: 'vehicle', row }); continue; }
+    const key = phoneKey(activity.phone);
+    const customers = key ? byPhone.get(key) : null;
+    if (customers?.size === 1) {
+      const result = results.find((candidate) => phoneKey(candidate.phone) === key && candidate.status !== 'error' && candidate.status !== 'skipped');
+      if (result) { plan.push({ activity, how: 'customer', row: result }); continue; }
+    }
+    plan.push({ activity, how: 'none', row: null });
+  }
+  return plan;
+}
+
+function activityCounts(plan) {
+  const counts = { total: plan.length, onVehicle: 0, onCustomer: 0, notAttached: 0 };
+  for (const item of plan) {
+    if (item.how === 'vehicle') counts.onVehicle += 1;
+    else if (item.how === 'customer') counts.onCustomer += 1;
+    else counts.notAttached += 1;
+  }
+  return counts;
+}
+
+async function attachActivity(batch, results, jobByPlate) {
+  const plan = planActivity(batch, results);
+  const docs = [];
+  const seen = new Set();
+  const outcomes = new Array(batch.activity.length).fill('none');
+  for (const { activity, how, row } of plan) {
+    if (how === 'none' || !row.customerId) continue;
+    const vehicleJob = how === 'vehicle' ? (row.jobId ?? row.existingJobId ?? jobByPlate.get(plateKey(row.registration))) : null;
+    const base = { customer: row.customerId, job: vehicleJob ?? undefined, vrn: activity.vrn || row.registration || '' };
+    const note = how === 'customer' ? ' · Vehicle not confirmed' : '';
+    const lines = [{ kind: activity.kind, action: activity.action, detail: `${activity.detail}${note}`.replace(/^ · /, ''), date: activity.date }];
+    if (activity.payment) lines.push({ kind: 'payment', action: 'Payment status', detail: activity.payment, date: activity.date });
+    for (const line of lines) {
+      const key = `${row.customerId}|${base.vrn}|${line.kind}|${line.action}|${line.date ?? ''}|${line.detail}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      docs.push(eventDoc(base, line, batch._id));
+    }
+    outcomes[activity.i] = how;
+  }
+  for (let at = 0; at < docs.length; at += 500) await TimelineEvent.insertMany(docs.slice(at, at + 500));
+  batch.activity = batch.activity.map((activity, index) => ({ ...activity, outcome: outcomes[index] ?? 'none' }));
+  batch.markModified('activity');
+  return { ...activityCounts(plan), events: docs.length };
 }
 
 /** Fill the app login and password on a customer that already exists, but never overwrite what is there. */
@@ -331,7 +463,12 @@ export async function previewBatch(id, { mapping, options } = {}) {
 
   const { results, salespeople, accounts } = await buildPlan(batch);
   batch.results = results;
-  batch.summary = { ...summarize(results), salespeople, salespersonUnmatched: salespeople.filter((entry) => entry.status === 'unmatched').length };
+  batch.summary = {
+    ...summarize(results),
+    salespeople,
+    salespersonUnmatched: salespeople.filter((entry) => entry.status === 'unmatched').length,
+    ...(isMaster(batch) ? { activity: activityCounts(planActivity(batch, results)), needsReview: results.filter((r) => r.status !== 'error' && r.review).length } : {}),
+  };
   batch.status = 'previewed';
   batch.previewHash = sha(JSON.stringify({ m: batch.mapping, o: batch.options, f: batch.fileHash, s: batch.summary }));
   batch.markModified('mapping');
@@ -383,36 +520,44 @@ export async function confirmBatch(id, { previewHash } = {}, actor) {
       if (result.status !== 'ok' || !COUNTED[result.outcome]) continue;
       const { values, extra } = prepared[i];
 
-      // A vehicle that was already in the system: add only its legacy history, and fill an empty AMC date. Nothing else is touched.
+      // A vehicle that was already in the system, or listed twice in this file: add only its history, and fill an empty AMC date. Nothing else is touched.
       if (result.outcome === 'add_history') {
         try {
+          const group = fileCustomers.get(identityOf(values, result.n));
+          const customerId = result.customerId ?? group?.customerId;
+          const jobId = result.existingJobId ?? jobByPlate.get(values.plateKey);
+          if (!customerId) throw new Error('The customer for this vehicle could not be saved.');
+          result.customerId = customerId;
+          if (jobId) result.jobId = jobId.toString();
           const fresh = [];
           const wanted = [];
-          if (values.packageRaw) wanted.push(['package', values.packageRaw, values.packagePrice === '' ? '' : `Price ${values.packagePrice}`]);
-          if (values.inspectionStatus) wanted.push(['inspection', values.inspectionStatus, values.registration]);
-          for (const [kind, action, detail] of wanted) {
-            const key = `${result.customerId}|${values.plateKey}|${kind}|${action}`;
+          if (values.packageRaw) wanted.push({ kind: 'package', action: values.packageRaw, detail: values.packagePrice === '' ? '' : `Price ${values.packagePrice}`, date: null });
+          if (values.inspectionStatus) wanted.push({ kind: 'inspection', action: values.inspectionStatus, detail: values.registration, date: null });
+          if (result.historyOfRow) {
+            const bits = [values.deviceImei && `IMEI ${values.deviceImei}`, values.simNumber && `SIM ${values.simNumber}`].filter(Boolean).join(', ');
+            wanted.push({ kind: 'installation', action: 'Listed again on the sheet', detail: bits, date: values.installedDate ? values.installedDate.toISOString().slice(0, 10) : null });
+          }
+          wanted.push(...masterLines(values));
+          for (const line of wanted) {
+            const key = `${customerId}|${values.plateKey}|${line.kind}|${line.action}|${line.date ?? ''}|${line.detail}`;
             if (seenEvents.has(key)) continue;
             seenEvents.add(key);
-            const already = await TimelineEvent.exists({ customer: result.customerId, vrn: values.registration, kind, action, isHistoricalData: true });
-            if (!already) fresh.push({ customer: result.customerId, job: result.existingJobId, vrn: values.registration, kind, action, detail, date: null, isHistoricalData: true, batch: batch._id });
+            if (!isMaster(batch)) {
+              const already = await TimelineEvent.exists({ customer: customerId, vrn: values.registration, kind: line.kind, action: line.action, isHistoricalData: true });
+              if (already) continue;
+            }
+            fresh.push(eventDoc({ customer: customerId, job: jobId ?? undefined, vrn: values.registration }, line, batch._id));
           }
           if (fresh.length) await TimelineEvent.insertMany(fresh);
-          await fillAppLogin(result.customerId, values);
-          if (values.amcExpiryDate) await Job.updateOne({ _id: result.existingJobId, amcExpiryDate: null }, { $set: { amcExpiryDate: values.amcExpiryDate } });
+          await fillAppLogin(customerId, values);
+          if (values.amcExpiryDate && jobId) await Job.updateOne({ _id: jobId, amcExpiryDate: null }, { $set: { amcExpiryDate: values.amcExpiryDate } });
         } catch (error) {
           Object.assign(result, { status: 'error', outcome: 'error', message: `Could not save this row: ${String(error.message).slice(0, 200)}` });
         }
         continue;
       }
 
-      const identity = values.legacyId
-        ? `L:${values.legacyId}`
-        : values.phoneKey
-          ? `P:${values.phoneKey}`
-          : values.name
-            ? `N:${values.name.toLowerCase().replace(/\s+/g, ' ')}`
-            : `R:${result.n}`;
+      const identity = identityOf(values, result.n);
       const group = fileCustomers.get(identity);
 
       try {
@@ -435,7 +580,7 @@ export async function confirmBatch(id, { previewHash } = {}, actor) {
             source: 'Legacy import',
             accountStatus: 'active',
             briefingCompleted: false,
-            ...(values.cnic ? { briefing: { cnic: values.cnic } } : {}),
+            ...(briefingFor(values) ? { briefing: briefingFor(values) } : {}),
             legacy: { imported: true, legacyId: values.legacyId || undefined, batch: batch._id, importedAt: now, extra: Object.keys(extra).length ? extra : undefined },
           });
           group.customerId = customer._id.toString();
@@ -478,7 +623,7 @@ export async function confirmBatch(id, { previewHash } = {}, actor) {
             completedAt: values.installedDate ?? undefined,
             createdBy: actor.id,
             history: [{ status: 'completed', note: `Imported from legacy records (${batch.fileName}).`, at: now }],
-            legacy: { imported: true, legacyId: values.legacyId || undefined, batch: batch._id },
+            legacy: { imported: true, legacyId: values.legacyId || (values.sourceRow ? `row ${values.sourceRow}` : undefined), batch: batch._id },
           });
           result.jobId = job._id.toString();
           jobId = job._id;
@@ -504,23 +649,28 @@ export async function confirmBatch(id, { previewHash } = {}, actor) {
 
         // Legacy sheets carry no dates for past actions: keep each one as a dateless historical event.
         const legacyEvents = [];
-        const addEvent = (kind, action, detail = '') => {
-          const key = `${group.customerId}|${values.plateKey}|${kind}|${action}`;
+        const addEvent = (kind, action, detail = '', date = null) => {
+          const key = `${group.customerId}|${values.plateKey}|${kind}|${action}|${date ?? ''}|${detail}`;
           if (!action || seenEvents.has(key)) return;
           seenEvents.add(key);
-          legacyEvents.push({ customer: group.customerId, job: jobId ?? undefined, vrn: values.registration, kind, action, detail, date: null, isHistoricalData: true, batch: batch._id });
+          legacyEvents.push(eventDoc({ customer: group.customerId, job: jobId ?? undefined, vrn: values.registration }, { kind, action, detail, date }, batch._id));
         };
         if (values.packageRaw) addEvent('package', values.packageRaw, values.packagePrice === '' ? '' : `Price ${values.packagePrice}`);
         if (values.inspectionStatus) addEvent('inspection', values.inspectionStatus, values.registration);
+        for (const line of masterLines(values)) addEvent(line.kind, line.action, line.detail, line.date);
         if (legacyEvents.length) await TimelineEvent.insertMany(legacyEvents);
       } catch (error) {
         Object.assign(result, { status: 'error', outcome: 'error', message: `Could not save this row: ${String(error.message).slice(0, 200)}` });
       }
     }
 
+    const activity = isMaster(batch) ? await attachActivity(batch, results, jobByPlate) : null;
+    // Robocalls received before these customers existed can now be tied to them by phone number.
+    try { await relinkCalls(); } catch { /* the import itself is done; calls can be relinked later */ }
+
     batch.results = results;
     batch.markModified('results');
-    batch.summary = { ...summarize(results), salespeople: batch.summary?.salespeople ?? [], finished: true };
+    batch.summary = { ...summarize(results), salespeople: batch.summary?.salespeople ?? [], finished: true, ...(activity ? { activity, needsReview: batch.summary?.needsReview ?? 0 } : {}) };
     batch.status = 'completed';
     batch.completedAt = new Date();
     await batch.save();
@@ -585,10 +735,23 @@ const csvCell = (value) => {
 export async function batchReportCsv(id) {
   const batch = await ImportBatch.findById(id).select('results fileName');
   if (!batch) throw makeError(errorCodes.NOT_FOUND, 'No import matches that id.');
-  const header = ['Row', 'Result', 'Outcome', 'Customer', 'Phone', 'Legacy ID', 'Registration', 'Message', 'Warnings'];
+  const header = ['Row', 'Result', 'Outcome', 'Customer', 'Phone', 'Legacy ID', 'Registration', 'Message', 'Warnings', 'Needs review'];
   const lines = [header.join(',')];
   for (const r of batch.results) {
-    lines.push([r.n, r.status, r.outcome, r.customerName, r.phone, r.legacyId, r.registration, r.message, (r.warnings ?? []).join(' ')].map(csvCell).join(','));
+    lines.push([r.n, r.status, r.outcome, r.customerName, r.phone, r.legacyId, r.registration, r.message, (r.warnings ?? []).join(' '), r.review ?? ''].map(csvCell).join(','));
   }
   return { name: `${batch.fileName.replace(/\.[^.]+$/, '')}-import-report.csv`, csv: lines.join('\r\n') };
+}
+
+/** The activity rows that could not be attached to a customer or vehicle, so nothing is lost silently. */
+export async function batchActivityReportCsv(id) {
+  const batch = await ImportBatch.findById(id).select('activity fileName');
+  if (!batch) throw makeError(errorCodes.NOT_FOUND, 'No import matches that id.');
+  const header = ['Activity', 'Date', 'Registration', 'Customer', 'Phone', 'IMEI', 'Sheet match', 'Attached to', 'Details'];
+  const lines = [header.join(',')];
+  for (const a of batch.activity ?? []) {
+    if (a.outcome && a.outcome !== 'none') continue;
+    lines.push([a.action, a.date ?? '', a.vrn, a.customerName, a.phone, a.imei, a.matchStatus, 'Not attached', [a.detail, a.payment].filter(Boolean).join(' · ')].map(csvCell).join(','));
+  }
+  return { name: `${batch.fileName.replace(/\.[^.]+$/, '')}-activity-not-attached.csv`, csv: lines.join('\r\n') };
 }

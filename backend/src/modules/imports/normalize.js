@@ -95,6 +95,22 @@ export function normalizeRow(cells, headers, mapping, now = new Date()) {
     else warnings.push(`AMC expiry date "${values.amcExpiry}" is not readable and will be left blank.`);
   }
 
+  values.dobDate = null;
+  if (values.dob) {
+    values.dobDate = parseDateText(values.dob);
+    if (!values.dobDate) warnings.push(`Date of birth "${values.dob}" is not readable and will be left blank.`);
+  }
+
+  // Hidden "__" columns carry what the master workbook cleaning could not fit into a field.
+  const hidden = (name) => {
+    const index = headers.indexOf(name);
+    return index === -1 ? '' : String(cells[index] ?? '').trim();
+  };
+  values.history = [];
+  try { values.history = JSON.parse(hidden('__history') || '[]'); } catch { values.history = []; }
+  values.review = hidden('__review');
+  values.sourceRow = hidden('__source');
+
   const vehicleFields = ['registration', 'makeModel', 'engineNo', 'chassisNo', 'colour', 'deviceImei', 'simNumber', 'installedAt'];
   const hasVehicle = vehicleFields.some((field) => values[field]);
   values.plateKey = plateKey(values.registration);
@@ -121,7 +137,7 @@ export function normalizeRow(cells, headers, mapping, now = new Date()) {
   const mappedHeaders = new Set(Object.values(mapping).filter(Boolean));
   const extra = {};
   headers.forEach((header, index) => {
-    if (!mappedHeaders.has(header) && String(cells[index] ?? '').trim()) extra[header] = String(cells[index]).trim();
+    if (!header.startsWith('__') && !mappedHeaders.has(header) && String(cells[index] ?? '').trim()) extra[header] = String(cells[index]).trim();
   });
 
   return { values, errors, warnings, extra };

@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 
-export const TIMELINE_KINDS = ['package', 'inspection', 'amc', 'note', 'whatsapp'];
+export const TIMELINE_KINDS = ['package', 'inspection', 'amc', 'note', 'whatsapp', 'redo', 'removal', 'transfer', 'service', 'installation', 'payment'];
+
+/** Kinds whose detail carries an amount, shown only to the roles that may see money. */
+export const MONEY_KINDS = ['package', 'amc', 'payment'];
 
 /**
  * A line of history that came from the legacy sheet. The sheet has no dates for
@@ -33,7 +36,7 @@ timelineEventSchema.methods.toApiJson = function () {
     };
   }
   const unknown = this.isHistoricalData && !this.date;
-  const label = { package: 'Package', inspection: 'Inspection', amc: 'AMC', note: 'Note' }[this.kind] ?? 'Record';
+  const label = { package: 'Package', inspection: 'Inspection', amc: 'AMC', note: 'Note', redo: 'Redo', removal: 'Removal', transfer: 'Transfer', service: 'Service', installation: 'Installation', payment: 'Payment' }[this.kind] ?? 'Record';
   return {
     id: this._id.toString(),
     kind: this.kind,
