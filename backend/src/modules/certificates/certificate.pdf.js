@@ -11,6 +11,8 @@ const INK = rgb(0.11, 0.13, 0.19);
 const RED = rgb(0.84, 0.16, 0.18);
 const GREY = rgb(0.45, 0.47, 0.53);
 const RULE = rgb(0.82, 0.82, 0.84);
+// How far the content moves down in letterhead mode (points, about 16 mm).
+const LETTERHEAD_SHIFT = 45;
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.92;
 
@@ -66,11 +68,12 @@ function wrapped(page, font, text, x, top, width, size, maxLines) {
 /** Renders the stored certificate data onto the supplied Track Master template. */
 export async function renderCertificatePdf(cert, { letterhead = false } = {}) {
   const [templateBytes, stampBytes, logoBytes] = await Promise.all([readFile(TEMPLATE), readFile(STAMP), readFile(LOGO_MARK)]);
-  // Plain (the default) is a blank page with no logo, header or footer, for paper that is already printed.
-  // Letterhead adds the Track Master logo, header and footer from the template.
-  const plain = !letterhead;
+  // Always a blank page: no logo, header or footer is drawn. Letterhead mode only moves the content
+  // down so a clear band is left at the top and bottom for paper that already carries the company header and footer.
+  const plain = true;
   const pdf = plain ? await PDFDocument.create() : await PDFDocument.load(templateBytes);
   const page = plain ? pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]) : pdf.getPage(0);
+  if (letterhead) page.translateContent(0, -LETTERHEAD_SHIFT);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const stamp = await pdf.embedPng(stampBytes);

@@ -289,3 +289,7 @@
 .inv-sheet--plain .inv-brand { visibility: hidden; }
 .inv-sheet--plain .inv-contact, .inv-sheet--plain .inv-thanks { visibility: hidden; }
 .inv-sheet--plain .inv-head { border-bottom-color: transparent; }
+
+/* Letterhead ticked: leave a clear band at the top and bottom for pre-printed paper. */
+.inv-sheet--letterhead { padding-top: 38mm; padding-bottom: 30mm; }
+@media print { .inv-sheet--letterhead { padding-top: 36mm; padding-bottom: 28mm; } }
