@@ -1,0 +1,8 @@
+{
+	"appId": "pk.trackmaster.sales",
+	"appName": "TrackMaster Sales",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	}
+}

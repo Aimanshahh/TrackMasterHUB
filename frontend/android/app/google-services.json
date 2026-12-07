@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "450677117632",
+    "project_id": "trackmasterhub",
+    "storage_bucket": "trackmasterhub.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:450677117632:android:38b1a7521731caf0019325",
+        "android_client_info": {
+          "package_name": "pk.trackmaster.sales"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDiNCAjzjDbfJFVeUHSJHG0SwNQJN9NR2s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:450677117632:android:340d6c1c6da7973b019325",
+        "android_client_info": {
+          "package_name": "pk.trackmaster.technician"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDiNCAjzjDbfJFVeUHSJHG0SwNQJN9NR2s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
