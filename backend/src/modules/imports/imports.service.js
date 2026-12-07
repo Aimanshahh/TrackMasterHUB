@@ -788,3 +788,79 @@ export async function batchActivityReportCsv(id) {
   }
   return { name: `${batch.fileName.replace(/\.[^.]+$/, '')}-activity-not-attached.csv`, csv: lines.join('\r\n') };
 }
+
+/* ------------------------------------------------------------------ clean-up tools */
+
+const nameKey = (name) => String(name ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+const plateOf = (job) => String(job.vehicle?.registration ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/**
+ * Finds imported customers that exist twice (same phone and same name, usually from an import that ran twice),
+ * keeps the first one, moves everything onto it and removes the extra copies, extra vehicles and repeated history lines.
+ */
+export async function removeImportDuplicates() {
+  const customers = await Customer.find({ 'legacy.imported': true }).select('name phone createdAt').sort({ createdAt: 1, _id: 1 }).lean();
+  const groups = new Map();
+  for (const c of customers) {
+    const key = `${phoneKey(c.phone) || 'none'}|${nameKey(c.name)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+
+  const summary = { customersRemoved: 0, vehiclesRemoved: 0, historyLinesRemoved: 0, skipped: 0 };
+  const touched = new Set();
+
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const [keeper, ...extras] = list;
+    for (const extra of extras) {
+      const used = await Invoice.countDocuments({ customer: extra._id });
+      if (used) { summary.skipped += 1; continue; }
+      await Job.updateMany({ customer: extra._id }, { $set: { customer: keeper._id } });
+      await TimelineEvent.updateMany({ customer: extra._id }, { $set: { customer: keeper._id } });
+      const { default: CallLog } = await import('../../models/CallLog.js');
+      await CallLog.updateMany({ customer: extra._id }, { $set: { customer: keeper._id } });
+      await Customer.deleteOne({ _id: extra._id });
+      summary.customersRemoved += 1;
+    }
+    touched.add(String(keeper._id));
+  }
+
+  // The same vehicle imported twice under one customer: keep the first, drop the copies and their history.
+  for (const id of touched) {
+    const jobs = await Job.find({ customer: id, 'legacy.imported': true }).sort({ createdAt: 1, _id: 1 });
+    const seen = new Map();
+    for (const job of jobs) {
+      const plate = plateOf(job);
+      if (!plate) continue;
+      if (!seen.has(plate)) { seen.set(plate, job._id); continue; }
+      const gone = await TimelineEvent.deleteMany({ job: job._id });
+      summary.historyLinesRemoved += gone.deletedCount ?? 0;
+      await Job.deleteOne({ _id: job._id });
+      summary.vehiclesRemoved += 1;
+    }
+    // Identical history lines (same vehicle, kind, action, date and detail) left over from the double run.
+    const events = await TimelineEvent.find({ customer: id }).sort({ createdAt: 1, _id: 1 }).select('job kind action date detail').lean();
+    const keys = new Set();
+    for (const e of events) {
+      const key = `${e.job ?? ''}|${e.kind}|${e.action}|${e.date ? new Date(e.date).toISOString().slice(0, 10) : ''}|${e.detail ?? ''}`;
+      if (keys.has(key)) { await TimelineEvent.deleteOne({ _id: e._id }); summary.historyLinesRemoved += 1; } else keys.add(key);
+    }
+  }
+  return summary;
+}
+
+/** Deletes every imported customer, vehicle and history line (not anything added by hand) so a file can be imported fresh. */
+export async function resetImportedData() {
+  if (await ImportBatch.countDocuments({ status: 'importing' })) throw makeError(errorCodes.CONFLICT, 'An import is still running. Wait for it to finish first.', 409);
+  const imported = await Customer.find({ 'legacy.imported': true }).select('_id').lean();
+  const ids = imported.map((c) => c._id);
+  if (ids.length && await Invoice.countDocuments({ customer: { $in: ids } })) {
+    throw makeError(errorCodes.CONFLICT, 'Some imported customers already have invoices, so everything cannot be removed automatically.', 409);
+  }
+  const jobs = await Job.deleteMany({ 'legacy.imported': true });
+  const events = await TimelineEvent.deleteMany({ batch: { $exists: true, $ne: null } });
+  const customers = await Customer.deleteMany({ 'legacy.imported': true });
+  await ImportBatch.updateMany({ status: { $in: ['completed', 'failed'] } }, { $set: { status: 'undone' } });
+  return { customers: customers.deletedCount, vehicles: jobs.deletedCount, historyLines: events.deletedCount };
+}

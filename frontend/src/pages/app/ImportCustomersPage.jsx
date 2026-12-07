@@ -12,6 +12,8 @@ import {
   fetchImports,
   previewImportBatch,
   undoImportBatch,
+  removeImportDuplicates,
+  resetImportedData,
   uploadImportFile,
 } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
@@ -94,6 +96,50 @@ function RowsTable({ rows }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function CleanupPanel({ onDone }) {
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function run(action, confirmText, describe) {
+    if (!window.confirm(confirmText)) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const payload = await action();
+      setMessage(describe(payload.data));
+      onDone();
+    } catch (error) {
+      setMessage(error.message || 'The clean-up could not be completed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel__head">
+        <div>
+          <h2 className="panel__title">Clean up imported records</h2>
+          <p className="panel__meta">Only records that came from an import are touched. Customers you added by hand are never changed.</p>
+        </div>
+      </div>
+      <div className="imp-actions">
+        <button type="button" className="btn btn--outline" disabled={busy} onClick={() => run(
+          removeImportDuplicates,
+          'Remove duplicate imported customers? Customers with the same name and phone are merged into one, and repeated vehicles and history lines are removed.',
+          (d) => `Done: ${d.customersRemoved} duplicate customers, ${d.vehiclesRemoved} repeated vehicles and ${d.historyLinesRemoved} repeated history lines removed.${d.skipped ? ` ${d.skipped} were left because they already have invoices.` : ''}`,
+        )}>Remove duplicates</button>
+        <button type="button" className="btn btn--outline" disabled={busy} onClick={() => run(
+          resetImportedData,
+          'Delete ALL imported customers, vehicles and history so you can import the file again from scratch? Records added by hand are kept.',
+          (d) => `Removed ${d.customers} customers, ${d.vehicles} vehicles and ${d.historyLines} history lines. You can import the file again now.`,
+        )}>Remove all imported records</button>
+      </div>
+      {message ? <p className="app-notice" role="status">{message}</p> : null}
+    </section>
   );
 }
 
@@ -509,6 +555,7 @@ export default function ImportCustomersPage() {
       ) : null}
 
       {detailId ? <BatchDetail id={detailId} onClose={() => setDetailId(null)} onContinue={continueBatch} /> : null}
+      <CleanupPanel onDone={() => setHistoryKey((key) => key + 1)} />
       <BatchHistory refreshKey={historyKey} onOpen={setDetailId} onDeleted={removeBatch} onUndo={undoBatch} />
     </div>
   );

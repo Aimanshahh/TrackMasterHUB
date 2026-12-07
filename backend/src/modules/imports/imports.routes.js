@@ -6,6 +6,8 @@ import {
   batchActivityReportCsv,
   confirmBatch,
   undoBatch,
+  removeImportDuplicates,
+  resetImportedData,
   createBatchFromUpload,
   deleteBatch,
   getBatch,
@@ -66,6 +68,14 @@ importsRouter.post('/:id/preview', wrap(async (req, res) => {
 
 importsRouter.post('/:id/confirm', wrap(async (req, res) => {
   res.json({ data: await confirmBatch(req.params.id, req.body ?? {}, req.user, { background: req.body?.background === true }) });
+}));
+
+importsRouter.post('/cleanup/duplicates', wrap(async (req, res) => {
+  res.json({ data: await removeImportDuplicates() });
+}));
+
+importsRouter.post('/cleanup/reset', wrap(async (req, res) => {
+  res.json({ data: await resetImportedData() });
 }));
 
 importsRouter.post('/:id/undo', wrap(async (req, res) => {

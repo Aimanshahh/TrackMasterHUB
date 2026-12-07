@@ -607,6 +607,14 @@ export function undoImportBatch(id) {
   return sendJson(`/api/imports/${encodeURIComponent(id)}/undo`, 'POST', {});
 }
 
+export function removeImportDuplicates() {
+  return sendJson('/api/imports/cleanup/duplicates', 'POST', {});
+}
+
+export function resetImportedData() {
+  return sendJson('/api/imports/cleanup/reset', 'POST', {});
+}
+
 export function fetchCustomerYears({ signal } = {}) {
   return apiRequest('/api/customers/years', { signal });
 }

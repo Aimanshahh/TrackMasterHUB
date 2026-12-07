@@ -105,3 +105,25 @@ test('customers can be counted and filtered by year, and an import can be undone
   assert.equal(await Job.countDocuments({ 'legacy.batch': batch._id }), 0);
   assert.equal((await ImportBatch.findById(batch.id)).status, 'undone');
 });
+
+test('duplicate imported customers are merged, and imported data can be reset without touching hand-made records', { skip }, async () => {
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Job } = await import('../src/models/Job.js');
+  const mk = () => Customer.create({ name: 'Twice Imported', phone: '0344-1112223', owner: ctx.admin._id, legacy: { imported: true } });
+  const a = await mk();
+  const b = await mk();
+  for (const c of [a, b]) {
+    await Job.create({ customer: c._id, customerName: c.name, phone: c.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'DUP-1' }, createdBy: ctx.admin._id, legacy: { imported: true } });
+  }
+  const done = await svc.removeImportDuplicates();
+  assert.equal(done.customersRemoved, 1);
+  assert.equal(done.vehiclesRemoved, 1);
+  assert.equal(await Customer.countDocuments({ name: 'Twice Imported' }), 1);
+  assert.equal(await Job.countDocuments({ 'vehicle.registration': 'DUP-1' }), 1);
+
+  const hand = await Customer.create({ name: 'Hand Made', phone: '0300-9998887', owner: ctx.admin._id });
+  const reset = await svc.resetImportedData();
+  assert.ok(reset.customers >= 1);
+  assert.equal(await Customer.countDocuments({ 'legacy.imported': true }), 0);
+  assert.ok(await Customer.findById(hand._id));
+});
