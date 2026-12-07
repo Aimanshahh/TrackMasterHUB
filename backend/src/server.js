@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { setMongoUri, connectDatabase } from './config/db.js';
 import { backfillRegisteredAt } from './modules/customers/customers.service.js';
+import { failStaleImports } from './modules/imports/imports.service.js';
 import { startMessageSweep } from './modules/messaging/messaging.service.js';
 import { startTrackingSync } from './modules/tracking/tracking.service.js';
 
@@ -19,6 +20,9 @@ async function start() {
 
   // Older imported customers get their first-installation year filled in from their vehicles.
   backfillRegisteredAt().then((n) => { if (n) console.log(`[trackmaster-hub-api] installation year filled in for ${n} imported customers`); }).catch((error) => console.error('[trackmaster-hub-api] year backfill failed:', error.message));
+
+  // A background import dies with the server; anything still marked as running was cut off.
+  failStaleImports({ all: true }).then((n) => { if (n) console.log(`[trackmaster-hub-api] ${n} interrupted import(s) marked as stopped`); }).catch(() => {});
 
   const app = createApp();
   startTrackingSync();

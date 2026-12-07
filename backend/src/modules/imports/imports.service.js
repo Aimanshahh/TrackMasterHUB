@@ -734,6 +734,7 @@ export async function getBatchRows(id, { status, page = 1, limit = 50 } = {}) {
 
 /** Removes everything a finished import created, so the file can be imported again cleanly. */
 export async function undoBatch(id) {
+  await failStaleImports();
   const batch = await ImportBatch.findById(id).select('status');
   if (!batch) throw makeError(errorCodes.NOT_FOUND, 'No import matches that id.');
   if (batch.status === 'importing') throw makeError(errorCodes.CONFLICT, 'This import is still running. Wait for it to finish first.', 409);
@@ -791,6 +792,15 @@ export async function batchActivityReportCsv(id) {
 
 /* ------------------------------------------------------------------ clean-up tools */
 
+const STOPPED = 'The import stopped before it finished (the server restarted or the connection was lost).';
+
+/** An import that has shown no progress for 3 minutes is dead; mark it so it no longer blocks anything. */
+export async function failStaleImports({ all = false } = {}) {
+  const filter = { status: 'importing', ...(all ? {} : { updatedAt: { $lt: new Date(Date.now() - 3 * 60 * 1000) } }) };
+  const res = await ImportBatch.updateMany(filter, { $set: { status: 'failed', error: STOPPED } });
+  return res.modifiedCount ?? 0;
+}
+
 const nameKey = (name) => String(name ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 const plateOf = (job) => String(job.vehicle?.registration ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -799,6 +809,7 @@ const plateOf = (job) => String(job.vehicle?.registration ?? '').toUpperCase().r
  * keeps the first one, moves everything onto it and removes the extra copies, extra vehicles and repeated history lines.
  */
 export async function removeImportDuplicates() {
+  await failStaleImports();
   const customers = await Customer.find({ 'legacy.imported': true }).select('name phone createdAt').sort({ createdAt: 1, _id: 1 }).lean();
   const groups = new Map();
   for (const c of customers) {
@@ -852,7 +863,8 @@ export async function removeImportDuplicates() {
 
 /** Deletes every imported customer, vehicle and history line (not anything added by hand) so a file can be imported fresh. */
 export async function resetImportedData() {
-  if (await ImportBatch.countDocuments({ status: 'importing' })) throw makeError(errorCodes.CONFLICT, 'An import is still running. Wait for it to finish first.', 409);
+  await failStaleImports();
+  if (await ImportBatch.countDocuments({ status: 'importing' })) throw makeError(errorCodes.CONFLICT, 'An import is still running (it has moved in the last 3 minutes). Wait a few minutes and try again.', 409);
   const imported = await Customer.find({ 'legacy.imported': true }).select('_id').lean();
   const ids = imported.map((c) => c._id);
   if (ids.length && await Invoice.countDocuments({ customer: { $in: ids } })) {

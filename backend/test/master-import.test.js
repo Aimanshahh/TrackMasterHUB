@@ -138,3 +138,11 @@ test('older imported customers get their installation year filled in from their 
   assert.ok(await backfillRegisteredAt() >= 1);
   assert.equal(new Date((await Customer.findById(c._id)).registeredAt).getUTCFullYear(), 2023);
 });
+
+test('an import that stopped partway is marked failed so clean-up is not blocked', { skip }, async () => {
+  const { default: ImportBatch } = await import('../src/models/ImportBatch.js');
+  const b = await ImportBatch.create({ fileName: 'stuck.xlsx', fileType: 'xlsx', status: 'importing', rowCount: 1, headers: [], rows: [], createdBy: ctx.admin._id });
+  await ImportBatch.collection.updateOne({ _id: b._id }, { $set: { updatedAt: new Date(Date.now() - 10 * 60 * 1000) } });
+  await svc.resetImportedData();
+  assert.equal((await ImportBatch.findById(b._id)).status, 'undone');
+});
