@@ -683,8 +683,18 @@ export function getDeviceTelemetry(imei) {
   };
 }
 
+/** The customer-portal listing for an IMEI (the vehicle it is working on), or null when no customer portal has it. */
+export function getCustomerPortalDevice(imei) {
+  const key = normalizeDeviceId(imei);
+  if (!key) return null;
+  const device = state.devices.get(`imei:${key}`) ?? state.devices.get(`unique:${key}`);
+  if (!device) return null;
+  return { name: device.name ?? '', plate: device.plate ?? '', portalSource: device.portalSource ?? '', lastSeenAt: device.lastSeenAt ?? null, simNumber: device.simNumber ?? '' };
+}
+
 /** Test hook: replace the technician-stock cache. */
-export function __setTechnicianStockCache(devices) {
+export function __setTechnicianStockCache(devices, groups) {
+  if (groups) state.stockGroups = groups;
   state.stockDevices = new Map();
   for (const device of devices) {
     if (device.imei) state.stockDevices.set(`imei:${normalizeDeviceId(device.imei)}`, device);

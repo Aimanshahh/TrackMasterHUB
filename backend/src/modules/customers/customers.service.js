@@ -269,8 +269,31 @@ async function deleteCustomer(id) {
     throw makeError(errorCodes.CONFLICT, `This customer cannot be deleted because it has ${invoices} invoice${invoices === 1 ? '' : 's'}. Preserve the history or remove linked records first.`, 409);
   }
 
+  /* A deleted customer must not leave their jobs, history or removal records behind (for example after a test
+     sale or removal). Devices and SIMs that were fitted for those jobs go back to the technician's stock. */
+  const [{ default: Job }, { default: Device }, { default: Sim }, { default: TimelineEvent }, { default: DeviceRemoval }, { default: Certificate }, { default: Complaint }, { default: CallLog }] = await Promise.all([
+    import('../../models/Job.js'), import('../../models/Device.js'), import('../../models/Sim.js'), import('../../models/TimelineEvent.js'),
+    import('../../models/DeviceRemoval.js'), import('../../models/Certificate.js'), import('../../models/Complaint.js'), import('../../models/CallLog.js'),
+  ]);
+  const jobIds = (await Job.find({ customer: id }).select('_id').lean()).map((job) => job._id);
+  const freed = { devices: 0, sims: 0 };
+  if (jobIds.length) {
+    for (const [Model, key] of [[Device, 'devices'], [Sim, 'sims']]) {
+      const held = await Model.find({ job: { $in: jobIds } }).select('_id technician').lean();
+      for (const item of held) {
+        await Model.updateOne({ _id: item._id }, { $set: { status: item.technician ? 'assigned' : 'in_stock' }, $unset: { job: 1, installedAt: 1 } });
+        freed[key] += 1;
+      }
+    }
+    await DeviceRemoval.deleteMany({ $or: [{ job: { $in: jobIds } }, { customer: id }] });
+    await Job.deleteMany({ _id: { $in: jobIds } });
+  }
+  await TimelineEvent.deleteMany({ customer: id });
+  await Certificate.deleteMany({ customer: id });
+  await Complaint.deleteMany({ customer: id });
+  await CallLog.updateMany({ customer: id }, { $set: { customer: null } });
   await Customer.deleteOne({ _id: id });
-  return { deleted: true, id: String(id) };
+  return { deleted: true, id: String(id), jobsRemoved: jobIds.length, ...freed };
 }
 
 export { backfillRegisteredAt, customerYears, checkDuplicateCustomers, listCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer, buildFilter };

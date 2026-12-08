@@ -1,3 +1,4 @@
+import { applyStockCheck, previewStockCheck } from './stockCheck.service.js';
 import { applyShezzSync, previewShezzSync } from './shezz.service.js';
 import { cancelRemovalJob, createRemovalJob, listRemovalJobs, searchInstalledVehicles } from '../technician/removal.service.js';
 import { cancelRedoJob, createRedoJob, listRedoJobs } from '../technician/redo.service.js';
@@ -51,6 +52,14 @@ export async function postShezzSync(req, res, next) {
   try {
     return res.json({ data: await applyShezzSync(req.body ?? {}, req.user) });
   } catch (error) { next(error); }
+}
+
+export async function getStockCheck(req, res, next) {
+  try { return res.json({ data: await previewStockCheck() }); } catch (error) { next(error); }
+}
+
+export async function postStockCheck(req, res, next) {
+  try { return res.json({ data: await applyStockCheck(req.body ?? {}, req.user) }); } catch (error) { next(error); }
 }
 
 export async function postBindPortalSim(req, res, next) {

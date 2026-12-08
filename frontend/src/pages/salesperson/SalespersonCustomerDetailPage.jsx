@@ -5,7 +5,7 @@ import { formatDay, formatDayTime } from '../../app/operations.js';
 import { StatusPill } from '../../components/operations/OpsStatus.jsx';
 import ComplaintDrawer from '../../components/salesperson/ComplaintDrawer.jsx';
 import CustomerAvatar from '../../components/salesperson/CustomerAvatar.jsx';
-import RequestDrawer from '../../components/salesperson/RequestDrawer.jsx';
+import IntakeDrawer from '../../components/salesperson/IntakeDrawer.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useMyJobs } from '../../hooks/useSalesperson.js';
 import { fetchComplaints, fetchCustomer, updateCustomer } from '../../lib/api.js';
@@ -195,7 +195,7 @@ export default function SalespersonCustomerDetailPage() {
         {customer.notes ? <p className="sp-notes">{customer.notes}</p> : <p className="sp-block__meta">No notes recorded yet.</p>}
       </section>
 
-      <RequestDrawer open={requestOpen} customer={customer} onClose={() => setRequestOpen(false)} onSaved={jobs.refresh} />
+      <IntakeDrawer open={requestOpen} existing={customer} onClose={() => setRequestOpen(false)} onSaved={() => jobs.refresh()} />
       <ComplaintDrawer open={complaintOpen} customers={[customer]} defaultCustomerId={customer.id} onClose={() => setComplaintOpen(false)} onSaved={loadCustomer} />
     </div>
   );

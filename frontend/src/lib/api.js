@@ -193,6 +193,14 @@ export function fetchShezzPreview() {
   return apiRequest('/api/operations/shezz/preview');
 }
 
+export function fetchStockCheck() {
+  return apiRequest('/api/operations/stock-check');
+}
+
+export function applyStockCheck(input) {
+  return sendJson('/api/operations/stock-check', 'POST', input);
+}
+
 export function runShezzSync(mappings) {
   return sendJson('/api/operations/shezz/sync', 'POST', { mappings });
 }

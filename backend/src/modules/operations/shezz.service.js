@@ -79,7 +79,7 @@ export async function previewHandovers(rows, hasMore = false) {
       const device = existingByImei.get(imei);
       if (!validImei(imei)) invalid += 1;
       else if (!device) fresh += 1;
-      else if (device.job) fitted += 1;
+      else if (device.job || device.usedOn?.vrn) fitted += 1;
       else if (technicianId && device.technician?.toString() === technicianId) same += 1;
       else move += 1;
     }
@@ -154,7 +154,7 @@ export async function applyHandovers(rows, { mappings = {} } = {}, actor, source
           createdBy: actor?.id,
         });
         summary.created += 1;
-      } else if (device.job) {
+      } else if (device.job || device.usedOn?.vrn) {
         summary.fitted += 1;
       } else if (device.technician?.toString() === technician._id.toString() && device.status === 'assigned') {
         summary.unchanged += 1;
@@ -169,7 +169,7 @@ export async function applyHandovers(rows, { mappings = {} } = {}, actor, source
       }
 
       /* The SIM the portal has for this device, bound only where that is safe. */
-      if (row.sim && !device.job) {
+      if (row.sim && !device.job && !device.usedOn?.vrn) {
         const result = await bindPortalSim(device, technician, row.sim);
         if (result.outcome === 'bound') summary.simBound += 1;
         else if (result.detail) summary.simNotes.push(`${imei}: ${result.detail}`);
