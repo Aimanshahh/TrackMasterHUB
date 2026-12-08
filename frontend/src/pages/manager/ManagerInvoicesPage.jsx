@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import InvoiceTable from '../../components/billing/InvoiceTable.jsx';
 import MoneyStrip from '../../components/billing/MoneyStrip.jsx';
 import CustomInvoiceDrawer from '../../components/billing/CustomInvoiceDrawer.jsx';
 import AdjustmentDrawer from '../../components/billing/AdjustmentDrawer.jsx';
+import JobPaymentDrawer from '../../components/billing/JobPaymentDrawer.jsx';
 import PaymentDrawer from '../../components/billing/PaymentDrawer.jsx';
 import { INVOICE_FILTERS, PAYMENT_STATE_FILTERS } from '../../app/billing.js';
 import { useBillingSummary, useInvoices } from '../../hooks/useBilling.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
-import { createInvoiceRecord, issueInvoiceRecord, recordInvoicePayment } from '../../lib/api.js';
+import { fetchAwaitingPayment, receiveJobPaymentRecord, createInvoiceRecord, issueInvoiceRecord, recordInvoicePayment } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
 
 export default function ManagerInvoicesPage() {
@@ -21,6 +22,12 @@ export default function ManagerInvoicesPage() {
   const [notice, setNotice] = useState(null);
   const [customOpen, setCustomOpen] = useState(false);
   const [printId, setPrintId] = useState(null);
+  const [awaiting, setAwaiting] = useState([]);
+  const [payingJob, setPayingJob] = useState(null);
+  const loadAwaiting = useCallback(() => {
+    fetchAwaitingPayment().then((payload) => setAwaiting(payload.data ?? [])).catch(() => setAwaiting([]));
+  }, []);
+  useEffect(() => { loadAwaiting(); }, [loadAwaiting]);
 
   const status = filter === 'draft' ? 'draft' : '';
   const paymentState = PAYMENT_STATE_FILTERS.includes(filter) ? filter : '';
@@ -45,6 +52,17 @@ export default function ManagerInvoicesPage() {
     setNotice(`Invoice ${issued.data.invoice.reference} created for ${formatMoney(issued.data.invoice.amount)}${paid ? ' and marked as paid' : ''}.`);
   }
 
+  async function receiveForJob(jobId, input) {
+    setNotice(null);
+    const payload = await receiveJobPaymentRecord(jobId, input);
+    await Promise.all([invoices.refresh(), summary.refresh()]);
+    loadAwaiting();
+    const { invoice } = payload.data;
+    setNotice(invoice.balance > 0
+      ? `${formatMoney(input.amount)} recorded on ${invoice.reference}. ${formatMoney(invoice.balance)} still to collect.`
+      : `${formatMoney(input.amount)} recorded. ${invoice.reference} is settled.`);
+  }
+
   async function recordPayment(id, input) {
     const payload = await invoices.recordPayment(id, input);
     await summary.refresh();
@@ -63,6 +81,34 @@ export default function ManagerInvoicesPage() {
   return (
     <div className="invoices-page">
       <MoneyStrip summary={summary.data} />
+
+      {awaiting.length ? (
+        <section className="panel">
+          <div className="panel__head">
+            <div>
+              <h2 className="panel__title">Installations awaiting payment</h2>
+              <p className="panel__meta">{awaiting.length} finished {awaiting.length === 1 ? 'installation has' : 'installations have'} no invoice yet. Record the payment and the invoice is made for you.</p>
+            </div>
+          </div>
+          <div className="ledger-wrap">
+            <table className="ledger ledger--stack">
+              <thead><tr><th>Customer</th><th>Vehicle</th><th>Package</th><th>Price</th><th>Finished</th><th /></tr></thead>
+              <tbody>
+                {awaiting.map((job) => (
+                  <tr key={job.id}>
+                    <td data-label="Customer"><strong>{job.customerName}</strong><br /><small>{job.phone}</small></td>
+                    <td data-label="Vehicle">{job.registration || '—'}<br /><small>{job.vehicleLabel}</small></td>
+                    <td data-label="Package">{job.packageName || '—'}</td>
+                    <td data-label="Price">{job.quotedPrice == null ? 'Not set' : formatMoney(job.quotedPrice)}</td>
+                    <td data-label="Finished">{job.completedAt ? new Date(job.completedAt).toLocaleDateString('en-GB') : '—'}</td>
+                    <td><button type="button" className="btn btn--primary btn--small" onClick={() => setPayingJob(job)}>Record payment</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       {summary.error ? <p className="app-notice app-notice--error" role="alert">Money totals are unavailable: {summary.error}</p> : null}
       {notice ? (
@@ -140,6 +186,7 @@ export default function ManagerInvoicesPage() {
 
       <CustomInvoiceDrawer open={customOpen} onClose={() => setCustomOpen(false)} onSubmit={createCustom} />
 
+      {payingJob ? <JobPaymentDrawer job={payingJob} onClose={() => setPayingJob(null)} onSubmit={receiveForJob} /> : null}
       <PaymentDrawer
         invoice={payingInvoice}
         partial={partialPay}

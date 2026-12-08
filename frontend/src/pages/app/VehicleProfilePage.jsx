@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { engineKillLabel } from '../../app/installation.js';
 import { formatDayTime } from '../../app/operations.js';
 import { EngineKillBadge, EngineKillDrawer } from '../../components/operations/EngineKill.jsx';
+import VehicleEditDrawer from '../../components/customers/VehicleEditDrawer.jsx';
 import InstallationHistory, { ChecklistChips } from '../../components/operations/InstallationHistory.jsx';
 import { useAuth } from '../../context/auth.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
@@ -28,6 +29,7 @@ export default function VehicleProfilePage() {
 
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
   const [editing, setEditing] = useState(false);
+  const [editingVehicle, setEditingVehicle] = useState(false);
 
   const load = useCallback(async (signal) => {
     try {
@@ -48,6 +50,7 @@ export default function VehicleProfilePage() {
   if (state.status === 'error') return <p className="app-notice app-notice--error" role="alert">{state.error} <Link to={`${base}/vehicles`}>Back to vehicles</Link></p>;
 
   const { vehicle, customer, device, engineKill, engineKillHistory, legacyTimeline = [], tracking, installations, serviceJobs, certificates, installState, removal, removals = [] } = state.data;
+  const currentJob = installations.find((job) => job.id === state.data.id) ?? installations[installations.length - 1];
   const [trackLabel, trackTone] = TRACK[tracking?.status] ?? TRACK.unknown;
 
   return (
@@ -69,9 +72,20 @@ export default function VehicleProfilePage() {
         </div>
       </header>
 
+      {editingVehicle && currentJob ? (
+        <VehicleEditDrawer
+          job={currentJob}
+          onClose={() => setEditingVehicle(false)}
+          onSaved={() => { setEditingVehicle(false); load(); }}
+        />
+      ) : null}
+
       <div className="vp__grid">
         <section className="panel">
-          <div className="panel__head"><h3 className="panel__title">Vehicle</h3></div>
+          <div className="panel__head">
+            <h3 className="panel__title">Vehicle</h3>
+            {currentJob ? <button type="button" className="btn btn--outline btn--small" onClick={() => setEditingVehicle(true)}>Edit vehicle details</button> : null}
+          </div>
           <div className="panel__body vp-facts">
             <Fact label="Engine number">{vehicle.engineNo}</Fact>
             <Fact label="Chassis number">{vehicle.chassisNo}</Fact>

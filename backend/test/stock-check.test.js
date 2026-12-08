@@ -131,3 +131,27 @@ test('fetching from Shezz tags a device already on a vehicle with that VRN inste
   assert.equal(tagged.status, 'installed');
   assert.equal(tagged.usedOn.vrn, 'HDB77');
 });
+
+test('a finished installation can be billed and paid in one step by the manager', { skip }, async () => {
+  const { default: Job } = await import('../src/models/Job.js');
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Invoice } = await import('../src/models/Invoice.js');
+  const { listAwaitingPayment, receiveJobPayment } = await import('../src/modules/billing/billing.service.js');
+
+  const customer = await Customer.create({ name: 'Pays Later', phone: '0300-5550123', owner: ctx.admin._id });
+  const job = await Job.create({ customer: customer._id, customerName: customer.name, phone: customer.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'PAY-1' }, quotedPrice: 12000, packageKey: 'basic', completedAt: new Date(), createdBy: ctx.admin._id });
+  const legacy = await Job.create({ customer: customer._id, customerName: customer.name, phone: customer.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'OLD-9' }, createdBy: ctx.admin._id, legacy: { imported: true } });
+
+  let waiting = await listAwaitingPayment();
+  assert.ok(waiting.some((row) => row.id === String(job._id) && row.quotedPrice === 12000));
+  assert.ok(!waiting.some((row) => row.id === String(legacy._id)));
+
+  const out = await receiveJobPayment(String(job._id), { amount: 5000, method: 'cash' }, { id: ctx.admin._id.toString(), role: 'manager' });
+  assert.equal(out.invoice.amount, 12000);
+  assert.equal(out.invoice.balance, 7000);
+  assert.equal(out.payment.amount, 5000);
+  assert.equal(await Invoice.countDocuments({ job: job._id }), 1);
+
+  waiting = await listAwaitingPayment();
+  assert.ok(!waiting.some((row) => row.id === String(job._id)));
+});

@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import {
   getAdjustment,
+  getAwaitingPayment,
+  postJobPayment,
   getInvoice,
   getInvoicePayments,
   getInvoices,
@@ -28,6 +30,8 @@ const billingDesk = requireRole('admin', 'manager');
 billingRouter.get('/summary', billingDesk, getSummary);
 billingRouter.get('/series', billingDesk, getSeries);
 
+billingRouter.get('/awaiting-payment', billingDesk, getAwaitingPayment);
+billingRouter.post('/jobs/:jobId/payment', billingDesk, postJobPayment);
 billingRouter.get('/invoices', billingDesk, getInvoices);
 billingRouter.post('/invoices', billingDesk, postInvoice);
 billingRouter.get('/invoices/:id', billingDesk, getInvoice);
