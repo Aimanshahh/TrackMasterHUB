@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useTechnicians } from '../../hooks/useOperations.js';
-import { cancelRemovalJobRecord, fetchRemovalJobs, logRemovalJob, searchRemovalVehicles } from '../../lib/api.js';
+import { useAuth } from '../../context/auth.js';
+import { undoRemovalJobRecord, cancelRemovalJobRecord, fetchRemovalJobs, logRemovalJob, searchRemovalVehicles } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
 
 const TONE = { completed: 'done', cancelled: 'muted', assigned: 'active', scheduled: 'active', in_progress: 'active', unassigned: 'idle' };
@@ -116,6 +117,7 @@ export default function OperationsRemovalsPage() {
   useDocumentTitle('Removals');
   const [state, setState] = useState({ status: 'loading', rows: [], error: null });
   const [logging, setLogging] = useState(false);
+  const { user } = useAuth();
 
   const load = useCallback(() => {
     fetchRemovalJobs()
@@ -126,6 +128,12 @@ export default function OperationsRemovalsPage() {
 
   async function cancel(row) {
     try { await cancelRemovalJobRecord(row.id); load(); } catch (error) { setState((current) => ({ ...current, error: error.message })); }
+  }
+
+  async function undo(row) {
+    const ok = window.confirm(`Undo this removal of ${row.registration}? The device and SIM go back on the vehicle and the removal and the technician's removal pay are deleted. The customer and the installation are not changed.`);
+    if (!ok) return;
+    try { await undoRemovalJobRecord(row.id); load(); } catch (error) { setState((current) => ({ ...current, error: error.message })); }
   }
 
   return (
@@ -152,7 +160,7 @@ export default function OperationsRemovalsPage() {
                 <span>{row.technician?.name ?? '—'}</span>
                 <span className="ops-cell-stack"><span className="ops-status" data-tone={TONE[row.status] ?? 'idle'}>{row.status === 'completed' ? 'Removed, in stock' : row.statusLabel}</span>{row.completedAt ? <small>{formatDateTime(row.completedAt)}</small> : null}</span>
                 <span className="ops-cell-muted">{formatDateTime(row.loggedAt)}</span>
-                <span className="ops-row-action">{['completed', 'cancelled'].includes(row.status) ? null : <button type="button" className="ops-link" onClick={() => cancel(row)}>Cancel</button>}</span>
+                <span className="ops-row-action">{['completed', 'cancelled'].includes(row.status) ? null : <button type="button" className="ops-link" onClick={() => cancel(row)}>Cancel</button>}{user?.role === 'admin' && ['completed', 'cancelled'].includes(row.status) ? <button type="button" className="ops-link" onClick={() => undo(row)}>Undo removal</button> : null}</span>
               </div>
             ))}
           </div>

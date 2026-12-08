@@ -52,6 +52,7 @@ import {
   getRemovals,
   postRemoval,
   postRemovalCancel,
+  postRemovalReverse,
 } from './desk.controller.js';
 
 export const operationsRouter = Router();
@@ -113,6 +114,7 @@ operationsRouter.get('/removals/vehicles', deskOnly, getRemovalVehicles);
 operationsRouter.get('/removals', deskOnly, getRemovals);
 operationsRouter.post('/removals', deskOnly, postRemoval);
 operationsRouter.post('/removals/:id/cancel', deskOnly, postRemovalCancel);
+operationsRouter.post('/removals/:id/undo', requireRole('admin'), postRemovalReverse);
 operationsRouter.get('/redos', deskOnly, getRedos);
 operationsRouter.post('/redos', deskOnly, postRedo);
 operationsRouter.post('/redos/:id/cancel', deskOnly, postRedoCancel);

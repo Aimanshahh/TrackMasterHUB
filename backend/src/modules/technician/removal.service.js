@@ -146,6 +146,60 @@ export async function cancelRemovalJob(id, actor) {
   return removalJobRow(job);
 }
 
+/**
+ * Undoes a removal that should not have happened (a test, or a mistake): the device and SIM go back on the
+ * vehicle they came off, the removal record and the technician's removal earning are deleted, and the
+ * removal job disappears. Nothing about the customer or the installation changes.
+ */
+export async function reverseRemovalJob(id, actor) {
+  if (!mongoose.isValidObjectId(String(id))) throw makeError(errorCodes.NOT_FOUND, 'No removal matches that id.', 404);
+  const removalJob = await Job.findById(id);
+  if (!removalJob || removalJob.requestType !== 'removal') throw makeError(errorCodes.NOT_FOUND, 'No removal matches that id.', 404);
+
+  const removal = await DeviceRemoval.findOne({ removalJob: removalJob._id });
+  const result = { restored: false, imei: '', registration: '' };
+
+  if (removal) {
+    const install = await Job.findById(removal.job);
+    result.imei = removal.imei;
+    result.registration = removal.registration ?? '';
+    if (install) {
+      const device = await Device.findOne({ imei: removal.imei });
+      if (device) {
+        device.job = install._id;
+        device.status = 'installed';
+        device.installedAt = install.completedAt ?? device.installedAt;
+        if (install.technician) device.technician = install.technician;
+        await device.save();
+      }
+      if (removal.simNumber) {
+        const sim = await Sim.findOne({ number: removal.simNumber });
+        if (sim) {
+          sim.job = install._id;
+          sim.status = 'installed';
+          sim.installedAt = install.completedAt ?? sim.installedAt;
+          if (install.technician) sim.technician = install.technician;
+          await sim.save();
+        }
+      }
+      await Job.updateOne({ _id: install._id }, { $unset: { deviceRemoval: 1 } });
+      result.restored = true;
+    }
+    await DeviceRemoval.deleteOne({ _id: removal._id });
+  }
+
+  await TechnicianEarning.deleteMany({ job: removalJob._id, type: 'removal' });
+  await Job.deleteOne({ _id: removalJob._id });
+  await recordActivity({
+    actor: actor.id,
+    type: 'job.status_changed',
+    label: `Removal undone · ${result.registration || removalJob.vehicle?.registration || ''}`,
+    description: `${nameOf(actor)} undid a removal${result.imei ? ` of ${result.imei}` : ''}; the device is back on the vehicle.`,
+    recordId: removalJob.customer,
+  });
+  return result;
+}
+
 /* ---------------------------------------------- Technician: confirm removal */
 
 /**

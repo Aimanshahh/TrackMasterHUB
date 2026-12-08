@@ -5,6 +5,8 @@ import Sim from '../../models/Sim.js';
 import Device from '../../models/Device.js';
 import Technician from '../../models/Technician.js';
 import { bindPortalSim } from './simBinding.js';
+import { refreshPortals } from '../technician/portalCheck.js';
+import { getCustomerPortalDevice } from '../tracking/tracking.service.js';
 import { matchTechnician, normalizeName } from '../../utils/technicianMatch.js';
 
 const FETCH_LIMIT = 2000;
@@ -61,6 +63,7 @@ export async function previewShezzSync() {
 
 /** Preview for any source that can say which technician holds which IMEI. */
 export async function previewHandovers(rows, hasMore = false) {
+  await refreshPortals();
   const handovers = latestPerImei(rows);
   const technicians = await Technician.find({ active: true }).sort({ name: 1 });
   const existing = await Device.find({ imei: { $in: handovers.map((row) => String(row.imei).trim()) } }).select('imei technician job');
@@ -74,10 +77,12 @@ export async function previewHandovers(rows, hasMore = false) {
     let same = 0;
     let fitted = 0;
     let invalid = 0;
+    let onVehicle = 0;
     for (const row of group.rows) {
       const imei = String(row.imei).trim();
       const device = existingByImei.get(imei);
       if (!validImei(imei)) invalid += 1;
+      else if (!device?.job && getCustomerPortalDevice(imei)) onVehicle += 1;
       else if (!device) fresh += 1;
       else if (device.job || device.usedOn?.vrn) fitted += 1;
       else if (technicianId && device.technician?.toString() === technicianId) same += 1;
@@ -91,6 +96,7 @@ export async function previewHandovers(rows, hasMore = false) {
       toReassign: move,
       alreadyThere: same,
       fitted,
+      onVehicle,
       invalid,
       match: match.technician ? { technicianId, name: match.technician.name, how: match.how } : null,
     };
@@ -115,10 +121,11 @@ export async function applyShezzSync({ mappings = {} } = {}, actor) {
 }
 
 export async function applyHandovers(rows, { mappings = {} } = {}, actor, sourceLabel = 'Shezz Traders') {
+  await refreshPortals();
   const technicians = await Technician.find({ active: true });
   const byId = new Map(technicians.map((t) => [t._id.toString(), t]));
 
-  const summary = { created: 0, reassigned: 0, unchanged: 0, fitted: 0, invalid: 0, skippedNames: [], simBound: 0, simNotes: [] };
+  const summary = { created: 0, reassigned: 0, unchanged: 0, fitted: 0, invalid: 0, skippedNames: [], simBound: 0, simNotes: [], usedOnVehicle: 0 };
 
   for (const group of groupByRecipient(latestPerImei(rows))) {
     let technician = null;
@@ -166,6 +173,17 @@ export async function applyHandovers(rows, { mappings = {} } = {}, actor, source
           await Sim.updateOne({ number: device.simNumber, job: { $in: [null, undefined] } }, { $set: { technician: technician._id, status: 'assigned' } });
         }
         summary.reassigned += 1;
+      }
+
+      /* A device the portal already shows working on a customer's vehicle is not stock: tag it with that VRN. */
+      if (!device.job && !device.usedOn?.vrn) {
+        const live = getCustomerPortalDevice(imei);
+        if (live) {
+          device.status = 'installed';
+          device.usedOn = { vrn: live.plate || live.name, portalSource: live.portalSource, markedAt: new Date() };
+          await device.save();
+          summary.usedOnVehicle += 1;
+        }
       }
 
       /* The SIM the portal has for this device, bound only where that is safe. */

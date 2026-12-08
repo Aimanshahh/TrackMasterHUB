@@ -1,6 +1,6 @@
 import { applyStockCheck, previewStockCheck } from './stockCheck.service.js';
 import { applyShezzSync, previewShezzSync } from './shezz.service.js';
-import { cancelRemovalJob, createRemovalJob, listRemovalJobs, searchInstalledVehicles } from '../technician/removal.service.js';
+import { reverseRemovalJob, cancelRemovalJob, createRemovalJob, listRemovalJobs, searchInstalledVehicles } from '../technician/removal.service.js';
 import { cancelRedoJob, createRedoJob, listRedoJobs } from '../technician/redo.service.js';
 import { bindSimFromPortal } from './stockPortal.service.js';
 import { getCustomerProfile, searchCustomers } from './customers.service.js';
@@ -79,6 +79,9 @@ export async function postRemoval(req, res, next) {
 }
 export async function postRemovalCancel(req, res, next) {
   try { return res.json({ data: await cancelRemovalJob(req.params.id, req.user) }); } catch (error) { next(error); }
+}
+export async function postRemovalReverse(req, res, next) {
+  try { return res.json({ data: await reverseRemovalJob(req.params.id, req.user) }); } catch (error) { next(error); }
 }
 export async function getRedos(req, res, next) {
   try { return res.json({ data: await listRedoJobs() }); } catch (error) { next(error); }

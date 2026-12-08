@@ -768,6 +768,10 @@ export function logRemovalJob(input) {
   return sendJson('/api/operations/removals', 'POST', input);
 }
 
+export function undoRemovalJobRecord(id) {
+  return sendJson(`/api/operations/removals/${encodeURIComponent(id)}/undo`, 'POST', {});
+}
+
 export function cancelRemovalJobRecord(id) {
   return sendJson(`/api/operations/removals/${encodeURIComponent(id)}/cancel`, 'POST', {});
 }

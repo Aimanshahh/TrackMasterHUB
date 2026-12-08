@@ -324,7 +324,7 @@ export default function InventoryPanel() {
                   </span>
                   <span className="ops-cell-stack">
                     <StockStatus status={device.status} />
-                    <small className="ops-cell-muted">{device.job ? 'Fitted to a job' : device.technician?.name || 'Station stock'}</small>
+                    <small className="ops-cell-muted">{device.job ? 'Fitted to a job' : device.usedOnVrn ? `Used on ${device.usedOnVrn}` : device.technician?.name || 'Station stock'}</small>
                   </span>
                   <span className="ops-cell-stack">
                     <span className="ops-mono">{device.simNumber || <span className="ops-cell-muted">Not paired</span>}</span>
