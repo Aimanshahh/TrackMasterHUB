@@ -51,6 +51,15 @@ const deviceSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Job',
     },
+    /**
+     * Set when the tracking portal shows this device already working on a customer's vehicle (before or outside the Hub).
+     * Such a device counts as installed, not as technician stock, even though no Hub job fitted it.
+     */
+    usedOn: {
+      vrn: { type: String, trim: true, maxlength: 40, default: '' },
+      portalSource: { type: String, trim: true, maxlength: 60, default: '' },
+      markedAt: { type: Date },
+    },
     /** The SIM fitted with this device, recorded when the technician installs it. */
     simNumber: {
       type: String,
@@ -92,6 +101,7 @@ deviceSchema.methods.toApiJson = function () {
     technician: this.technician,
     job: this.job?.toString(),
     simNumber: this.simNumber ?? '',
+    usedOnVrn: this.usedOn?.vrn ?? '',
     configured: Boolean(this.configured),
     configuredAt: this.configuredAt?.toISOString?.() ?? null,
     configuredByName: this.configuredByName ?? '',

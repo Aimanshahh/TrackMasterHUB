@@ -72,7 +72,7 @@ function quoteStateFor(vehicle, packageRows) {
  * installation, pushes the vehicle request straight into the operations queue.
  * The owner is assigned by the backend from the session, never from this form.
  */
-export default function IntakeDrawer({ open, onClose, onSaved }) {
+export default function IntakeDrawer({ open, onClose, onSaved, existing = null }) {
   const packages = usePackages();
   const [form, setForm] = useState(emptyForm);
   const [vehicles, setVehicles] = useState(() => [newVehicle()]);
@@ -94,15 +94,16 @@ export default function IntakeDrawer({ open, onClose, onSaved }) {
 
   useEffect(() => {
     if (open) {
-      setForm(emptyForm);
+      setForm(existing ? { ...emptyForm, name: existing.name ?? '', phone: existing.phone ?? '' } : emptyForm);
       setVehicles([newVehicle()]);
-      setSavedCustomer(null);
+      // Adding a vehicle to a customer who is already in the portfolio: no new customer is created.
+      setSavedCustomer(existing ?? null);
       setError(null);
       setNotice(null);
       setDuplicates([]);
       setConfirmedNew(false);
     }
-  }, [open]);
+  }, [open, existing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open) return null;
 
@@ -290,9 +291,9 @@ export default function IntakeDrawer({ open, onClose, onSaved }) {
     setNotice(
       `Customer saved and ${sent} installation${sent === 1 ? '' : 's'} added to the operations queue.${awaitingApproval ? ` ${awaitingApproval} ${awaitingApproval === 1 ? 'is' : 'are'} waiting for the admin to approve the price.` : ''}`,
     );
-    setForm(emptyForm);
+    setForm(existing ? { ...emptyForm, name: existing.name ?? '', phone: existing.phone ?? '' } : emptyForm);
     setVehicles([newVehicle()]);
-    setSavedCustomer(null);
+    setSavedCustomer(existing ?? null);
     setSaving(false);
   }
 
@@ -302,14 +303,15 @@ export default function IntakeDrawer({ open, onClose, onSaved }) {
       <section className="drawer" role="dialog" aria-modal="true" aria-labelledby="intake-title">
         <header className="drawer__head">
           <div>
-            <p className="drawer__eyebrow">New customer</p>
-            <h2 className="drawer__title" id="intake-title">Add to your portfolio</h2>
+            <p className="drawer__eyebrow">{existing ? 'New installation' : 'New customer'}</p>
+            <h2 className="drawer__title" id="intake-title">{existing ? `Sale for ${existing.name}` : 'Add to your portfolio'}</h2>
             <p className="drawer__subtitle">You are recorded as the owner. Installations go straight to the operations desk.</p>
           </div>
           <button type="button" className="drawer__close" onClick={onClose} aria-label="Close">×</button>
         </header>
 
         <form className="drawer__form" onSubmit={submit}>
+          {existing ? null : (
           <fieldset className="field-choice">
             <legend className="field__label">Request type</legend>
             <div className="segmented" role="radiogroup" aria-label="Request type">
@@ -331,7 +333,10 @@ export default function IntakeDrawer({ open, onClose, onSaved }) {
               ))}
             </div>
           </fieldset>
+          )}
 
+          {existing ? <p className="field__hint">Customer: <strong>{existing.name}</strong>{existing.phone ? ` · ${existing.phone}` : ''}</p> : (
+          <>
           <div className="drawer__section-label">Customer</div>
           <div className="field-grid">
             <label className="field field--full">
@@ -379,6 +384,9 @@ export default function IntakeDrawer({ open, onClose, onSaved }) {
               </select>
             </label>
           </div>
+
+          </>
+          )}
 
           {isInstallation ? (
             <>

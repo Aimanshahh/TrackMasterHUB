@@ -84,6 +84,7 @@ export default function ShezzSyncDrawer({ onClose, onDone, source = 'shezz' }) {
                 <li><strong>{result.reassigned}</strong> moved to a different technician</li>
                 <li><strong>{result.unchanged}</strong> already correct</li>
                 {result.simBound ? <li><strong>{result.simBound}</strong> SIM numbers paired with their device (not marked configured)</li> : null}
+                {result.usedOnVehicle ? <li><strong>{result.usedOnVehicle}</strong> devices tagged as already used on a vehicle (the portal shows them on that VRN) and kept out of stock</li> : null}
                 {result.fitted ? <li><strong>{result.fitted}</strong> left alone because they are fitted to a job</li> : null}
                 {result.invalid ? <li><strong>{result.invalid}</strong> skipped, IMEI not valid</li> : null}
                 {(result.simNotes ?? []).map((note) => <li key={note}>{note}</li>)}
@@ -128,6 +129,7 @@ export default function ShezzSyncDrawer({ onClose, onDone, source = 'shezz' }) {
                           <td data-label="Will happen">
                             {group.newDevices} new{group.toReassign ? `, ${group.toReassign} to move` : ''}
                             {group.fitted ? <small className="shezz-how">{group.fitted} fitted, untouched</small> : null}
+                            {group.onVehicle ? <small className="shezz-how">{group.onVehicle} already on a vehicle (will be tagged with the VRN)</small> : null}
                           </td>
                         </tr>
                       ))}
