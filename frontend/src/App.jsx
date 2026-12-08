@@ -126,6 +126,8 @@ export default function App() {
             <Route path="sales" element={<SalesPage />} />
             <Route path="quotations" element={<QuotationsPage customerLink={(id) => `/admin/customers/${id}`} />} />
             <Route path="operations" element={<OperationsPage />} />
+            <Route path="removals" element={<OperationsRemovalsPage />} />
+            <Route path="inventory" element={<OperationsInventoryPage />} />
             <Route path="pending-installations" element={<PendingInstallationsPage />} />
             <Route path="vehicles" element={<VehicleRecordsPage />} />
             <Route path="vehicles/:id" element={<VehicleProfilePage />} />
