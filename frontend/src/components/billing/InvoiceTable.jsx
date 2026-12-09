@@ -52,6 +52,7 @@ export default function InvoiceTable({
   onPay,
   onCredit,
   onRefund,
+  onDelete,
   customerPath,
   emptyMessage = 'No invoices yet.',
 }) {
@@ -162,6 +163,11 @@ export default function InvoiceTable({
                     <span className="ledger__closed">Settled</span>
                   ) : null}
                   {invoice.status === 'cancelled' ? <span className="ledger__closed">—</span> : null}
+                  {onDelete ? (
+                    <button type="button" className="btn btn--outline btn--small btn--danger" disabled={busy} onClick={() => onDelete(invoice)}>
+                      Delete
+                    </button>
+                  ) : null}
                 </td>
               </tr>
             );

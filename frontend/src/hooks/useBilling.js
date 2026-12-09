@@ -8,6 +8,7 @@ import {
   fetchInvoices,
   fetchPayments,
   issueInvoiceRecord,
+  deleteInvoiceRecord,
   recordInvoicePayment,
 } from '../lib/api.js';
 
@@ -130,7 +131,19 @@ export function useInvoices({ q = '', status = '', paymentState = '' } = {}) {
     }
   }, []);
 
-  return { ...state, refresh: load, issue, recordPayment };
+  const remove = useCallback(async (id) => {
+    setState((previous) => ({ ...previous, busyId: id, error: null }));
+    try {
+      const payload = await deleteInvoiceRecord(id);
+      setState((previous) => ({ ...previous, busyId: null, rows: previous.rows.filter((row) => row.id !== id) }));
+      return payload.data;
+    } catch (error) {
+      setState((previous) => ({ ...previous, busyId: null, error: error.message }));
+      throw error;
+    }
+  }, []);
+
+  return { ...state, refresh: load, issue, recordPayment, remove };
 }
 
 export function usePayments({ q = '', method = '', from = '', to = '' } = {}) {

@@ -504,6 +504,10 @@ export function issueInvoiceRecord(id) {
   return apiRequest(`/api/billing/invoices/${encodeURIComponent(id)}/issue`, { method: 'POST' });
 }
 
+export function deleteInvoiceRecord(id, reason) {
+  return sendJson(`/api/billing/invoices/${encodeURIComponent(id)}`, 'DELETE', { reason });
+}
+
 export function cancelInvoiceRecord(id, reason) {
   return sendJson(`/api/billing/invoices/${encodeURIComponent(id)}/cancel`, 'POST', { reason });
 }

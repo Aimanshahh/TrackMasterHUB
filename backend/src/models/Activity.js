@@ -26,6 +26,7 @@ const activitySchema = new mongoose.Schema(
         'invoice.created',
         'invoice.issued',
         'invoice.cancelled',
+        'invoice.deleted',
         'payment.recorded',
         'credit_note.issued',
         'refund.recorded',

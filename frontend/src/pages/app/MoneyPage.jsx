@@ -35,6 +35,16 @@ export default function MoneyPage() {
     setNotice(`Invoice ${updated.reference} issued.`);
   }
 
+  async function removeInvoice(invoice) {
+    const paid = invoice.paidAmount > 0 ? ` It has ${formatMoney(invoice.paidAmount)} of payments recorded, and those are removed with it.` : '';
+    if (!window.confirm(`Delete invoice ${invoice.reference} for ${invoice.customer?.name ?? invoice.customerName ?? 'this customer'}?${paid} This cannot be undone.`)) return;
+    try {
+      await invoices.remove(invoice.id);
+      await Promise.all([summary.refresh(), payments.refresh()]);
+      setNotice(`Invoice ${invoice.reference} deleted.`);
+    } catch { /* the table shows the error */ }
+  }
+
   async function recordPayment(id, input) {
     const payload = await invoices.recordPayment(id, input);
     await summary.refresh();
@@ -103,6 +113,7 @@ export default function MoneyPage() {
             invoices={invoices.rows.map((invoice) => ({ ...invoice }))}
             busyId={invoices.busyId}
             onIssue={issue}
+            onDelete={removeInvoice}
             onPay={(invoice) => setPayingInvoice(invoice)}
             onCredit={(invoice) => setAdjusting({ invoice, kind: 'credit_note' })}
             onRefund={(invoice) => setAdjusting({ invoice, kind: 'refund' })}

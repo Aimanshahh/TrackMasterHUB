@@ -1,4 +1,5 @@
 import {
+  deleteInvoice,
   listAwaitingPayment,
   receiveJobPayment,
   cancelInvoice,
@@ -56,6 +57,12 @@ async function postCancelInvoice(req, res, next) {
   try {
     const invoice = await cancelInvoice(req.params.id, req.body ?? {}, req.user);
     return res.json({ data: { invoice } });
+  } catch (error) { next(error); }
+}
+
+async function removeInvoice(req, res, next) {
+  try {
+    return res.json({ data: await deleteInvoice(req.params.id, req.body ?? {}, req.user) });
   } catch (error) { next(error); }
 }
 
@@ -117,6 +124,7 @@ async function getSeries(req, res, next) {
 }
 
 export {
+  removeInvoice,
   getAwaitingPayment,
   postJobPayment,
   getInvoices,

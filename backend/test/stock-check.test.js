@@ -156,4 +156,10 @@ test('a finished installation can be billed and paid in one step by the manager'
 
   waiting = await listAwaitingPayment();
   assert.ok(!waiting.some((row) => row.id === String(job._id)));
+
+  const { deleteInvoice } = await import('../src/modules/billing/billing.service.js');
+  const gone = await deleteInvoice(out.invoice.id, { reason: 'entered twice' }, { id: ctx.admin._id.toString(), role: 'manager' });
+  assert.equal(gone.payments, 1);
+  assert.equal(await Invoice.countDocuments({ job: job._id }), 0);
+  assert.ok((await listAwaitingPayment()).some((row) => row.id === String(job._id)));
 });
