@@ -11,6 +11,7 @@ import {
   getSeries,
   getSummary,
   postCancelInvoice,
+  removeInvoice,
   postCreditNote,
   postInvoice,
   postIssueInvoice,
@@ -36,6 +37,7 @@ billingRouter.get('/invoices', billingDesk, getInvoices);
 billingRouter.post('/invoices', billingDesk, postInvoice);
 billingRouter.get('/invoices/:id', billingDesk, getInvoice);
 billingRouter.post('/invoices/:id/issue', billingDesk, postIssueInvoice);
+billingRouter.delete('/invoices/:id', billingDesk, removeInvoice);
 billingRouter.post('/invoices/:id/cancel', billingDesk, postCancelInvoice);
 billingRouter.get('/invoices/:id/payments', billingDesk, getInvoicePayments);
 

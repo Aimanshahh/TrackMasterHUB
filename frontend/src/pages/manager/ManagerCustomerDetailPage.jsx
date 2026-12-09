@@ -7,7 +7,7 @@ import AmcPaymentDrawer from '../../components/billing/AmcPaymentDrawer.jsx';
 import CustomerAccountView from '../../components/customers/CustomerAccountView.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useManagerCustomer } from '../../hooks/useManager.js';
-import { issueInvoiceRecord, recordInvoicePayment, recordAmcPayment } from '../../lib/api.js';
+import { deleteInvoiceRecord, issueInvoiceRecord, recordInvoicePayment, recordAmcPayment } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
 
 export default function ManagerCustomerDetailPage() {
@@ -33,6 +33,23 @@ export default function ManagerCustomerDetailPage() {
       setNotice(`Invoice ${payload.data.invoice.reference} issued. Payments can now be recorded against it.`);
     } catch (error_) {
       setError(error_.message || 'The invoice could not be issued.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function removeInvoice(invoice) {
+    const paid = invoice.paidAmount > 0 ? ` It has ${formatMoney(invoice.paidAmount)} of payments recorded, and those are removed with it.` : '';
+    if (!window.confirm(`Delete invoice ${invoice.reference}?${paid} This cannot be undone.`)) return;
+    setBusyId(invoice.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await deleteInvoiceRecord(invoice.id);
+      await profile.refresh();
+      setNotice(`Invoice ${invoice.reference} deleted.`);
+    } catch (error_) {
+      setError(error_.message || 'The invoice could not be deleted.');
     } finally {
       setBusyId(null);
     }
@@ -85,6 +102,7 @@ export default function ManagerCustomerDetailPage() {
         saving={profile.saving}
         onSaveBriefing={profile.saveBriefing}
         onIssueInvoice={issue}
+        onDeleteInvoice={removeInvoice}
         onPayInvoice={(invoice) => setPayingInvoice(invoice)}
         onRecordAmcPayment={() => setAmcPaymentOpen(true)}
         onCreditInvoice={(invoice) => setAdjusting({ invoice, kind: 'credit_note' })}

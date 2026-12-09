@@ -42,6 +42,17 @@ export default function ManagerInvoicesPage() {
     setNotice(`Invoice ${updated.reference} issued${updated.dueDate ? `, due ${new Date(updated.dueDate).toLocaleDateString('en-GB')}` : ''}.`);
   }
 
+  async function removeInvoice(invoice) {
+    const paid = invoice.paidAmount > 0 ? ` It has ${formatMoney(invoice.paidAmount)} of payments recorded, and those are removed with it.` : '';
+    if (!window.confirm(`Delete invoice ${invoice.reference} for ${invoice.customer?.name ?? invoice.customerName ?? 'this customer'}?${paid} This cannot be undone.`)) return;
+    setNotice(null);
+    try {
+      await invoices.remove(invoice.id);
+      await Promise.all([summary.refresh(), loadAwaiting()]);
+      setNotice(`Invoice ${invoice.reference} deleted.`);
+    } catch { /* the table shows the error */ }
+  }
+
   async function createCustom(input, paid) {
     setNotice(null);
     const created = await createInvoiceRecord(input);
@@ -167,6 +178,7 @@ export default function ManagerInvoicesPage() {
             invoices={invoices.rows}
             busyId={invoices.busyId}
             onIssue={issue}
+            onDelete={removeInvoice}
             onPay={(invoice, partial) => { setPartialPay(partial); setPayingInvoice(invoice); }}
             onCredit={(invoice) => setAdjusting({ invoice, kind: 'credit_note' })}
             onRefund={(invoice) => setAdjusting({ invoice, kind: 'refund' })}

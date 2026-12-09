@@ -300,3 +300,6 @@ main:focus {
     transition-duration: 0.01ms !important;
   }
 }
+
+.btn--danger { color: #b3261e; border-color: currentColor; }
+.btn--danger:hover:not(:disabled) { background: rgba(179, 38, 30, 0.08); }

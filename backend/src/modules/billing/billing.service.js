@@ -3,6 +3,7 @@ import Invoice, { INVOICE_STATUSES } from '../../models/Invoice.js';
 import Job from '../../models/Job.js';
 import Customer, { phoneKeysOf } from '../../models/Customer.js';
 import InvoiceAdjustment from '../../models/InvoiceAdjustment.js';
+import RefundRequest from '../../models/RefundRequest.js';
 import Payment, { PAYMENT_METHODS, paymentMethodLabels } from '../../models/Payment.js';
 import { invoiceFigures, paymentStateOf, round2 as roundMoney } from '../../utils/invoiceMath.js';
 import { packageCatalog } from '../../models/Package.js';
@@ -255,6 +256,34 @@ async function cancelInvoice(id, input, actor) {
   });
 
   return (await Invoice.findById(invoice._id).populate('customer', 'name phone').populate('job', 'reference status')).toApiJson();
+}
+
+/**
+ * Permanently removes an invoice together with the payments, credit notes and refund requests recorded
+ * against it. The removal itself is written to the activity log with the figures, so the trail survives.
+ */
+async function deleteInvoice(id, input, actor) {
+  const invoice = await Invoice.findById(id);
+  if (!invoice) throw makeError(errorCodes.NOT_FOUND, 'No invoice matches that id.');
+
+  const payments = await Payment.find({ invoice: invoice._id });
+  const removed = {
+    payments: payments.length,
+    adjustments: (await InvoiceAdjustment.deleteMany({ invoice: invoice._id })).deletedCount ?? 0,
+    refunds: (await RefundRequest.deleteMany({ invoice: invoice._id })).deletedCount ?? 0,
+  };
+  await Payment.deleteMany({ invoice: invoice._id });
+  await Invoice.deleteOne({ _id: invoice._id });
+
+  const received = round2(payments.reduce((sum, row) => sum + (row.amount ?? 0), 0));
+  await Activity.create({
+    actor: actor.id,
+    type: 'invoice.deleted',
+    label: `Invoice ${invoice.reference} deleted`,
+    description: `${invoice.customerName} · billed ${money(invoice.amount)}, ${money(received)} received across ${removed.payments} payment(s) removed with it. ${String(input?.reason ?? '').trim().slice(0, 300)}`.trim(),
+  });
+
+  return { id: String(invoice._id), reference: invoice.reference, ...removed };
 }
 
 /* ------------------------------------------------------------------ payments */
@@ -800,6 +829,7 @@ async function receiveJobPayment(jobId, input, actor) {
 }
 
 export {
+  deleteInvoice,
   listAwaitingPayment,
   receiveJobPayment,
   listInvoices,

@@ -37,6 +37,7 @@ export default function CustomerAccountView({
   saving = false,
   onSaveBriefing,
   onIssueInvoice,
+  onDeleteInvoice,
   onPayInvoice,
   onCreditInvoice,
   onRefundInvoice,
@@ -370,6 +371,7 @@ export default function CustomerAccountView({
           invoices={invoices}
           busyId={busyInvoiceId}
           onIssue={onIssueInvoice}
+          onDelete={onDeleteInvoice}
           onPay={onPayInvoice}
           onCredit={onCreditInvoice}
           onRefund={onRefundInvoice}
