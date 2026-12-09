@@ -40,7 +40,7 @@ const historySchema = new mongoose.Schema(
     // Who did it, kept as text so the history still reads correctly if the account is later renamed.
     byName: { type: String, trim: true, maxlength: 120 },
     // What kind of entry this is. `data` carries the checklist or engine-kill change it recorded.
-    kind: { type: String, enum: ['status', 'details', 'checklist', 'engine_kill'], default: 'status' },
+    kind: { type: String, enum: ['status', 'details', 'checklist', 'engine_kill', 'package_update'], default: 'status' },
     data: { type: mongoose.Schema.Types.Mixed },
   },
   { _id: false },

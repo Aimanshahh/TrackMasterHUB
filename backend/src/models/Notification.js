@@ -24,6 +24,7 @@ const notificationSchema = new mongoose.Schema(
         'payment.recorded',
         'account.activated',
         'microphone.pending',
+        'installation.package_updated',
       ],
       required: true,
     },

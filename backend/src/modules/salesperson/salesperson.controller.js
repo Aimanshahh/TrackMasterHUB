@@ -1,16 +1,32 @@
-import { getSummary, listMyJobs } from './salesperson.service.js';
+import { getSummary, listMyJobs, updateJobPackage } from './salesperson.service.js';
 
-async function getMySummary(req, res, next) {
+export const getMySummary = async (req, res) => {
   try {
-    return res.json({ data: await getSummary(req.user.id) });
-  } catch (error) { next(error); }
-}
+    const data = await getSummary(req.user._id);
+    res.json(data);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
 
-async function getMyJobs(req, res, next) {
+export const getMyJobs = async (req, res) => {
   try {
-    const { status, page, limit } = req.query;
-    return res.json(await listMyJobs(req.user.id, { status, page, limit }));
-  } catch (error) { next(error); }
-}
+    const data = await listMyJobs(req.user._id, req.query);
+    res.json(data);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
 
-export { getMySummary, getMyJobs };
+export const updatePackage = async (req, res) => {
+  try {
+    const { packageKey, quotedPrice, packageChecklist, packageFeatures, approvalReason } = req.body;
+    if (!packageKey || quotedPrice === undefined) {
+      return res.status(400).json({ error: { message: "packageKey and quotedPrice are required." } });
+    }
+    const job = await updateJobPackage(req.user._id, req.params.jobId, packageKey, quotedPrice, { packageChecklist, packageFeatures, approvalReason });
+    res.json({ success: true, job: job.toApiJson() });
+  } catch (error) {
+    res.status(400).json({ error: { message: error.message } });
+  }
+};

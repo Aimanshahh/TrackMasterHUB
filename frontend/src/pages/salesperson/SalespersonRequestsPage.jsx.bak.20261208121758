@@ -1,0 +1,184 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+
+import { JOB_STATUS_OPTIONS, formatDayTime, requestTypeLabel } from '../../app/operations.js';
+import { StatusPill } from '../../components/operations/OpsStatus.jsx';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
+import { useMyJobs } from '../../hooks/useSalesperson.js';
+import { formatMoney } from '../../lib/format.js';
+
+export default function SalespersonRequestsPage() {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedJob, setSelectedJob] = useState(null);
+  const [newPackage, setNewPackage] = useState('');
+  const [newPrice, setNewPrice] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const openEditModal = (job) => {
+    setSelectedJob(job);
+    setNewPackage(job.packageKey || 'basic');
+    setNewPrice(job.quotedPrice || 0);
+    setIsModalOpen(true);
+  };
+
+  const handleUpdatePackage = async () => {
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(`/api/salesperson/jobs/${selectedJob.id}/package`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ packageKey: newPackage, quotedPrice: Number(newPrice) })
+      });
+      if (response.ok) {
+        setIsModalOpen(false);
+        window.location.reload();
+      } else {
+        const data = await response.json();
+        alert(data.error || 'Failed to update package');
+      }
+    } catch (error) {
+      console.error(error);
+      alert('Error connecting to server');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  useDocumentTitle('Installation requests');
+  const [status, setStatus] = useState('');
+  const jobs = useMyJobs({ status });
+
+  return (
+    <>
+
+    <div className="sp-requests">
+      <section className="sp-toolbar sp-toolbar--tight">
+        <div className="sp-chips" role="group" aria-label="Filter requests by status">
+          <button type="button" className={`sp-chip${status === '' ? ' is-active' : ''}`} onClick={() => setStatus('')}>All</button>
+          {JOB_STATUS_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={`sp-chip${status === option.value ? ' is-active' : ''}`}
+              onClick={() => setStatus(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="sp-text-btn" onClick={jobs.refresh}>{jobs.status === 'loading' ? 'Loading…' : 'Refresh'}</button>
+      </section>
+
+      {jobs.error ? <p className="app-notice app-notice--error" role="alert">{jobs.error}</p> : null}
+      {jobs.status === 'loading' ? <p className="data-state" role="status">Loading your requests…</p> : null}
+
+      {jobs.status !== 'loading' && !jobs.error && jobs.rows.length === 0 ? (
+        <div className="app-empty sp-empty">
+          <span className="app-empty__mark" aria-hidden="true">—</span>
+          <h2>{status ? 'Nothing with this status' : 'No requests pushed yet'}</h2>
+          <p>
+            {status
+              ? 'Choose another status or open all requests.'
+              : 'A request appears the moment you add a customer with the new installation option.'}
+          </p>
+          {status ? <button type="button" className="btn btn--outline btn--small" onClick={() => setStatus('')}>Show all</button> : null}
+        </div>
+      ) : null}
+
+      {jobs.rows.length > 0 ? (
+        <ul className="sp-jobcards">
+          {jobs.rows.map((job) => {
+            const latest = job.history?.[job.history.length - 1];
+            return (
+              <li key={job.id} className="sp-jobcard">
+                <header className="sp-jobcard__head">
+                  <div>
+                    <span className="sp-ref">{job.reference}</span>
+                    <h3>{job.customerName || 'Customer'}</h3>
+                  </div>
+                  <StatusPill status={job.status} label={job.statusLabel} />
+                </header>
+
+                <p className="sp-jobcard__vehicle">
+                  {requestTypeLabel(job.requestType)}
+                  {[job.vehicle.label, job.vehicle.registration].filter(Boolean).length ? ` · ${[job.vehicle.label, job.vehicle.registration].filter(Boolean).join(' · ')}` : ''}
+                  {job.vehicle.station ? ` · ${job.vehicle.station}` : ''}
+                </p>
+
+                <dl className="sp-jobcard__facts">
+                  <div><dt>Package</dt><dd>{job.packageName || '—'}</dd></div>
+                  <div><dt>Quoted</dt><dd>{job.quotedPrice === null || job.quotedPrice === undefined ? '—' : formatMoney(job.quotedPrice)}</dd></div>
+                  <div><dt>Technician</dt><dd>{job.technician?.name || 'Not assigned'}</dd></div>
+                  <div><dt>Scheduled</dt><dd>{job.scheduledAt ? formatDayTime(job.scheduledAt) : 'Not scheduled'}</dd></div>
+                  {job.deviceImei ? <div><dt>Device IMEI</dt><dd>{job.deviceImei}</dd></div> : null}
+                  {job.simNumber ? <div><dt>SIM</dt><dd>{job.simNumber}</dd></div> : null}
+                </dl>
+
+                {latest ? (
+                  <p className="sp-jobcard__latest">
+                    <span>Latest update</span>
+                    {latest.statusLabel} · {latest.note || 'Status changed'} · {formatDayTime(latest.at)}
+                  </p>
+                ) : null}
+
+                {job.approvalStatus === 'pending' ? (
+                  <p className="sp-approval" data-state="pending">
+                    Price waiting for admin approval · quoted {formatMoney(job.quotedPrice)} against the {formatMoney(job.listPrice)} package rate.
+                  </p>
+                ) : null}
+                {job.approvalStatus === 'rejected' ? (
+                  <p className="sp-approval" data-state="rejected">
+                    The admin rejected this price. Requote before the installation can go ahead.
+                  </p>
+                ) : null}
+
+                <footer className="sp-jobcard__foot">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(job)}
+                    style={{ marginRight: '15px', color: '#d32f2f', background: 'none', border: 'none', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold', textDecoration: 'underline' }}
+                  >
+                    Edit Package
+                  </button>
+                  <Link to={`/salesperson/customers/${job.customer}`} className="sp-open">Open customer record</Link>
+                  {job.priority ? <span className="sp-block__meta">{job.priority} priority</span> : null}
+                </footer>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  
+
+      {/* EDIT PACKAGE MODAL */}
+      {isModalOpen && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
+          <div style={{ backgroundColor: 'white', padding: '24px', borderRadius: '12px', width: '400px', boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: 'bold', marginBottom: '16px' }}>Edit Package for {selectedJob?.customerName}</h2>
+            <div style={{ marginBottom: '16px' }}>
+              <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>Package</label>
+              <select value={newPackage} onChange={(e) => setNewPackage(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #ccc' }}>
+                <option value="basic">Basic</option>
+                <option value="standard">Standard</option>
+                <option value="premium">Premium</option>
+              </select>
+            </div>
+            <div style={{ marginBottom: '24px' }}>
+              <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>Quoted Price (PKR)</label>
+              <input type="number" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #ccc' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
+              <button onClick={() => setIsModalOpen(false)} style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #ccc', background: 'white', cursor: 'pointer' }}>Cancel</button>
+              <button onClick={handleUpdatePackage} disabled={isSubmitting} style={{ padding: '8px 16px', borderRadius: '6px', border: 'none', background: '#0d9488', color: 'white', cursor: 'pointer' }}>
+                {isSubmitting ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </>
+  );
+}

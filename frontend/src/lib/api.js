@@ -694,6 +694,14 @@ export function fetchMyJobs(params = {}, { signal } = {}) {
   return apiRequest(withQuery('/api/salesperson/jobs', params), { signal });
 }
 
+export function updateMyJobPackage(jobId, body) {
+  return apiRequest(`/api/salesperson/jobs/${encodeURIComponent(jobId)}/package`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
 export function fetchNotifications({ signal } = {}) {
   return apiRequest('/api/notifications?limit=12', { signal });
 }
