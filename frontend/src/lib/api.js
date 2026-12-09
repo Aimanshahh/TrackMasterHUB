@@ -488,6 +488,14 @@ export function markMessageManualRecord(messageId, note) {
   return sendJson(`/api/complaints/messages/${encodeURIComponent(messageId)}/manual`, 'POST', { note });
 }
 
+export function fetchAwaitingPayment({ signal } = {}) {
+  return apiRequest('/api/billing/awaiting-payment', { signal });
+}
+
+export function receiveJobPaymentRecord(jobId, input) {
+  return sendJson(`/api/billing/jobs/${encodeURIComponent(jobId)}/payment`, 'POST', input);
+}
+
 export function createInvoiceRecord(input) {
   return sendJson('/api/billing/invoices', 'POST', input);
 }

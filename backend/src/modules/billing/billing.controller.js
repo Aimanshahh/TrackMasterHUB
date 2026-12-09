@@ -1,4 +1,6 @@
 import {
+  listAwaitingPayment,
+  receiveJobPayment,
   cancelInvoice,
   createInvoice,
   getAdjustmentDetail,
@@ -26,6 +28,14 @@ async function getInvoice(req, res, next) {
   try {
     return res.json({ data: await getInvoiceDetail(req.params.id) });
   } catch (error) { next(error); }
+}
+
+async function getAwaitingPayment(req, res, next) {
+  try { return res.json({ data: await listAwaitingPayment() }); } catch (error) { next(error); }
+}
+
+async function postJobPayment(req, res, next) {
+  try { return res.status(201).json({ data: await receiveJobPayment(req.params.jobId, req.body ?? {}, req.user) }); } catch (error) { next(error); }
 }
 
 async function postInvoice(req, res, next) {
@@ -107,6 +117,8 @@ async function getSeries(req, res, next) {
 }
 
 export {
+  getAwaitingPayment,
+  postJobPayment,
   getInvoices,
   getInvoice,
   postInvoice,

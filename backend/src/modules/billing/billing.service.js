@@ -140,7 +140,11 @@ async function createInvoice(input, actor) {
   }
 
   const fallbackAmount = job?.quotedPrice ?? null;
-  const amount = round2(input.amount ?? fallbackAmount);
+  const gross = round2(input.amount ?? fallbackAmount);
+  const discount = input.discount === undefined || input.discount === '' || input.discount === null ? 0 : round2(input.discount);
+  if (!Number.isFinite(discount) || discount < 0) throw makeError(errorCodes.VALIDATION_ERROR, 'The discount must be zero or more.');
+  if (Number.isFinite(gross) && gross > 0 && discount >= gross) throw makeError(errorCodes.VALIDATION_ERROR, 'The discount must be less than the price billed.');
+  const amount = Number.isFinite(gross) ? round2(gross - discount) : gross;
 
   if (!Number.isFinite(amount) || amount <= 0) {
     throw makeError(
@@ -171,6 +175,7 @@ async function createInvoice(input, actor) {
     manual: Boolean(input.manual),
     listPrice: job?.listPrice ?? null,
     amount,
+    discount,
     dueDate,
     notes: String(input.notes ?? '').trim().slice(0, 1000),
     status: 'draft',
@@ -753,7 +758,50 @@ async function getMonthlySeries(months = 6) {
   return series;
 }
 
+/**
+ * Installations that are finished but have no live invoice yet, so the manager can take the money
+ * straight away. Vehicles imported from the old records are left out: they were fitted and settled long ago.
+ */
+async function listAwaitingPayment() {
+  const jobs = await Job.find({ requestType: 'new_installation', status: 'completed', 'legacy.imported': { $ne: true } })
+    .sort({ completedAt: -1, updatedAt: -1 })
+    .limit(400)
+    .select('reference customer customerName phone vehicle completedAt quotedPrice packageKey technician')
+    .populate('technician', 'name')
+    .lean();
+  if (!jobs.length) return [];
+  const invoiced = new Set((await Invoice.find({ job: { $in: jobs.map((job) => job._id) }, status: { $ne: 'cancelled' } }).select('job').lean()).map((row) => String(row.job)));
+  return jobs
+    .filter((job) => !invoiced.has(String(job._id)))
+    .slice(0, 200)
+    .map((job) => ({
+      id: String(job._id),
+      reference: job.reference,
+      customerName: job.customerName ?? '',
+      phone: job.phone ?? '',
+      registration: job.vehicle?.registration ?? '',
+      vehicleLabel: job.vehicle?.label ?? '',
+      packageName: job.packageKey ? packageCatalog[job.packageKey]?.name ?? job.packageKey : '',
+      quotedPrice: job.quotedPrice ?? null,
+      technician: job.technician?.name ?? '',
+      completedAt: job.completedAt ?? null,
+    }));
+}
+
+/** Bills a finished installation and records what the customer paid, in one step. */
+async function receiveJobPayment(jobId, input, actor) {
+  const created = await createInvoice({ jobId, amount: input.invoiceAmount, discount: input.discount, notes: input.note }, actor);
+  const issued = await issueInvoice(created.id, actor);
+  const amount = input.amount === undefined || input.amount === '' || input.amount === null ? issued.amount : input.amount;
+  const paid = Number(amount) > 0
+    ? await recordPayment(issued.id, { amount, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note }, actor)
+    : null;
+  return { invoice: paid?.invoice ?? issued, payment: paid?.payment ?? null };
+}
+
 export {
+  listAwaitingPayment,
+  receiveJobPayment,
   listInvoices,
   getInvoiceDetail,
   createInvoice,

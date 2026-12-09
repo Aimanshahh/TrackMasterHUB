@@ -140,13 +140,15 @@ export default function InvoicePrintPage() {
                 {description[1] ? <span className="inv-sub">{description[1]}</span> : null}
               </td>
               <td className="inv-num">1</td>
-              <td className="inv-num">{formatMoney(invoice.amount, invoice.currency)}</td>
+              <td className="inv-num">{formatMoney(invoice.discount > 0 ? invoice.subtotal : invoice.amount, invoice.currency)}</td>
             </tr>
           </tbody>
         </table>
 
         <section className="inv-totals">
           <dl>
+            {invoice.discount > 0 ? <div><dt>Subtotal</dt><dd>{formatMoney(invoice.subtotal, invoice.currency)}</dd></div> : null}
+            {invoice.discount > 0 ? <div><dt>Discount</dt><dd>− {formatMoney(invoice.discount, invoice.currency)}</dd></div> : null}
             <div><dt>Total</dt><dd>{formatMoney(invoice.amount, invoice.currency)}</dd></div>
             {invoice.creditedAmount > 0 ? (
               <>

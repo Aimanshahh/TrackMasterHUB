@@ -16,6 +16,8 @@ const adminGroups = [
     items: [
       { to: '/admin/operations', label: 'Operations', icon: 'operations' },
       { to: '/admin/pending-installations', label: 'Pending installations', icon: 'operations' },
+      { to: '/admin/inventory', label: 'Inventory', icon: 'pricing' },
+      { to: '/admin/removals', label: 'Removals', icon: 'operations' },
       { to: '/admin/vehicles', label: 'Vehicles', icon: 'operations' },
       { to: '/admin/certificates', label: 'Certificates', icon: 'approvals' },
       { to: '/admin/complaints', label: 'Complaints', icon: 'complaints' },
