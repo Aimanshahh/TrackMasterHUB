@@ -140,7 +140,11 @@ async function createInvoice(input, actor) {
   }
 
   const fallbackAmount = job?.quotedPrice ?? null;
-  const amount = round2(input.amount ?? fallbackAmount);
+  const gross = round2(input.amount ?? fallbackAmount);
+  const discount = input.discount === undefined || input.discount === '' || input.discount === null ? 0 : round2(input.discount);
+  if (!Number.isFinite(discount) || discount < 0) throw makeError(errorCodes.VALIDATION_ERROR, 'The discount must be zero or more.');
+  if (Number.isFinite(gross) && gross > 0 && discount >= gross) throw makeError(errorCodes.VALIDATION_ERROR, 'The discount must be less than the price billed.');
+  const amount = Number.isFinite(gross) ? round2(gross - discount) : gross;
 
   if (!Number.isFinite(amount) || amount <= 0) {
     throw makeError(
@@ -171,6 +175,7 @@ async function createInvoice(input, actor) {
     manual: Boolean(input.manual),
     listPrice: job?.listPrice ?? null,
     amount,
+    discount,
     dueDate,
     notes: String(input.notes ?? '').trim().slice(0, 1000),
     status: 'draft',
@@ -785,7 +790,7 @@ async function listAwaitingPayment() {
 
 /** Bills a finished installation and records what the customer paid, in one step. */
 async function receiveJobPayment(jobId, input, actor) {
-  const created = await createInvoice({ jobId, amount: input.invoiceAmount, notes: input.note }, actor);
+  const created = await createInvoice({ jobId, amount: input.invoiceAmount, discount: input.discount, notes: input.note }, actor);
   const issued = await issueInvoice(created.id, actor);
   const amount = input.amount === undefined || input.amount === '' || input.amount === null ? issued.amount : input.amount;
   const paid = Number(amount) > 0

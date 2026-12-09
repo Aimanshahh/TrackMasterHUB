@@ -146,9 +146,11 @@ test('a finished installation can be billed and paid in one step by the manager'
   assert.ok(waiting.some((row) => row.id === String(job._id) && row.quotedPrice === 12000));
   assert.ok(!waiting.some((row) => row.id === String(legacy._id)));
 
-  const out = await receiveJobPayment(String(job._id), { amount: 5000, method: 'cash' }, { id: ctx.admin._id.toString(), role: 'manager' });
-  assert.equal(out.invoice.amount, 12000);
-  assert.equal(out.invoice.balance, 7000);
+  const out = await receiveJobPayment(String(job._id), { amount: 5000, discount: 2000, method: 'cash' }, { id: ctx.admin._id.toString(), role: 'manager' });
+  assert.equal(out.invoice.amount, 10000);
+  assert.equal(out.invoice.discount, 2000);
+  assert.equal(out.invoice.subtotal, 12000);
+  assert.equal(out.invoice.balance, 5000);
   assert.equal(out.payment.amount, 5000);
   assert.equal(await Invoice.countDocuments({ job: job._id }), 1);
 

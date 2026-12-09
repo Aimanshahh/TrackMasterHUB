@@ -11,7 +11,7 @@ const today = () => new Date().toISOString().slice(0, 10);
  */
 export default function JobPaymentDrawer({ job, onClose, onSubmit }) {
   const price = job.quotedPrice ?? '';
-  const [form, setForm] = useState({ invoiceAmount: String(price), amount: String(price), method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
+  const [form, setForm] = useState({ invoiceAmount: String(price), discount: '', amount: String(price), method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -23,18 +23,21 @@ export default function JobPaymentDrawer({ job, onClose, onSubmit }) {
 
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   const invoiceAmount = Number(form.invoiceAmount);
+  const discount = Number(form.discount) || 0;
+  const payable = Math.max(0, (Number.isFinite(invoiceAmount) ? invoiceAmount : 0) - discount);
   const amount = Number(form.amount);
-  const remaining = Math.max(0, (Number.isFinite(invoiceAmount) ? invoiceAmount : 0) - (Number.isFinite(amount) ? amount : 0));
+  const remaining = Math.max(0, payable - (Number.isFinite(amount) ? amount : 0));
 
   async function submit(event) {
     event.preventDefault();
     setError(null);
     if (!Number.isFinite(invoiceAmount) || invoiceAmount <= 0) return setError('Enter the price this installation is billed at.');
     if (!Number.isFinite(amount) || amount <= 0) return setError('Enter the amount the customer paid.');
-    if (amount > invoiceAmount) return setError('The amount received cannot be more than the price billed.');
+    if (discount < 0 || discount >= invoiceAmount) return setError('The discount must be less than the price billed.');
+    if (amount > payable) return setError('The amount received cannot be more than the price after discount.');
     setSaving(true);
     try {
-      await onSubmit(job.id, { invoiceAmount, amount, method: form.method, receivedAt: form.receivedAt, transactionRef: form.transactionRef, note: form.note });
+      await onSubmit(job.id, { invoiceAmount, discount, amount, method: form.method, receivedAt: form.receivedAt, transactionRef: form.transactionRef, note: form.note });
       onClose();
     } catch (error_) {
       setError(error_.message || 'The payment could not be recorded.');
@@ -58,8 +61,17 @@ export default function JobPaymentDrawer({ job, onClose, onSubmit }) {
           <div className="field-grid">
             <label className="field">
               <span className="field__label">Price billed <i>Required</i></span>
-              <div className="money-input"><em aria-hidden="true">PKR</em><input className="input" type="number" min="1" step="1" inputMode="decimal" required value={form.invoiceAmount} onChange={(event) => setForm((current) => ({ ...current, invoiceAmount: event.target.value, amount: current.amount === current.invoiceAmount ? event.target.value : current.amount }))} /></div>
+              <div className="money-input"><em aria-hidden="true">PKR</em><input className="input" type="number" min="1" step="1" inputMode="decimal" required value={form.invoiceAmount} onChange={(event) => setForm((current) => ({ ...current, invoiceAmount: event.target.value, amount: Number(current.amount) === Math.max(0, Number(current.invoiceAmount) - (Number(current.discount) || 0)) ? String(Math.max(0, Number(event.target.value) - (Number(current.discount) || 0))) : current.amount }))} /></div>
               {job.quotedPrice == null ? <span className="field__hint">No price was agreed on the sale, so enter it here.</span> : null}
+            </label>
+            <label className="field">
+              <span className="field__label">Discount</span>
+              <div className="money-input"><em aria-hidden="true">PKR</em><input className="input" type="number" min="0" step="1" inputMode="decimal" placeholder="0" value={form.discount} onChange={(event) => setForm((current) => {
+                const next = Math.max(0, Number(current.invoiceAmount) - (Number(event.target.value) || 0));
+                const wasFull = Number(current.amount) === Math.max(0, Number(current.invoiceAmount) - (Number(current.discount) || 0));
+                return { ...current, discount: event.target.value, amount: wasFull ? String(next) : current.amount };
+              })} /></div>
+              <span className="field__hint">{discount > 0 ? `Customer pays ${formatMoney(payable)} after discount.` : 'Optional. Taken off the price billed.'}</span>
             </label>
             <label className="field">
               <span className="field__label">Amount received <i>Required</i></span>
