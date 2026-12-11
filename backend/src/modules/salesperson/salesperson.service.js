@@ -6,7 +6,7 @@ import User from '../../models/User.js';
 import mongoose from 'mongoose';
 import { getMonthlyProgress } from '../sales/sales.service.js';
 import { getPackagePricing } from '../pricing/pricing.service.js';
-import { checklistFor, missingChecklist } from '../../utils/packageChecklist.js';
+import { checklistFor } from '../../utils/packageChecklist.js';
 import { createApprovalForJob } from '../approvals/approvals.service.js';
 
 const OPEN_JOB_STATUSES = ['unassigned', 'assigned', 'scheduled', 'in_progress'];
@@ -17,23 +17,29 @@ const startOfToday = () => {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 };
 
+/** One slow or failing count must not blank the whole desk: it is logged and shown as zero. */
+const safe = (label, promise, fallback) => promise.catch((error) => {
+  console.error(`[trackmaster-hub-api] salesperson summary: ${label} failed:`, error.message);
+  return fallback;
+});
+
 async function getSummary(userId) {
   const today = startOfToday();
   const weekAhead = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
 
   const [totalCustomers, followUpsDue, followUpsWeek, openRequests, completedRequests, totalRequests, openComplaints, totalComplaints, unreadNotifications, recentJobs, recentComplaints, dueCustomers] = await Promise.all([
-    Customer.countDocuments({ owner: userId }),
-    Customer.countDocuments({ owner: userId, followUp: { $lt: today } }),
-    Customer.countDocuments({ owner: userId, followUp: { $gte: today, $lt: weekAhead } }),
-    Job.countDocuments({ createdBy: userId, status: { $in: OPEN_JOB_STATUSES } }),
-    Job.countDocuments({ createdBy: userId, status: 'completed' }),
-    Job.countDocuments({ createdBy: userId }),
-    Complaint.countDocuments({ createdBy: userId, status: { $in: OPEN_COMPLAINT_STATUSES } }),
-    Complaint.countDocuments({ createdBy: userId }),
-    Notification.countDocuments({ user: userId, readAt: null }),
-    Job.find({ createdBy: userId }).sort({ createdAt: -1 }).limit(5).populate('technician', 'name station'),
-    Complaint.find({ createdBy: userId }).sort({ createdAt: -1 }).limit(5),
-    Customer.find({ owner: userId, followUp: { $ne: null, $lt: weekAhead } }).sort({ followUp: 1 }).limit(5),
+    safe('customers', Customer.countDocuments({ owner: userId }), 0),
+    safe('followUpsDue', Customer.countDocuments({ owner: userId, followUp: { $lt: today } }), 0),
+    safe('followUpsWeek', Customer.countDocuments({ owner: userId, followUp: { $gte: today, $lt: weekAhead } }), 0),
+    safe('openRequests', Job.countDocuments({ createdBy: userId, status: { $in: OPEN_JOB_STATUSES } }), 0),
+    safe('completedRequests', Job.countDocuments({ createdBy: userId, status: 'completed' }), 0),
+    safe('totalRequests', Job.countDocuments({ createdBy: userId }), 0),
+    safe('openComplaints', Complaint.countDocuments({ createdBy: userId, status: { $in: OPEN_COMPLAINT_STATUSES } }), 0),
+    safe('totalComplaints', Complaint.countDocuments({ createdBy: userId }), 0),
+    safe('unreadNotifications', Notification.countDocuments({ user: userId, readAt: null }), 0),
+    safe('recentJobs', Job.find({ createdBy: userId }).sort({ createdAt: -1 }).limit(5).populate('technician', 'name station'), []),
+    safe('recentComplaints', Complaint.find({ createdBy: userId }).sort({ createdAt: -1 }).limit(5), []),
+    safe('dueCustomers', Customer.find({ owner: userId, followUp: { $ne: null, $lt: weekAhead } }).sort({ followUp: 1 }).limit(5), []),
   ]);
 
   return {
@@ -44,7 +50,7 @@ async function getSummary(userId) {
     recentJobs: recentJobs.map((job) => job.toApiJson()),
     recentComplaints: recentComplaints.map((complaint) => complaint.toApiJson()),
     followUps: dueCustomers.map((customer) => customer.toApiJson()),
-    target: await getMonthlyProgress(userId),
+    target: await safe('target', getMonthlyProgress(userId), null),
   };
 }
 

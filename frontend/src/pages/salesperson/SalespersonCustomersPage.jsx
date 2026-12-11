@@ -15,6 +15,7 @@ export default function SalespersonCustomersPage() {
   const [filters, setFilters] = useState({ category: '', priority: '', followUp: '' });
   const [sort, setSort] = useState({ sort: 'createdAt', direction: 'desc' });
   const [intakeOpen, setIntakeOpen] = useState(false);
+  const [saleFor, setSaleFor] = useState(null);
 
   const customers = useCustomers({ search, ...filters, ...sort, limit: 100 });
   const rows = customers.rows;
@@ -123,6 +124,7 @@ export default function SalespersonCustomersPage() {
                   {customer.followUp && new Date(customer.followUp) < new Date() ? <span className="sp-late">Overdue</span> : null}
                 </div>
                 <div className="sp-table__cell sp-table__cell--end" role="cell">
+                  <button type="button" className="btn btn--outline btn--small" onClick={() => setSaleFor(customer)}>Send to operations</button>
                   <Link to={`/salesperson/customers/${customer.id}`} className="sp-open">Open</Link>
                 </div>
               </div>
@@ -174,6 +176,7 @@ export default function SalespersonCustomersPage() {
         </>
       ) : null}
 
+      <IntakeDrawer open={Boolean(saleFor)} existing={saleFor} onClose={() => setSaleFor(null)} onSaved={() => customers.refresh()} />
       <IntakeDrawer
         open={intakeOpen}
         onClose={() => setIntakeOpen(false)}

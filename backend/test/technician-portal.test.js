@@ -142,7 +142,7 @@ test('admin sales board leaves out legacy imported vehicles', { skip }, async ()
   assert.ok(!board.recent.some((row) => /OLD-1/.test(JSON.stringify(row))));
 });
 
-test('package checklist: a sale is refused until the required items are confirmed; engine kill is optional', { skip }, async () => {
+test('package checklist: any item can be left unticked, the sale still goes through and the removed items are recorded', { skip }, async () => {
   const ops = await import('../src/modules/operations/operations.service.js');
   const { default: Package } = await import('../src/models/Package.js');
   await Package.create({ key: 'premium', price: 30000 });
@@ -152,8 +152,10 @@ test('package checklist: a sale is refused until the required items are confirme
   };
   const as = { id: ctx.sales._id.toString(), name: 'Test Sales', role: 'salesperson' };
   const common = ['support_24_7', 'geofence', 'battery_alerts', 'jammer_security'];
-  await rejects(ops.createJob(base, as), /24\/7 support/);
-  await rejects(ops.createJob({ ...base, packageChecklist: common }, as), /Two-way communication/);
+  const bare = await ops.createJob({ ...base, vehicleRegistration: 'CHK-0' }, as);
+  assert.ok((bare.job ?? bare).packageChecklist.notIncluded.includes('24/7 support'));
+  const partial = await ops.createJob({ ...base, vehicleRegistration: 'CHK-9', packageChecklist: common }, as);
+  assert.deepEqual((partial.job ?? partial).packageChecklist.notIncluded.sort(), ['Advanced locator — a second device is fitted', 'Alerts on SIM message and WhatsApp', 'Engine kill from the app', 'Two-way communication (voice)']);
   const all = [...common, 'voice_two_way', 'alerts_sim_whatsapp', 'advanced_locator'];
   const noKill = await ops.createJob({ ...base, vehicleRegistration: 'CHK-2', packageChecklist: all }, as);
   assert.equal((noKill.job ?? noKill).testing.engineKillApplicable, false, 'engine kill not ticked: not needed');

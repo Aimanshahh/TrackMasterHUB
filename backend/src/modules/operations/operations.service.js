@@ -11,7 +11,7 @@ import { makeError } from '../../middleware/errors.js';
 import { createApprovalForJob } from '../approvals/approvals.service.js';
 import { getDeviceTelemetry } from '../tracking/tracking.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
-import { checklistFor, missingChecklist } from '../../utils/packageChecklist.js';
+import { checklistFor } from '../../utils/packageChecklist.js';
 import { getPackagePricing } from '../pricing/pricing.service.js';
 
 /** A station is flagged when it has fewer available devices than this. */
@@ -182,12 +182,8 @@ async function createJob(input, actor) {
        discount off the standard rate needs approval. */
     approvalStatus = (minimumPrice !== null ? quotedPrice < minimumPrice : quotedPrice < listPrice) ? 'pending' : 'not_required';
 
-    /* Nothing is processed until the salesperson has confirmed what the package
-       includes with the customer. */
-    const unticked = missingChecklist(packageKey, input.packageChecklist);
-    if (unticked.length) {
-      throw makeError(errorCodes.VALIDATION_ERROR, `Confirm with the customer before sending: ${unticked.join('; ')}.`);
-    }
+    /* Every item starts ticked; the salesperson unticks what this customer is not getting.
+       Unticked items are recorded as "not included" and never block the sale. */
     if (packageKey === 'customize' && !(Array.isArray(input.packageFeatures) && input.packageFeatures.some((f) => String(f).trim()))) {
       throw makeError(errorCodes.VALIDATION_ERROR, 'List the features the customer agreed to for the Customize package.');
     }
@@ -250,6 +246,13 @@ async function createJob(input, actor) {
   });
 
   await job.save();
+
+  /* The sale has reached Operations: the follow-up is done, and a hot lead counts as converted. */
+  if (requestType === 'new_installation') {
+    const done = { followUp: null };
+    if (customer.hotLead?.active) Object.assign(done, { 'hotLead.status': 'converted', 'hotLead.updatedAt': new Date() });
+    await Customer.updateOne({ _id: customer._id }, { $set: done });
+  }
 
   await Customer.updateOne({ _id: customer._id }, {
     $set: {

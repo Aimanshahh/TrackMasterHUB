@@ -270,6 +270,9 @@ export default function TechnicianJobPage() {
           <div><dt>Contact</dt><dd>{job.phone || '—'}</dd></div>
           <div className="tj-facts__wide"><dt>Address</dt><dd>{job.installation?.address || 'Not recorded yet'}</dd></div>
         </dl>
+        {job.packageChecklist?.notIncluded?.length ? (
+          <p className="tj-note"><strong>Not included for this customer</strong>{job.packageChecklist.notIncluded.join(' · ')}</p>
+        ) : null}
         {job.packageChecklist?.items?.length ? (
           <p className="tj-note"><strong>Package includes</strong>{job.packageChecklist.items.join(' · ')}</p>
         ) : null}

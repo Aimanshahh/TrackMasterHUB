@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import PhoneAlertsPanel from '../../components/app/PhoneAlertsPanel.jsx';
 
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useAuth } from '../../context/auth.js';
@@ -31,6 +32,7 @@ export default function TechnicianSettingsPage() {
         </p>
         <button type="button" className="btn btn--outline btn--small" onClick={signOut}>Sign out</button>
       </section>
-    </div>
+    <PhoneAlertsPanel />
+</div>
   );
 }

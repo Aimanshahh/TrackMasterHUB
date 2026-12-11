@@ -62,7 +62,9 @@ async function patchCustomerRecord(req, res, next) {
     if (req.user.role !== 'admin' && existing.owner?.id !== req.user.id) {
       return next(makeError(errorCodes.FORBIDDEN, 'You are not allowed to change this customer record.', 403));
     }
-    const customer = await updateCustomer(req.params.id, req.body ?? {});
+    const body = { ...(req.body ?? {}) };
+    if (req.user.role === 'salesperson') { delete body.appLogin; delete body.appPassword; }
+    const customer = await updateCustomer(req.params.id, body, req.user);
     return res.json({ data: { customer } });
   } catch (error) { next(error); }
 }
@@ -75,7 +77,7 @@ async function getCustomerHistoryReport(req, res, next) {
 
 async function deleteCustomerRecord(req, res, next) {
   try {
-    return res.json({ data: await deleteCustomer(req.params.id) });
+    return res.json({ data: await deleteCustomer(req.params.id, req.user) });
   } catch (error) { next(error); }
 }
 

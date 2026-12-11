@@ -20,6 +20,6 @@ router.get('/:id/history', getCustomerHistoryReport);
 router.get('/:id', getCustomer);
 router.post('/', createCustomerRecord);
 router.patch('/:id', patchCustomerRecord);
-router.delete('/:id', requireRole('admin'), deleteCustomerRecord);
+router.delete('/:id', requireRole('admin', 'manager', 'salesperson'), deleteCustomerRecord);
 
 export const customersRouter = router;

@@ -279,8 +279,8 @@ async function reviewInstallation(id, input, actor) {
     await notifyUser({
       userId: job.createdBy,
       type: 'installation.status_changed',
-      title: `Installation completed · ${job.reference}`,
-      body: `${job.customerName ?? 'Customer'} · ${job.vehicle?.registration ?? 'vehicle'} was installed and approved.`,
+      title: `Sale confirmed · ${job.customerName ?? 'Customer'}`,
+      body: `${job.vehicle?.registration ?? 'The vehicle'} (${job.reference}) was installed and approved.`,
       link: '/salesperson/requests',
       meta: { reference: job.reference, recordId: job._id.toString(), status: 'completed', station: job.vehicle?.station ?? '' },
     });

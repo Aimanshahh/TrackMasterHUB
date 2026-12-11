@@ -245,6 +245,14 @@ export function bootstrapRequest({ name, email, password }) {
 
 const PUSH_KEY = 'trackmaster.push';
 export function savePushToken(token) { try { localStorage.setItem(PUSH_KEY, token); } catch { /* storage unavailable */ } }
+export function fetchPushStatus() {
+  return apiRequest('/api/notifications/push-status');
+}
+
+export function sendPushTest() {
+  return apiRequest('/api/notifications/push-test', { method: 'POST' });
+}
+
 export function registerDeviceRequest(token) {
   return apiRequest('/api/notifications/device', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
 }

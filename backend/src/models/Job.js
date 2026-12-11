@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { refreshCustomerCategory } from '../utils/customerCategory.js';
 import { makeReference } from '../utils/reference.js';
 import { PACKAGE_KEYS, packageCatalog } from './Package.js';
-import { confirmedItems, engineKillNeeded } from '../utils/packageChecklist.js';
+import { confirmedItems, engineKillNeeded, notIncludedItems } from '../utils/packageChecklist.js';
 import { CHECKLIST_KEYS, ENGINE_KILL_STATUSES, completionStatus, engineKillLabels } from '../utils/installation.js';
 
 export const JOB_STATUSES = [
@@ -563,6 +563,7 @@ jobSchema.methods.toApiJson = function ({ includeFinancials = true } = {}) {
     packageFeatures: this.packageFeatures ?? [],
     packageChecklist: {
       items: confirmedItems(this.packageKey, this.packageChecklist?.confirmed).map((item) => item.label),
+      notIncluded: this.packageChecklist?.confirmedAt ? notIncludedItems(this.packageKey, this.packageChecklist?.confirmed).map((item) => item.label) : [],
       confirmedAt: this.packageChecklist?.confirmedAt?.toISOString?.() ?? null,
       confirmedByName: this.packageChecklist?.confirmedByName ?? '',
     },

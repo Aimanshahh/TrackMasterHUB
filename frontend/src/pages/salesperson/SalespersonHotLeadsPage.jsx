@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import IntakeDrawer from '../../components/salesperson/IntakeDrawer.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useCustomers } from '../../hooks/useCustomers.js';
 import { clearCustomerHotLead, fetchHotLeads, setCustomerHotLead } from '../../lib/api.js';
@@ -24,6 +25,7 @@ export default function SalespersonHotLeadsPage() {
   const [draftFor, setDraftFor] = useState(null);
   const [draft, setDraft] = useState({ status: 'ready_for_installation', reason: '', nextFollowUp: '', remarks: '', packageKey: '' });
   const [busy, setBusy] = useState('');
+  const [saleFor, setSaleFor] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const customers = useCustomers({ search, limit: 6 });
 
@@ -217,6 +219,7 @@ export default function SalespersonHotLeadsPage() {
                     {STATUSES.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                   </select>
                   <span className="field-chip field-chip--warn">{STATUS_LABEL[lead.status] ?? lead.status}</span>
+                  <button type="button" className="btn btn--primary btn--small" onClick={() => setSaleFor(lead)}>Send to operations</button>
                   <button type="button" className="field-link-button" disabled={busy === `remove-${lead.id}`} onClick={() => remove(lead.id)}>Close lead</button>
                 </div>
               </li>
@@ -229,6 +232,7 @@ export default function SalespersonHotLeadsPage() {
           </div>
         )}
       </section>
+      <IntakeDrawer open={Boolean(saleFor)} existing={saleFor} onClose={() => setSaleFor(null)} onSaved={() => load()} />
     </div>
   );
 }

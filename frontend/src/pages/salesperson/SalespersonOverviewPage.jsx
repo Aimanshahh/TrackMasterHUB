@@ -71,7 +71,7 @@ export default function SalespersonOverviewPage() {
 
       <MonthlyTarget target={data?.target} />
 
-      {summary.error ? <p className="app-notice app-notice--error" role="alert">Your desk data is unavailable: {summary.error}</p> : null}
+      {summary.error ? <p className="app-notice app-notice--error" role="alert">Your desk data is unavailable: {summary.error} <button type="button" className="btn btn--outline btn--small" onClick={summary.refresh}>Try again</button></p> : null}
 
       <section className="sp-metrics" aria-label="Your numbers">
         {metrics.map((metric) => (

@@ -1,3 +1,4 @@
+import PhoneAlertsPanel from '../../components/app/PhoneAlertsPanel.jsx';
 import { useAuth } from '../../context/auth.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 
@@ -33,6 +34,8 @@ export default function SalespersonSettingsPage() {
           one of your complaints. Email and WhatsApp updates will be added with the complaint messaging workflow.
         </p>
       </section>
+
+      <PhoneAlertsPanel />
 
       <section className="sp-block">
         <header className="sp-block__head"><h3>Session</h3></header>

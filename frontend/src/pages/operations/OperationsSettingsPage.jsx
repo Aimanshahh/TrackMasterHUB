@@ -1,4 +1,5 @@
 import { useAuth } from '../../context/auth.js';
+import PhoneAlertsPanel from '../../components/app/PhoneAlertsPanel.jsx';
 import Panel from '../../components/app/Panel.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 
@@ -36,6 +37,7 @@ export default function OperationsSettingsPage() {
           notification. Notifications never include CNIC, date of birth, E-PIN or secondary-user details.
         </p>
       </Panel>
-    </div>
+    <PhoneAlertsPanel />
+</div>
   );
 }

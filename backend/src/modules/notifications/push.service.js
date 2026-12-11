@@ -8,8 +8,10 @@ import DeviceToken from '../../models/DeviceToken.js';
  */
 let messagingPromise;
 
+let lastError = '';
+
 async function getMessaging() {
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT) return null;
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT) { lastError = 'FIREBASE_SERVICE_ACCOUNT is not set on the server.'; return null; }
   if (!messagingPromise) {
     messagingPromise = (async () => {
       const raw = process.env.FIREBASE_SERVICE_ACCOUNT.trim();
@@ -18,7 +20,7 @@ async function getMessaging() {
       const admin = (await import('firebase-admin')).default;
       const app = admin.apps.length ? admin.app() : admin.initializeApp({ credential: admin.credential.cert(JSON.parse(json)) });
       return admin.messaging(app);
-    })().catch((error) => { console.error('Push is not available:', error.message); return null; });
+    })().catch((error) => { console.error('Push is not available:', error.message); lastError = `Firebase could not start: ${error.message}`; messagingPromise = undefined; return null; });
   }
   return messagingPromise;
 }
@@ -34,10 +36,23 @@ async function removeDeviceToken(token) {
   return { ok: true };
 }
 
-async function sendPush(userId, { title, body, link }) {
+/** What this server can do about phone alerts, in words, for the Settings screen. */
+async function getPushStatus(userId) {
   const messaging = await getMessaging();
-  if (!messaging) return;
+  const devices = await DeviceToken.countDocuments({ user: userId });
+  return {
+    serverReady: Boolean(messaging),
+    problem: messaging ? '' : lastError,
+    devicesForYou: devices,
+  };
+}
+
+async function sendPush(userId, { title, body, link }) {
+  const result = { sent: 0, failed: 0, errors: [] };
+  const messaging = await getMessaging();
+  if (!messaging) { result.errors.push(lastError || 'Phone alerts are not set up on the server.'); return result; }
   const rows = await DeviceToken.find({ user: userId }).limit(10);
+  if (!rows.length) result.errors.push('No phone is registered for this account. Sign in on the phone app and allow notifications.');
   for (const row of rows) {
     try {
       await messaging.send({
@@ -46,12 +61,16 @@ async function sendPush(userId, { title, body, link }) {
         data: { link: link ?? '' },
         android: { priority: 'high', notification: { channelId: 'default' } },
       });
+      result.sent += 1;
     } catch (error) {
+      result.failed += 1;
+      result.errors.push(error.message);
       // Phone uninstalled the app or the token expired: forget it.
       if (/registration-token-not-registered|invalid-argument|invalid-registration/.test(`${error.code} ${error.message}`)) await DeviceToken.deleteOne({ _id: row._id });
       else console.error('Push failed:', error.message);
     }
   }
+  return result;
 }
 
-export { saveDeviceToken, removeDeviceToken, sendPush };
+export { saveDeviceToken, removeDeviceToken, sendPush, getPushStatus };
