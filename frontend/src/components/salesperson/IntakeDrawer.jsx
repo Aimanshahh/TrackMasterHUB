@@ -82,6 +82,7 @@ export default function IntakeDrawer({ open, onClose, onSaved, existing = null }
   const [notice, setNotice] = useState(null);
   const [duplicates, setDuplicates] = useState([]);
   const [confirmedNew, setConfirmedNew] = useState(false);
+  const sending = useRef(false);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -143,7 +144,6 @@ export default function IntakeDrawer({ open, onClose, onSaved, existing = null }
   const removeVehicle = (id) => setVehicles((current) => (current.length > 1 ? current.filter((vehicle) => vehicle.id !== id) : current));
 
   /* A fast double tap fires twice before the screen can lock the button, so the second one is turned away here. */
-  const sending = useRef(false);
   async function submit(event) {
     event.preventDefault();
     if (sending.current) return;
