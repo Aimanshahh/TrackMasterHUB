@@ -246,6 +246,15 @@ async function getVehicleProfile(id, lookup = '') {
     .sort((a, b) => new Date(b.at) - new Date(a.at));
 
   const customerJob = current ?? jobs[0];
+
+  /* A transfer links the two vehicles both ways: the old one points to where the device went, the new one to where it came from. */
+  const linkOf = async (jobId) => {
+    if (!jobId) return null;
+    const other = await Job.findById(jobId).select('vehicle');
+    return other ? { id: other._id.toString(), registration: coreVrn(other.vehicle?.registration) ?? '', label: other.vehicle?.label ?? '' } : null;
+  };
+  const movedTo = await linkOf(current?.deviceRemoval?.transferredTo);
+  const movedFrom = await linkOf(current?.transfer?.from);
   const removals = await DeviceRemoval.find({ job: { $in: installs.map((j) => j._id) } }).sort({ removedAt: -1 });
 
   // Past actions from the legacy sheet (Redo, Removal, package) for this vehicle. They have no date, and no price is shown here.
@@ -277,6 +286,8 @@ async function getVehicleProfile(id, lookup = '') {
       },
       customer: { id: customerJob.customer?.toString() ?? '', name: customerJob.customerName ?? '', phone: customerJob.phone ?? '' },
       installState: installStateOf(current),
+      movedTo,
+      movedFrom,
       removal: removalOf(current),
       devices: deviceList,
       device: { imei: current.deviceImei ?? '', simNumber: current.simNumber ?? '', model: current.installation?.deviceModel ?? '', placement: current.installation?.placement ?? '' },

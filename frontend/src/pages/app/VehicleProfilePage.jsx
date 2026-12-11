@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { engineKillLabel } from '../../app/installation.js';
 import { formatDayTime } from '../../app/operations.js';
@@ -21,6 +21,7 @@ function Fact({ label, children }) {
 export default function VehicleProfilePage() {
   useDocumentTitle('Vehicle');
   const { id } = useParams();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const base = user?.role === 'admin' ? '/admin' : user?.role === 'manager' ? '/manager' : '/operations';
@@ -49,7 +50,8 @@ export default function VehicleProfilePage() {
   if (state.status === 'loading') return <p className="data-state" role="status">Loading vehicle…</p>;
   if (state.status === 'error') return <p className="app-notice app-notice--error" role="alert">{state.error} <Link to={`${base}/vehicles`}>Back to vehicles</Link></p>;
 
-  const { vehicle, customer, device, engineKill, engineKillHistory, legacyTimeline = [], tracking, installations, serviceJobs, certificates, installState, removal, removals = [] } = state.data;
+  const { vehicle, customer, device, engineKill, engineKillHistory, legacyTimeline = [], tracking, installations, serviceJobs, certificates, installState, removal, removals = [], movedTo, movedFrom } = state.data;
+  const vehiclesBase = location.pathname.replace(/\/vehicles\/.*$/, '/vehicles');
   const currentJob = installations.find((job) => job.id === state.data.id) ?? installations[installations.length - 1];
   const [trackLabel, trackTone] = TRACK[tracking?.status] ?? TRACK.unknown;
 
@@ -98,6 +100,8 @@ export default function VehicleProfilePage() {
           <div className="panel__head"><h3 className="panel__title">Device &amp; SIM</h3></div>
           <div className="panel__body vp-facts">
             <Fact label="State">{installState === 'transferred' ? `Device moved to another vehicle${removal?.at ? ` on ${formatDateTime(removal.at)}` : ''}` : installState === 'removed' ? `Device removed${removal?.at ? ` on ${formatDateTime(removal.at)}` : ''}${removal?.byName ? ` by ${removal.byName}` : ''}` : installState === 'awaiting_approval' ? 'Installed, awaiting Operations approval' : 'Installed'}</Fact>
+            {movedTo ? <Fact label="Device moved to"><Link to={`${vehiclesBase}/${movedTo.id}`}>{movedTo.registration || movedTo.label || 'the new vehicle'}</Link></Fact> : null}
+            {movedFrom ? <Fact label="Device came from"><Link to={`${vehiclesBase}/${movedFrom.id}`}>{movedFrom.registration || movedFrom.label || 'the old vehicle'}</Link></Fact> : null}
             <Fact label="IMEI">{device.imei}</Fact>
             <Fact label="SIM number">{device.simNumber}</Fact>
             <Fact label="Model">{device.model}</Fact>
