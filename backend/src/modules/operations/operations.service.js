@@ -842,17 +842,19 @@ async function checkTechnicianStock(technicianId) {
 
 /** Device and SIM stock currently held by each technician. */
 async function getStockByTechnician() {
-  const [technicians, deviceRows, simRows] = await Promise.all([
+  const [technicians, devices, sims] = await Promise.all([
     Technician.find().sort({ name: 1 }),
-    Device.aggregate([
-      { $match: { technician: { $ne: null } } },
-      { $group: { _id: { technician: '$technician', fitted: { $cond: [{ $ifNull: ['$job', false] }, true, false] } }, count: { $sum: 1 } } },
-    ]),
-    Sim.aggregate([
-      { $match: { technician: { $ne: null } } },
-      { $group: { _id: { technician: '$technician', fitted: { $cond: [{ $ifNull: ['$job', false] }, true, false] } }, count: { $sum: 1 } } },
-    ]),
+    Device.find({ technician: { $ne: null } }).select('technician status job').lean(),
+    Sim.find({ technician: { $ne: null } }).select('technician status job').lean(),
   ]);
+
+  /* fitted: on a vehicle; held: still in the technician's hands; anything else (faulty, returned) is neither. */
+  const tally = (rows) => rows.map((row) => ({
+    _id: { technician: row.technician, state: row.job || row.status === 'installed' ? 'fitted' : ['assigned', 'in_stock'].includes(row.status) ? 'held' : 'other' },
+    count: 1,
+  }));
+  const deviceRows = tally(devices);
+  const simRows = tally(sims);
 
   const blank = () => ({ held: 0, fitted: 0, total: 0 });
   const byTechnician = new Map(technicians.map((technician) => [technician._id.toString(), {
@@ -870,8 +872,9 @@ async function getStockByTechnician() {
       if (!entry) continue;
       const bucket = entry[key];
       bucket.total += row.count;
-      if (row._id.fitted) bucket.fitted += row.count;
-      else bucket.held += row.count;
+      /* Held is only what the technician still has in hand: fitted, faulty and returned units are not remaining stock. */
+      if (row._id.state === 'fitted') bucket.fitted += row.count;
+      else if (row._id.state === 'held') bucket.held += row.count;
     }
   };
 
