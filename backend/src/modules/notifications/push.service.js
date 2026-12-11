@@ -17,9 +17,19 @@ async function getMessaging() {
       const raw = process.env.FIREBASE_SERVICE_ACCOUNT.trim();
       let json = raw;
       if (!raw.startsWith('{')) json = (await import('node:fs')).readFileSync(raw, 'utf8');
-      const admin = (await import('firebase-admin')).default;
-      const app = admin.apps.length ? admin.app() : admin.initializeApp({ credential: admin.credential.cert(JSON.parse(json)) });
-      return admin.messaging(app);
+      let account;
+      try { account = JSON.parse(json); } catch { throw new Error('the Firebase key file is not valid JSON. Download it again from Firebase and copy it over unchanged.'); }
+      if (account.type !== 'service_account' || !account.private_key || !account.client_email) {
+        const looksLikeAppFile = account.project_info || account.client;
+        throw new Error(looksLikeAppFile
+          ? 'this is the Android app file (google-services.json), not the server key. In Firebase open Project settings, then Service accounts, then Generate new private key.'
+          : 'the file is not a Firebase service-account key (it needs "type": "service_account", a private_key and a client_email). In Firebase open Project settings, then Service accounts, then Generate new private key.');
+      }
+      /* firebase-admin 12+ only offers the modular imports; the old admin.credential / admin.apps are gone. */
+      const { cert, getApp, getApps, initializeApp } = await import('firebase-admin/app');
+      const { getMessaging: messagingFor } = await import('firebase-admin/messaging');
+      const app = getApps().length ? getApp() : initializeApp({ credential: cert(account) });
+      return messagingFor(app);
     })().catch((error) => { console.error('Push is not available:', error.message); lastError = `Firebase could not start: ${error.message}`; messagingPromise = undefined; return null; });
   }
   return messagingPromise;
