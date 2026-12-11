@@ -224,3 +224,20 @@ test('a transfer job pays the technician the normal installation rate, and the t
   assert.ok(earning, 'the transfer job created an earning');
   assert.equal(earning.amount, 2500);
 });
+
+test('technician stock counts only the units still in hand, not fitted, faulty or returned ones', { skip }, async () => {
+  const { default: Device } = await import('../src/models/Device.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const { default: Job } = await import('../src/models/Job.js');
+  const { getStockByTechnician } = await import('../src/modules/operations/operations.service.js');
+  const tech = await Technician.create({ name: 'Count Tech', station: 'Karachi' });
+  const jobId = (await Job.create({ customer: ctx.customer._id, customerName: 'X', phone: '0300', requestType: 'new_installation', vehicle: { registration: 'CNT-1' }, createdBy: ctx.admin._id }))._id;
+  await Device.create({ imei: '867100000000001', technician: tech._id, status: 'assigned' });
+  await Device.create({ imei: '867100000000002', technician: tech._id, status: 'assigned', job: jobId });
+  await Device.create({ imei: '867100000000003', technician: tech._id, status: 'installed' });
+  await Device.create({ imei: '867100000000004', technician: tech._id, status: 'faulty' });
+  const row = (await getStockByTechnician()).data.find((r) => r.technicianId === String(tech._id));
+  assert.equal(row.devices.held, 1);
+  assert.equal(row.devices.fitted, 2);
+  assert.equal(row.devices.total, 4);
+});
