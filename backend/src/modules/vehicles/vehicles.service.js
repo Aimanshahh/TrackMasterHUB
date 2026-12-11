@@ -42,11 +42,12 @@ function devicesOf(job) {
 
 /** Is the device on the vehicle now, waiting for approval, or already taken off? */
 function installStateOf(job) {
+  if (job.deviceRemoval?.transferredTo) return 'transferred';
   if (job.deviceRemoval?.removal) return 'removed';
   return job.status === 'completed' ? 'installed' : 'awaiting_approval';
 }
 
-const removalOf = (job) => (job.deviceRemoval?.removal
+const removalOf = (job) => (job.deviceRemoval?.removal || job.deviceRemoval?.transferredTo
   ? { imei: job.deviceRemoval.imei ?? '', at: job.deviceRemoval.at?.toISOString?.() ?? null, byName: job.deviceRemoval.byName ?? '' }
   : null);
 

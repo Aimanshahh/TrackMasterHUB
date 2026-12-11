@@ -1,6 +1,7 @@
 import { applyStockCheck, previewStockCheck } from './stockCheck.service.js';
 import { applyShezzSync, previewShezzSync } from './shezz.service.js';
 import { reverseRemovalJob, cancelRemovalJob, createRemovalJob, listRemovalJobs, searchInstalledVehicles } from '../technician/removal.service.js';
+import { cancelTransferJob, createTransferJob, listTransferJobs } from '../technician/transfer.service.js';
 import { cancelRedoJob, createRedoJob, listRedoJobs } from '../technician/redo.service.js';
 import { bindSimFromPortal } from './stockPortal.service.js';
 import { getCustomerProfile, searchCustomers } from './customers.service.js';
@@ -76,6 +77,15 @@ export async function getRemovals(req, res, next) {
 }
 export async function postRemoval(req, res, next) {
   try { return res.status(201).json({ data: await createRemovalJob(req.body ?? {}, req.user) }); } catch (error) { next(error); }
+}
+export async function getTransfers(req, res, next) {
+  try { return res.json({ data: await listTransferJobs() }); } catch (error) { next(error); }
+}
+export async function postTransfer(req, res, next) {
+  try { return res.status(201).json({ data: await createTransferJob(req.body ?? {}, req.user) }); } catch (error) { next(error); }
+}
+export async function postTransferCancel(req, res, next) {
+  try { return res.json({ data: await cancelTransferJob(req.params.id, req.user) }); } catch (error) { next(error); }
 }
 export async function postRemovalCancel(req, res, next) {
   try { return res.json({ data: await cancelRemovalJob(req.params.id, req.user) }); } catch (error) { next(error); }

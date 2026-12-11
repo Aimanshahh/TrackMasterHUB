@@ -32,6 +32,8 @@ function testingSummary(job) {
   const t = job.testing ?? {};
   return {
     battery: t.battery?.status ?? 'pending',
+    batteryBackupLow: Boolean(t.battery?.backupLow),
+    batteryNote: t.battery?.backupLow ? t.battery?.note ?? '' : '',
     ignition: t.ignition?.status ?? 'pending',
     location: t.location?.status ?? 'pending',
     engineKill: t.engineKillTest?.status ?? 'not_requested',
@@ -170,7 +172,11 @@ async function reviewInstallation(id, input, actor) {
   /* Approval: every required test must be verified, including the engine kill
      test that operations performs itself. */
   const missing = [];
-  if (job.testing?.battery?.status !== 'verified') missing.push('battery / disconnect test');
+  const batterySkipped = job.testing?.battery?.status === 'skipped';
+  if (job.testing?.battery?.status !== 'verified' && !batterySkipped) missing.push('battery / disconnect test');
+  if (batterySkipped && input?.acceptBatteryLow !== true) {
+    throw makeError(errorCodes.VALIDATION_ERROR, 'The technician skipped the battery disconnect test because the vehicle battery backup is low. Tick "Accept without the battery test" to approve anyway, or send it back for a retest.');
+  }
   if (job.testing?.ignition?.status !== 'verified') missing.push('ignition test');
   if (job.testing?.location?.status !== 'verified') missing.push('location test');
   if (missing.length) {
@@ -216,7 +222,7 @@ async function reviewInstallation(id, input, actor) {
 
   job.history.push({
     status: 'completed',
-    note: `Installation approved by operations${note ? ` — ${note}` : ''}.`,
+    note: `Installation approved by operations${batterySkipped ? ' without the battery disconnect test (vehicle battery backup is low)' : ''}${note ? ` — ${note}` : ''}.`,
     at: now,
     by: actor.id,
     byName: who,

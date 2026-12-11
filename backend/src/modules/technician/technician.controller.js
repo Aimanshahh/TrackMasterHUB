@@ -4,6 +4,7 @@ import {
   getStock,
   getSummary,
   listJobs,
+  markBatteryBackupLow,
   markEngineKillUnsupported,
   requestEngineKillTest,
   runPortalCheck,
@@ -54,6 +55,12 @@ async function portalCheck(req, res, next) {
   } catch (error) { next(error); }
 }
 
+async function batteryLow(req, res, next) {
+  try {
+    return res.json({ data: await markBatteryBackupLow(req.user, req.params.id, req.body ?? {}) });
+  } catch (error) { next(error); }
+}
+
 async function engineKillUnsupported(req, res, next) {
   try {
     return res.json({ data: await markEngineKillUnsupported(req.user, req.params.id, req.body ?? {}) });
@@ -97,4 +104,5 @@ async function installationList(req, res, next) {
   try { return res.json({ data: await listInstallations(req.user) }); } catch (error) { next(error); }
 }
 
-export { redoConfirm, removalConfirm, removalList, installationList, summary, jobs, job, selectDevice, recordTest, engineKill, portalCheck, engineKillUnsupported, submit, stock, earnings };
+export {
+  batteryLow, redoConfirm, removalConfirm, removalList, installationList, summary, jobs, job, selectDevice, recordTest, engineKill, portalCheck, engineKillUnsupported, submit, stock, earnings };

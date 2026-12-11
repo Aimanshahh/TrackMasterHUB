@@ -18,6 +18,7 @@ const adminGroups = [
       { to: '/admin/pending-installations', label: 'Pending installations', icon: 'operations' },
       { to: '/admin/inventory', label: 'Inventory', icon: 'pricing' },
       { to: '/admin/removals', label: 'Removals', icon: 'operations' },
+      { to: '/admin/transfers', label: 'Removal transfer', icon: 'operations' },
       { to: '/admin/vehicles', label: 'Vehicles', icon: 'operations' },
       { to: '/admin/certificates', label: 'Certificates', icon: 'approvals' },
       { to: '/admin/complaints', label: 'Complaints', icon: 'complaints' },
@@ -65,6 +66,7 @@ const operationsGroups = [
     items: [
       { to: '/operations/inventory', label: 'Inventory', icon: 'pricing' },
       { to: '/operations/removals', label: 'Removals', icon: 'operations' },
+      { to: '/operations/transfers', label: 'Removal transfer', icon: 'operations' },
       { to: '/operations/redos', label: 'Redos', icon: 'operations' },
       { to: '/operations/refunds', label: 'Refunds', icon: 'approvals' },
       { to: '/operations/technicians', label: 'Technicians', icon: 'users' },

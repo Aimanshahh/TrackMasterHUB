@@ -122,7 +122,9 @@ const jobSchema = new mongoose.Schema(
      */
     testing: {
       battery: {
-        status: { type: String, enum: ['pending', 'verified', 'failed'], default: 'pending' },
+        status: { type: String, enum: ['pending', 'verified', 'failed', 'skipped'], default: 'pending' },
+        /** The vehicle's own battery was too weak to take a disconnect; the technician skipped the test and Operations decides. */
+        backupLow: { type: Boolean, default: false },
         connected: { type: Boolean, default: null },
         seenConnected: { type: Boolean, default: false },
         seenDisconnected: { type: Boolean, default: false },
@@ -237,6 +239,12 @@ const jobSchema = new mongoose.Schema(
     },
     /** A removal job points at the installation whose device it takes off the vehicle. */
     removalFor: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
+    /** A transfer moves one device from an old vehicle to this one, in a single job. */
+    transfer: {
+      from: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
+      fromRegistration: { type: String, trim: true, maxlength: 60 },
+      fromLabel: { type: String, trim: true, maxlength: 120 },
+    },
     /** A redo job points at the installation it goes back to. */
     redoFor: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
     redo: {
@@ -253,6 +261,8 @@ const jobSchema = new mongoose.Schema(
       imei: { type: String, trim: true },
       at: { type: Date },
       byName: { type: String, trim: true },
+      /** Set when the device was moved to another vehicle rather than taken back to stock. */
+      transferredTo: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
     },
     /** Set for vehicles brought in by the bulk import; they never went through the install workflow. */
     legacy: {
@@ -455,6 +465,7 @@ function testingJson(job) {
       connected: t.battery?.connected ?? null,
       seenConnected: Boolean(t.battery?.seenConnected),
       seenDisconnected: Boolean(t.battery?.seenDisconnected),
+      backupLow: Boolean(t.battery?.backupLow),
       disconnectWorking: t.battery?.disconnectWorking ?? null,
       temperatureC: t.battery?.temperatureC ?? null,
     },
@@ -619,7 +630,10 @@ jobSchema.methods.toApiJson = function ({ includeFinancials = true } = {}) {
     completion: this.requestType === 'new_installation' && this.status !== 'completed' && this.status !== 'cancelled'
       ? completionStatus(this)
       : null,
-    createdBy: this.createdBy?.toString(),
+    transfer: this.transfer?.from ? { from: this.transfer.from.toString(), fromRegistration: this.transfer.fromRegistration ?? '', fromLabel: this.transfer.fromLabel ?? '' } : null,
+    createdBy: (this.createdBy?._id ?? this.createdBy)?.toString(),
+    /** Who raised the request: the salesperson for a sale, Operations for a transfer or removal. */
+    soldBy: this.createdBy?.name ? { name: this.createdBy.name, role: this.createdBy.role ?? '' } : null,
     createdAt: this.createdAt.toISOString(),
     updatedAt: this.updatedAt.toISOString(),
   };
@@ -628,7 +642,7 @@ jobSchema.methods.toApiJson = function ({ includeFinancials = true } = {}) {
 /** A new vehicle can change its customer's category (3+ vehicles is a Fleet). */
 jobSchema.pre('save', function () { this.$locals.wasNew = this.isNew; });
 jobSchema.post('save', function (doc) {
-  if (!doc.$locals?.wasNew || doc.requestType !== 'new_installation' || !doc.customer) return undefined;
+  if (!doc.$locals?.wasNew || doc.requestType !== 'new_installation' || !doc.customer || doc.transfer?.from) return undefined;
   return refreshCustomerCategory(doc.customer);
 });
 

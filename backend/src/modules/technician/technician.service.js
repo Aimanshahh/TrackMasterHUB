@@ -406,6 +406,45 @@ async function saveTest(user, id, input) {
   return getJob(user, id);
 }
 
+/**
+ * The vehicle's own battery is too weak for the disconnect test. The technician says so, with a reason, and goes on;
+ * Operations sees the flag and decides whether to accept it. Saying so again with `clear` undoes it.
+ */
+async function markBatteryBackupLow(user, id, input) {
+  const technician = await currentTechnician(user);
+  const job = await loadJob(technician, id);
+  if (job.status === 'completed' || job.status === 'cancelled') {
+    throw makeError(errorCodes.CONFLICT, 'This installation is closed.', 409);
+  }
+  const battery = job.testing.battery;
+  const now = new Date();
+
+  if (input?.clear) {
+    if (battery.status === 'skipped') { battery.status = 'pending'; battery.source = ''; }
+    battery.backupLow = false;
+    battery.note = '';
+  } else {
+    const note = String(input?.note ?? '').trim().slice(0, 500);
+    if (!note) throw makeError(errorCodes.VALIDATION_ERROR, 'Add a note, for example how weak the vehicle battery is.');
+    if (battery.status !== 'verified') battery.status = 'skipped';
+    battery.backupLow = true;
+    battery.source = 'manual';
+    battery.note = note;
+    battery.verifiedAt = now;
+    battery.verifiedByName = nameOf(user);
+  }
+  job.history.push({
+    status: job.status,
+    kind: 'checklist',
+    note: input?.clear ? 'Battery backup low flag removed.' : `Battery backup is low, so the disconnect test was skipped: ${battery.note}`,
+    at: now,
+    by: user.id,
+    byName: nameOf(user),
+  });
+  await job.save();
+  return getJob(user, id);
+}
+
 /** The technician states this vehicle cannot take an engine kill. */
 async function markEngineKillUnsupported(user, id, input) {
   const technician = await currentTechnician(user);
@@ -491,7 +530,7 @@ async function submitForReview(user, id) {
   }
 
   const missing = [];
-  if (job.testing?.battery?.status !== 'verified') missing.push('battery disconnect check (use "Check now" while disconnecting and reconnecting the battery)');
+  if (!['verified', 'skipped'].includes(job.testing?.battery?.status)) missing.push('battery disconnect check (use "Check now" while disconnecting and reconnecting the battery, or note that the vehicle battery backup is low)');
   if (job.testing?.ignition?.status !== 'verified') missing.push('ignition check (the portal must see ignition ON and OFF)');
   if (job.testing?.location?.status !== 'verified') missing.push('geolocation check (the portal must report a position and you must enter where it was fitted)');
   if (engineKillNeeded(job.packageKey, job.packageChecklist?.confirmed) && !['requested', 'verified', 'not_supported'].includes(job.testing?.engineKillTest?.status)) {
@@ -526,7 +565,7 @@ async function submitForReview(user, id) {
     userId: person._id,
     type: 'installation.submitted',
     title: `Installation submitted · ${job.reference}`,
-    body: `${job.customerName ?? 'Customer'} · ${job.vehicle?.registration ?? 'vehicle'} is ready for your testing review.`,
+    body: `${job.customerName ?? 'Customer'} · ${job.vehicle?.registration ?? 'vehicle'} is ready for your testing review.${job.testing?.battery?.backupLow && job.testing.battery.status === 'skipped' ? ' Battery backup is low, so the disconnect test was skipped.' : ''}`,
     link: '/operations/reviews',
     meta: { reference: job.reference, recordId: job._id.toString(), status: 'submitted', station: job.vehicle?.station ?? '' },
   })));
@@ -622,6 +661,7 @@ export {
   saveTest,
   runPortalCheck,
   markEngineKillUnsupported,
+  markBatteryBackupLow,
   requestEngineKillTest,
   submitForReview,
   getStock,

@@ -8,6 +8,7 @@ import {
   removalList,
   engineKill,
   engineKillUnsupported,
+  batteryLow,
   portalCheck,
   job,
   jobs,
@@ -34,6 +35,7 @@ technicianRouter.patch('/jobs/:id/tests', recordTest);
 technicianRouter.post('/jobs/:id/portal-check', portalCheck);
 technicianRouter.post('/jobs/:id/engine-kill-request', engineKill);
 technicianRouter.post('/jobs/:id/engine-kill-unsupported', engineKillUnsupported);
+technicianRouter.post('/jobs/:id/battery-low', batteryLow);
 technicianRouter.post('/jobs/:id/submit', submit);
 technicianRouter.get('/stock', stock);
 technicianRouter.get('/earnings', earnings);

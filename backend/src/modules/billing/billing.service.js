@@ -792,7 +792,7 @@ async function getMonthlySeries(months = 6) {
  * straight away. Vehicles imported from the old records are left out: they were fitted and settled long ago.
  */
 async function listAwaitingPayment() {
-  const jobs = await Job.find({ requestType: 'new_installation', status: 'completed', 'legacy.imported': { $ne: true } })
+  const jobs = await Job.find({ requestType: 'new_installation', status: 'completed', 'legacy.imported': { $ne: true }, $or: [{ 'transfer.from': { $exists: false } }, { quotedPrice: { $gt: 0 } }] })
     .sort({ completedAt: -1, updatedAt: -1 })
     .limit(400)
     .select('reference customer customerName phone vehicle completedAt quotedPrice packageKey technician')

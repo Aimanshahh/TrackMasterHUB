@@ -88,7 +88,7 @@ async function listJobs({ status, priority, q, technician, pending, awaitingAppr
   const sort = onlyPending ? { createdAt: 1 } : { createdAt: -1 };
 
   const [rows, total] = await Promise.all([
-    Job.find(filter).sort(sort).skip(skip).limit(safeLimit).populate('technician', 'name station'),
+    Job.find(filter).sort(sort).skip(skip).limit(safeLimit).populate('technician', 'name station').populate('createdBy', 'name role'),
     Job.countDocuments(filter),
   ]);
 
@@ -112,7 +112,7 @@ async function listJobs({ status, priority, q, technician, pending, awaitingAppr
 }
 
 async function getJobById(id) {
-  const job = await Job.findById(id).populate('technician', 'name station');
+  const job = await Job.findById(id).populate('technician', 'name station').populate('createdBy', 'name role');
   if (!job) throw makeError(errorCodes.NOT_FOUND, 'No operations job matches that id.');
   return job;
 }
