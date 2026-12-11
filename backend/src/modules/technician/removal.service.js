@@ -135,7 +135,7 @@ export async function createRemovalJob(input, actor) {
 }
 
 export async function listRemovalJobs() {
-  const rows = await Job.find({ requestType: 'removal' }).sort({ createdAt: -1 }).limit(200).populate('technician', 'name');
+  const rows = await Job.find({ requestType: 'removal' }).sort({ createdAt: -1 }).limit(200).populate('technician', 'name').populate('createdBy', 'name role');
   return rows.map(removalJobRow);
 }
 

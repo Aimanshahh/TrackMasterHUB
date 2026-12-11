@@ -13,6 +13,7 @@ import {
   postUnpairDevice,
   patchDeviceConfigured,
   patchJob,
+  removeJob,
   patchEngineKill,
   patchSim,
   patchTechnician,
@@ -74,6 +75,7 @@ operationsRouter.get('/jobs', deskOnly, getJobs);
 // list the queue or change an existing job.
 operationsRouter.post('/jobs', requireRole('admin', 'operations', 'salesperson'), postJob);
 operationsRouter.patch('/jobs/:id', requireRole('admin', 'operations', 'manager'), patchJob);
+operationsRouter.delete('/jobs/:id', requireRole('admin', 'operations', 'manager'), removeJob);
 // Engine kill status is updated on its own, even after the installation is complete.
 operationsRouter.patch('/jobs/:id/engine-kill', deskOnly, patchEngineKill);
 

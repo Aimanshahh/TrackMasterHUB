@@ -23,8 +23,9 @@ export function useSalespersonSummary() {
 
     try {
       const payload = await fetchSalespersonSummary({ signal: controller.signal });
-      if (!payload?.data?.customers) throw new Error('The server answered without your numbers. Try again, or sign in again.');
-      setState({ status: 'ready', data: payload.data, error: null });
+      const data = payload?.data?.customers ? payload.data : payload?.customers ? payload : null;
+      if (!data) throw new Error('The server answered without your numbers. Try again, or sign in again.');
+      setState({ status: 'ready', data, error: null });
     } catch (error) {
       if (error.name === 'AbortError') return;
       setState({ status: 'error', data: null, error: error.message || 'Could not load your numbers.' });

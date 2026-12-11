@@ -77,7 +77,7 @@ export async function getCustomerProfile(customerId) {
   if (!customer) throw makeError(errorCodes.NOT_FOUND, 'No customer matches that id.', 404);
 
   const [jobs, complaints, certificates] = await Promise.all([
-    Job.find({ customer: customer._id }).sort({ createdAt: -1 }).populate('technician', 'name station'),
+    Job.find({ customer: customer._id }).sort({ createdAt: -1 }).populate('technician', 'name station').populate('createdBy', 'name role'),
     Complaint.find({ customer: customer._id }).sort({ createdAt: -1 }).limit(20),
     Certificate.find({ customer: customer._id }).sort({ issuedAt: -1 }),
   ]);

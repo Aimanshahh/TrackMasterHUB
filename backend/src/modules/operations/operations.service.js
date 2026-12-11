@@ -139,6 +139,21 @@ async function createJob(input, actor) {
     if (!vehicle.station) {
       throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the installation station or location.');
     }
+
+    /* The same vehicle sold twice is almost always a slip. */
+    const loose = [...vehicle.registration.replace(/[^A-Za-z0-9]/g, '')].map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^A-Za-z0-9]*');
+    const open = loose ? await Job.findOne({
+      requestType: 'new_installation',
+      status: { $in: ['unassigned', 'assigned', 'scheduled', 'in_progress'] },
+      'vehicle.registration': new RegExp(`^\\s*${loose}\\s*$`, 'i'),
+    }).select('reference customerName') : null;
+    if (open && !input.confirmDuplicate) {
+      throw makeError(
+        errorCodes.CONFLICT,
+        `A sale for ${vehicle.registration} is already open (${open.reference}${open.customerName ? `, ${open.customerName}` : ''}). Open that request instead of creating a second one.`,
+        409,
+      );
+    }
   }
 
   // A slot requested at intake is stored, not confirmed: operations still
@@ -288,6 +303,43 @@ async function createJob(input, actor) {
   }
 
   return job.toApiJson({ includeFinancials: actor.role !== 'operations' });
+}
+
+/**
+ * Deletes a sale that should not exist (a double entry, a wrong vehicle). A salesperson may delete their own sale
+ * until Operations has taken it up; the desk may delete any sale that is not finished or invoiced.
+ */
+async function deleteSale(id, actor) {
+  const job = await Job.findById(id);
+  if (!job || !['new_installation', 'follow_up'].includes(job.requestType)) throw makeError(errorCodes.NOT_FOUND, 'No sale matches that id.', 404);
+
+  if (actor.role === 'salesperson') {
+    if (String(job.createdBy) !== String(actor.id)) throw makeError(errorCodes.FORBIDDEN, 'You can only delete your own sales.', 403);
+    if (job.status !== 'unassigned') throw makeError(errorCodes.CONFLICT, 'Operations has already taken this sale up, so ask Operations to delete it.', 409);
+  }
+  if (job.status === 'completed') throw makeError(errorCodes.CONFLICT, 'This installation is finished. Use a removal instead of deleting it.', 409);
+  if (job.testing?.submittedAt) throw makeError(errorCodes.CONFLICT, 'The technician has already submitted this installation for review.', 409);
+  if (job.deviceRemoval?.transferredTo || await Job.exists({ $or: [{ removalFor: job._id }, { redoFor: job._id }, { 'transfer.from': job._id }] })) {
+    throw makeError(errorCodes.CONFLICT, 'Other work depends on this sale, so it cannot be deleted.', 409);
+  }
+  const { default: Invoice } = await import('../../models/Invoice.js');
+  if (await Invoice.exists({ job: job._id })) throw makeError(errorCodes.CONFLICT, 'This sale has an invoice. Delete the invoice first.', 409);
+
+  if (job.deviceImei) await releaseDevice(job.deviceImei, job._id);
+  if (job.simNumber) await releaseSim(job.simNumber, job._id);
+  if (job.approval) {
+    const { default: Approval } = await import('../../models/Approval.js');
+    await Approval.deleteOne({ _id: job.approval });
+  }
+  await Job.deleteOne({ _id: job._id });
+  await recordActivity({
+    actor: actor.id,
+    type: 'job.status_changed',
+    label: `Sale deleted · ${job.vehicle?.registration ?? job.reference}`,
+    description: `${actorName(actor)} deleted ${job.reference} for ${job.customerName ?? 'the customer'}.`,
+    recordId: job.customer,
+  });
+  return { deleted: true, id: String(job._id), reference: job.reference };
 }
 
 async function releaseDevice(imei, jobId) {
@@ -1194,6 +1246,7 @@ async function updateSim(id, input) {
 
 export {
   listJobs,
+  deleteSale,
   createJob,
   updateJob,
   updateEngineKill,

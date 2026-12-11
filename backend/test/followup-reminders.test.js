@@ -89,3 +89,27 @@ test('a salesperson can delete their own mistaken customer, but not one whose wo
   const theirs = await Customer.create({ name: 'Not Mine', phone: '03988880003', owner: other?._id ?? ctx.sales._id });
   if (other) await assert.rejects(deleteCustomer(String(theirs._id), viewer), (error) => error.status === 403);
 });
+
+test('the same vehicle cannot be sold twice while a sale is open, and a wrong sale can be deleted', { skip }, async () => {
+  const { createJob, deleteSale } = await import('../src/modules/operations/operations.service.js');
+  const { default: Package } = await import('../src/models/Package.js');
+  await Package.updateOne({ key: 'basic' }, { $set: { price: 15500, minPrice: 11000 } }, { upsert: true });
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Job } = await import('../src/models/Job.js');
+  const { getSummary } = await import('../src/modules/salesperson/salesperson.service.js');
+  const actor = { id: ctx.sales._id.toString(), role: 'salesperson', name: 'Sales' };
+  const customer = await Customer.create({ name: 'Double Sale', phone: '03777000001', owner: ctx.sales._id });
+  const base = { customerId: String(customer._id), vehicleLabel: 'Truck', station: 'Karachi', packageKey: 'basic', quotedPrice: 14500 };
+
+  const first = await createJob({ ...base, vehicleRegistration: 'TKH_296' }, actor);
+  await assert.rejects(createJob({ ...base, vehicleRegistration: 'tkh 296' }, actor), (e) => e.status === 409 && /already open/.test(e.message));
+
+  await Job.updateOne({ _id: first.id }, { $set: { status: 'assigned' } });
+  await assert.rejects(deleteSale(first.id, actor), (e) => e.status === 409);
+  await Job.updateOne({ _id: first.id }, { $set: { status: 'unassigned' } });
+  assert.equal((await deleteSale(first.id, actor)).deleted, true);
+  assert.equal(await Job.countDocuments({ _id: first.id }), 0);
+
+  const summary = await getSummary(ctx.sales._id);
+  assert.ok(summary.customers.total >= 1);
+});

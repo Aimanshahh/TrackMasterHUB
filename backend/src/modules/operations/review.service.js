@@ -80,6 +80,7 @@ function reviewRow(job) {
     address: job.installation?.address ?? '',
     telemetry: job.deviceImei ? getDeviceTelemetry(job.deviceImei) : null,
     suggestedLogin: suggestCustomerLogin(job.vehicle?.registration),
+    soldBy: job.createdBy?.name ? { name: job.createdBy.name, role: job.createdBy.role ?? '' } : null,
     createdAt: job.createdAt.toISOString(),
   };
 }
@@ -89,7 +90,8 @@ async function listTestingQueue() {
   const jobs = await Job.find({ requestType: 'new_installation', 'testing.submittedAt': { $ne: null } })
     .sort({ 'testing.submittedAt': -1 })
     .limit(100)
-    .populate('technician', 'name station');
+    .populate('technician', 'name station')
+    .populate('createdBy', 'name role');
 
   const pending = jobs.filter((job) => job.status !== 'completed' && job.testing?.review?.status !== 'approved');
   return {
@@ -109,7 +111,7 @@ async function refreshReview(id) {
 }
 
 async function loadForReview(id) {
-  const job = await Job.findById(id).populate('technician', 'name station rates');
+  const job = await Job.findById(id).populate('technician', 'name station rates').populate('createdBy', 'name role');
   if (!job) throw makeError(errorCodes.NOT_FOUND, 'No installation matches that id.');
   if (job.requestType !== 'new_installation') {
     throw makeError(errorCodes.VALIDATION_ERROR, 'Only installation jobs are reviewed here.');
@@ -514,7 +516,7 @@ async function microphoneTasks() {
     status: 'completed',
     'microphone.required': true,
     'microphone.number': '',
-  }).sort({ completedAt: -1 }).populate('technician', 'name station');
+  }).sort({ completedAt: -1 }).populate('technician', 'name station').populate('createdBy', 'name role');
 
   return { data: jobs.map(reviewRow), meta: { pending: jobs.length } };
 }

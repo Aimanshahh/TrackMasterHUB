@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { JOB_STATUS_OPTIONS, formatDayTime, requestTypeLabel } from '../../app/operations.js';
 import { useDevices, useKnownStations, useSims, useTechnicians } from '../../hooks/useOperations.js';
-import { updateJobRecord } from '../../lib/api.js';
+import { deleteJobRecord, updateJobRecord } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
 import InstallationHistory from './InstallationHistory.jsx';
 import { StatusPill } from './OpsStatus.jsx';
@@ -86,6 +86,20 @@ export default function JobDrawer({ job, onClose, onSaved }) {
 
   /* Completing a new installation is Operations approving the technician's tests, on the Testing review page. */
   const statusOptions = JOB_STATUS_OPTIONS.filter((option) => option.value !== 'completed' || job.status === 'completed' || legacy || !isInstall);
+
+  async function removeJob() {
+    if (!window.confirm(`Delete ${job.reference} for ${job.customerName || 'this customer'}? Use this for a double entry or a mistake. Any device or SIM on it goes back to stock. This cannot be undone.`)) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await deleteJobRecord(job.id);
+      onSaved(null);
+      onClose();
+    } catch (error_) {
+      setError(error_.message ?? 'The job could not be deleted.');
+      setSaving(false);
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -228,6 +242,9 @@ export default function JobDrawer({ job, onClose, onSaved }) {
           {error ? <p className="form-alert" role="alert">{error}</p> : null}
 
           <footer className="drawer__foot">
+            {['new_installation', 'follow_up'].includes(job.requestType) && job.status !== 'completed' ? (
+              <button type="button" className="btn btn--outline btn--danger" onClick={removeJob} disabled={saving}>Delete job</button>
+            ) : null}
             <button type="button" className="btn btn--outline" onClick={onClose} disabled={saving}>Cancel</button>
             <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? 'Saving…' : 'Save job'}</button>
           </footer>

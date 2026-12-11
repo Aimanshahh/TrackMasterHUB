@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Link } from 'react-router-dom';
 
@@ -142,7 +142,16 @@ export default function IntakeDrawer({ open, onClose, onSaved, existing = null }
   const addVehicle = () => setVehicles((current) => [...current, newVehicle()]);
   const removeVehicle = (id) => setVehicles((current) => (current.length > 1 ? current.filter((vehicle) => vehicle.id !== id) : current));
 
+  /* A fast double tap fires twice before the screen can lock the button, so the second one is turned away here. */
+  const sending = useRef(false);
   async function submit(event) {
+    event.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
+    try { await submitOnce(event); } finally { sending.current = false; }
+  }
+
+  async function submitOnce(event) {
     event.preventDefault();
     setError(null);
     setNotice(null);

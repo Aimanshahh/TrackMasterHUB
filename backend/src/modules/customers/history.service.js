@@ -41,7 +41,7 @@ export async function getCustomerHistory(customerId, user) {
   const includeMoney = MONEY_ROLES.includes(user.role);
 
   const [jobs, complaints, invoices, payments, adjustments, messages, calls, legacyRows, whatsappRows, refundRows] = await Promise.all([
-    Job.find({ customer: customer._id }).sort({ createdAt: 1 }).populate('technician', 'name'),
+    Job.find({ customer: customer._id }).sort({ createdAt: 1 }).populate('technician', 'name').populate('createdBy', 'name role'),
     Complaint.find({ customer: customer._id }).sort({ createdAt: 1 }),
     includeMoney ? Invoice.find({ customer: customer._id }).sort({ createdAt: 1 }) : [],
     includeMoney ? Payment.find({ customer: customer._id }).sort({ receivedAt: 1 }) : [],

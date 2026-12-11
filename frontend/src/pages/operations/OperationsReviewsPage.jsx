@@ -161,7 +161,7 @@ export default function OperationsReviewsPage() {
                   <span className="field-list__ref">{row.reference}</span>
                   <span className="field-list__name">{row.customerName}</span>
                   <span className="field-list__meta">
-                    {row.vehicle.registration || 'No registration'} · {row.technician?.name ?? 'No technician'}
+                    {row.vehicle.registration || 'No registration'} · {row.technician?.name ?? 'No technician'}{row.soldBy?.name ? ` · Sold by ${row.soldBy.name}` : ''}
                   </span>
                   <span className={`field-chip field-chip--${row.status === 'completed' ? 'ok' : row.testing.review.status === 'pending' ? 'warn' : 'plain'}`}>
                     {row.status === 'completed' ? 'Approved' : row.testing.review.status === 'pending' ? 'Awaiting review' : label(row.testing.review.status)}
@@ -191,6 +191,7 @@ export default function OperationsReviewsPage() {
               ) : null}
 
               <dl className="field-facts">
+                <div><dt>Sold by</dt><dd>{selected.soldBy?.name ?? '—'}</dd></div>
                 <div><dt>Technician</dt><dd>{selected.technician?.name ?? 'Unassigned'}</dd></div>
                 <div><dt>Submitted</dt><dd>{selected.testing.submittedAt ? formatDateTime(selected.testing.submittedAt) : 'Not submitted'}</dd></div>
                 <div><dt>IMEI</dt><dd>{selected.deviceImei || '—'}</dd></div>

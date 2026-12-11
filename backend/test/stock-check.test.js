@@ -197,3 +197,30 @@ test('a removal transfer moves the device to the new vehicle in one job and can 
   await Job.updateOne({ _id: free.id }, { $set: { status: 'completed', completedAt: new Date() } });
   assert.ok(!(await listAwaitingPayment()).some((row) => row.id === free.id));
 });
+
+test('a transfer job pays the technician the normal installation rate, and the two vehicle pages link to each other', { skip }, async () => {
+  const { default: Job } = await import('../src/models/Job.js');
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const { default: TechnicianEarning } = await import('../src/models/TechnicianEarning.js');
+  const { createTransferJob } = await import('../src/modules/technician/transfer.service.js');
+  const { reviewInstallation } = await import('../src/modules/operations/review.service.js');
+  const { getVehicleProfile } = await import('../src/modules/vehicles/vehicles.service.js');
+
+  const tech = await Technician.create({ name: 'Paid Mover', station: 'Karachi', rates: { normal: 2500 } });
+  const customer = await Customer.create({ name: 'Link Customer', phone: '0300-5550101', owner: ctx.admin._id });
+  const from = await Job.create({ customer: customer._id, customerName: customer.name, phone: customer.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'LNK-111', label: 'Old' }, deviceImei: '867000000000999', simNumber: '03005550101', createdBy: ctx.admin._id, completedAt: new Date() });
+  const actor = { id: ctx.admin._id.toString(), name: 'Ops', role: 'operations' };
+  const out = await createTransferJob({ jobId: String(from._id), technicianId: String(tech._id), registration: 'LNK-222', label: 'New' }, actor);
+
+  const oldPage = await getVehicleProfile(String(from._id));
+  assert.equal(oldPage.data.movedTo?.id, out.id);
+  const newPage = await getVehicleProfile(out.id);
+  assert.equal(newPage.data.movedFrom?.id, String(from._id));
+
+  await Job.updateOne({ _id: out.id }, { $set: { status: 'in_progress', 'testing.submittedAt': new Date(), 'testing.review.status': 'pending', 'testing.battery.status': 'verified', 'testing.ignition.status': 'verified', 'testing.location.status': 'verified', 'testing.engineKill.status': 'verified' } });
+  try { await reviewInstallation(out.id, { decision: 'approve' }, actor); } catch { /* the approval rules are covered elsewhere; here only the earning matters */ }
+  const earning = await TechnicianEarning.findOne({ job: out.id });
+  assert.ok(earning, 'the transfer job created an earning');
+  assert.equal(earning.amount, 2500);
+});

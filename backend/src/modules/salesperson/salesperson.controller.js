@@ -1,11 +1,20 @@
+import { deleteSale } from '../operations/operations.service.js';
 import { getSummary, listMyJobs, updateJobPackage } from './salesperson.service.js';
 
 export const getMySummary = async (req, res) => {
   try {
     const data = await getSummary(req.user._id);
-    res.json(data);
+    res.json({ data });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: { message: error.message } });
+  }
+};
+
+export const removeMySale = async (req, res) => {
+  try {
+    res.json({ data: await deleteSale(req.params.jobId, req.user) });
+  } catch (error) {
+    res.status(error.status ?? 400).json({ error: { message: error.message } });
   }
 };
 

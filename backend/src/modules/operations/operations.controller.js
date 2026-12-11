@@ -1,4 +1,5 @@
 import {
+  deleteSale,
   createDevice,
   createJob,
   createSim,
@@ -57,6 +58,12 @@ async function patchJob(req, res, next) {
   try {
     const job = await updateJob(req.params.id, req.body ?? {}, req.user);
     return res.json({ data: { job } });
+  } catch (error) { next(error); }
+}
+
+async function removeJob(req, res, next) {
+  try {
+    return res.json({ data: await deleteSale(req.params.id, req.user) });
   } catch (error) { next(error); }
 }
 
@@ -151,6 +158,7 @@ async function patchSim(req, res, next) {
 }
 
 export {
+  removeJob,
   getSummary,
   getStationStock,
   getTechnicianStock,
