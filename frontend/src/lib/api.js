@@ -706,6 +706,14 @@ export function fetchMyJobs(params = {}, { signal } = {}) {
   return apiRequest(withQuery('/api/salesperson/jobs', params), { signal });
 }
 
+export function deleteMySale(jobId) {
+  return apiRequest(`/api/salesperson/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+}
+
+export function deleteJobRecord(jobId) {
+  return apiRequest(`/api/operations/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+}
+
 export function updateMyJobPackage(jobId, body) {
   return apiRequest(`/api/salesperson/jobs/${encodeURIComponent(jobId)}/package`, {
     method: 'PATCH',

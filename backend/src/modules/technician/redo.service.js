@@ -104,7 +104,7 @@ export async function createRedoJob(input, actor) {
 }
 
 export async function listRedoJobs() {
-  const rows = await Job.find({ requestType: 'redo' }).sort({ createdAt: -1 }).limit(200).populate('technician', 'name');
+  const rows = await Job.find({ requestType: 'redo' }).sort({ createdAt: -1 }).limit(200).populate('technician', 'name').populate('createdBy', 'name role');
   return rows.map((row) => redoJobRow(row));
 }
 

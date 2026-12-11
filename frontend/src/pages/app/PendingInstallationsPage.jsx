@@ -79,6 +79,7 @@ export default function PendingInstallationsPage() {
               <tr>
                 <th scope="col">Waiting</th>
                 <th scope="col">Customer</th>
+                <th scope="col">Sold by</th>
                 <th scope="col">Vehicle</th>
                 <th scope="col">Package</th>
                 <th scope="col">Technician</th>
@@ -99,6 +100,9 @@ export default function PendingInstallationsPage() {
                     <td>
                       <span className="ledger__strong">{job.customerName || 'Customer'}</span>
                       <span className="ledger__sub">{job.phone || 'No phone'}</span>
+                    </td>
+                    <td>
+                      <span className="ledger__muted">{job.soldBy?.name || '—'}</span>
                     </td>
                     <td>
                       <span className="ledger__strong">{job.vehicle?.label || '—'}</span>

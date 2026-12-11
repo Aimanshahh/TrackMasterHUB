@@ -104,7 +104,7 @@ export async function createTransferJob(input, actor) {
 }
 
 export async function listTransferJobs() {
-  const rows = await Job.find({ 'transfer.from': { $exists: true } }).sort({ createdAt: -1 }).limit(200).populate('technician', 'name');
+  const rows = await Job.find({ 'transfer.from': { $exists: true } }).sort({ createdAt: -1 }).limit(200).populate('technician', 'name').populate('createdBy', 'name role');
   return rows.map(transferRow);
 }
 

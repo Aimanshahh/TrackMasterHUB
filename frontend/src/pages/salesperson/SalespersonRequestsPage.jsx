@@ -7,7 +7,7 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useMyJobs } from '../../hooks/useSalesperson.js';
 import { formatMoney } from '../../lib/format.js';
 import { usePackages } from '../../hooks/usePackages.js';
-import { updateMyJobPackage } from '../../lib/api.js';
+import { deleteMySale, updateMyJobPackage } from '../../lib/api.js';
 
 export default function SalespersonRequestsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -53,6 +53,16 @@ export default function SalespersonRequestsPage() {
   };
 
   const toggleCheck = (key) => setChecklist((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]));
+
+  const removeSale = async (job) => {
+    if (!window.confirm(`Delete this sale for ${job.customerName} (${job.vehicle?.registration || job.reference})? Use this for a double entry or a mistake. This cannot be undone.`)) return;
+    try {
+      await deleteMySale(job.id);
+      jobs.refresh();
+    } catch (error) {
+      window.alert(error.message || 'The sale could not be deleted.');
+    }
+  };
 
   const handleUpdatePackage = async () => {
     if (!selectedJob || !selectedPkg) return;
@@ -174,6 +184,11 @@ export default function SalespersonRequestsPage() {
                   >
                     Edit Package
                   </button>
+                  {job.status === 'unassigned' ? (
+                    <button type="button" onClick={() => removeSale(job)} style={{ marginRight: '15px', color: '#b3261e', background: 'none', border: 'none', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold' }}>
+                      Delete sale
+                    </button>
+                  ) : null}
                   <Link to={`/salesperson/customers/${job.customer}`} className="sp-open">Open customer record</Link>
                   {job.priority ? <span className="sp-block__meta">{job.priority} priority</span> : null}
                 </footer>

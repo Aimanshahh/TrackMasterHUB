@@ -233,8 +233,8 @@ async function getVehicleProfile(id, lookup = '') {
 
   const plate = normalizePlate(coreVrn(anchor.vehicle?.registration));
   const jobs = plate
-    ? await Job.find({ 'vehicle.registration': plateRegex(plate) }).sort({ createdAt: 1 }).populate('technician', 'name station')
-    : [await Job.findById(id).populate('technician', 'name station')];
+    ? await Job.find({ 'vehicle.registration': plateRegex(plate) }).sort({ createdAt: 1 }).populate('technician', 'name station').populate('createdBy', 'name role')
+    : [await Job.findById(id).populate('technician', 'name station').populate('createdBy', 'name role')];
 
   const installs = jobs.filter((j) => j.requestType === 'new_installation' && j.status !== 'cancelled');
   const current = [...installs].reverse().find((j) => j.status === 'completed') ?? installs[installs.length - 1];

@@ -151,6 +151,7 @@ export default function VehicleProfilePage() {
               <h4 className="panel__title">{job.reference} · {job.statusLabel}</h4>
               <p className="panel__meta">
                 {job.completedAt ? `Completed ${formatDateTime(job.completedAt)}` : 'Not completed yet'}
+                {job.soldBy?.name ? ` · Sold by ${job.soldBy.name}` : ''}
                 {job.technician?.name ? ` · Technician ${job.technician.name}` : ''}
               </p>
             </div>
