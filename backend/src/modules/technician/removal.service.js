@@ -19,6 +19,7 @@ const OPEN = ['unassigned', 'assigned', 'scheduled', 'in_progress'];
 const ON_VEHICLE = {
   requestType: 'new_installation',
   'deviceRemoval.removal': { $exists: false },
+  'deviceRemoval.transferredTo': { $exists: false },
   deviceImei: { $exists: true, $ne: '' },
   $or: [{ status: 'completed' }, { status: 'in_progress', 'testing.submittedAt': { $exists: true } }],
 };
@@ -59,11 +60,13 @@ export async function searchInstalledVehicles(q) {
     ] }],
   }).sort({ completedAt: -1 }).limit(20);
   const ids = jobs.map((j) => j._id);
+  const openTransfers = await Job.find({ 'transfer.from': { $in: ids }, status: { $in: OPEN } }).select('transfer.from').lean();
+  const withOpenTransfer = new Set(openTransfers.map((row) => row.transfer.from.toString()));
   const open = await Job.find({ requestType: 'removal', status: { $in: OPEN }, removalFor: { $in: ids } }).select('removalFor').lean();
   const openRedo = await Job.find({ requestType: 'redo', status: { $in: OPEN }, redoFor: { $in: ids } }).select('redoFor').lean();
   const withOpenRemoval = new Set(open.map((row) => row.removalFor.toString()));
   const withOpenRedo = new Set(openRedo.map((row) => row.redoFor.toString()));
-  return jobs.map((job) => ({ ...vehicleRow(job), removalLogged: withOpenRemoval.has(job._id.toString()), redoLogged: withOpenRedo.has(job._id.toString()) }));
+  return jobs.map((job) => ({ ...vehicleRow(job), removalLogged: withOpenRemoval.has(job._id.toString()) || withOpenTransfer.has(job._id.toString()), redoLogged: withOpenRedo.has(job._id.toString()) }));
 }
 
 const removalJobRow = (job) => ({
@@ -95,6 +98,7 @@ export async function createRemovalJob(input, actor) {
   const install = await Job.findById(jobId);
   if (!install || install.requestType !== 'new_installation') throw makeError(errorCodes.NOT_FOUND, 'No vehicle matches that record.', 404);
   if (install.deviceRemoval?.removal) throw makeError(errorCodes.CONFLICT, 'The device on this vehicle was already removed.', 409);
+  if (install.deviceRemoval?.transferredTo) throw makeError(errorCodes.CONFLICT, 'The device on this vehicle was moved to another vehicle.', 409);
   if (!install.deviceImei) throw makeError(errorCodes.VALIDATION_ERROR, 'This vehicle has no device recorded, so there is nothing to remove.');
   if (await Job.exists({ requestType: 'removal', removalFor: install._id, status: { $in: OPEN } })) {
     throw makeError(errorCodes.CONFLICT, 'A removal is already logged for this vehicle.', 409);

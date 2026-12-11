@@ -163,3 +163,37 @@ test('a finished installation can be billed and paid in one step by the manager'
   assert.equal(await Invoice.countDocuments({ job: job._id }), 0);
   assert.ok((await listAwaitingPayment()).some((row) => row.id === String(job._id)));
 });
+
+test('a removal transfer moves the device to the new vehicle in one job and can be called off', { skip }, async () => {
+  const { default: Device } = await import('../src/models/Device.js');
+  const { default: Job } = await import('../src/models/Job.js');
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const { createTransferJob, cancelTransferJob, listTransferJobs } = await import('../src/modules/technician/transfer.service.js');
+  const { searchInstalledVehicles } = await import('../src/modules/technician/removal.service.js');
+  const { listAwaitingPayment } = await import('../src/modules/billing/billing.service.js');
+
+  const tech = await Technician.create({ name: 'Mover', station: 'Karachi' });
+  const customer = await Customer.create({ name: 'Transfer Customer', phone: '0300-1239876', owner: ctx.admin._id });
+  const from = await Job.create({ customer: customer._id, customerName: customer.name, phone: customer.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'OLD-111', label: 'Old truck' }, deviceImei: '867000000000456', simNumber: '03001112222', createdBy: ctx.admin._id, completedAt: new Date() });
+  await Device.create({ imei: '867000000000456', technician: tech._id, status: 'installed', job: from._id });
+  const actor = { id: ctx.admin._id.toString(), name: 'Ops' };
+
+  const out = await createTransferJob({ jobId: String(from._id), technicianId: String(tech._id), registration: 'new-222', label: 'New truck', fee: 1500 }, actor);
+  assert.equal(out.to.registration, 'NEW-222');
+  assert.equal(out.from.registration, 'OLD-111');
+  assert.equal((await Device.findOne({ imei: '867000000000456' })).job.toString(), out.id);
+  assert.equal((await Job.findById(from._id)).deviceRemoval.transferredTo.toString(), out.id);
+  assert.equal((await searchInstalledVehicles('OLD-111')).length, 0);
+  await assert.rejects(createTransferJob({ jobId: String(from._id), technicianId: String(tech._id), registration: 'ZZZ-1' }, actor), (e) => e.status === 409);
+  assert.equal((await listTransferJobs()).length >= 1, true);
+
+  await cancelTransferJob(out.id, actor);
+  assert.equal((await Device.findOne({ imei: '867000000000456' })).job.toString(), String(from._id));
+  assert.equal((await Job.findById(from._id)).deviceRemoval?.transferredTo, undefined);
+  assert.equal((await searchInstalledVehicles('OLD-111')).length, 1);
+
+  const free = await createTransferJob({ jobId: String(from._id), technicianId: String(tech._id), registration: 'FREE-333' }, actor);
+  await Job.updateOne({ _id: free.id }, { $set: { status: 'completed', completedAt: new Date() } });
+  assert.ok(!(await listAwaitingPayment()).some((row) => row.id === free.id));
+});

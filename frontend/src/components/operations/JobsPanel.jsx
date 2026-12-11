@@ -181,7 +181,7 @@ export default function JobsPanel({ heading = 'Work queue' }) {
         <div className="ops-table__scroll">
           <div className="ops-table ops-table--jobs">
             <div className="ops-table__head">
-              <span>Job</span><span>Customer / vehicle</span><span>Station</span><span>Technician</span><span>Status</span><span>Schedule</span>
+              <span>Job</span><span>Customer / vehicle</span><span>Station</span><span>Salesperson</span><span>Technician</span><span>Status</span><span>Schedule</span>
             </div>
             {jobs.rows.map((job) => (
               <button type="button" className="ops-table__row" key={job.id} onClick={() => setSelected(job)}>
@@ -194,6 +194,7 @@ export default function JobsPanel({ heading = 'Work queue' }) {
                   <small>{[job.vehicle.label, job.vehicle.registration].filter(Boolean).join(' · ') || job.phone || '—'}</small>
                 </span>
                 <span className="ops-cell-muted">{job.vehicle.station || '—'}</span>
+                <span>{job.soldBy?.name ? <>{job.soldBy.name}{job.soldBy.role && job.soldBy.role !== 'salesperson' ? <small>{job.soldBy.role === 'operations' ? 'Operations' : job.soldBy.role}</small> : null}</> : <span className="ops-cell-muted">—</span>}</span>
                 <span>{job.technician?.name || <span className="ops-cell-muted">Unassigned</span>}</span>
                 <span className="ops-cell-stack"><StatusPill status={job.status} label={job.statusLabel} />{job.priority === 'high' || job.priority === 'urgent' ? <PriorityTag priority={job.priority} /> : null}</span>
                 <span className="ops-cell-muted">{job.scheduledAt ? formatDayTime(job.scheduledAt) : 'Not scheduled'}</span>

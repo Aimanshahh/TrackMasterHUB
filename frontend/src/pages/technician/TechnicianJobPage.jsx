@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useTechnicianJob } from '../../hooks/useTechnician.js';
 import {
+  markBatteryBackupLow,
   markEngineKillUnsupported,
   requestEngineKillTest,
   runTechnicianPortalCheck,
@@ -18,7 +19,7 @@ import TechnicianRemovalJob from './TechnicianRemovalJob.jsx';
 function toneFor(status) {
   if (status === 'verified') return 'ok';
   if (status === 'failed') return 'bad';
-  if (status === 'requested' || status === 'not_supported') return 'warn';
+  if (status === 'requested' || status === 'not_supported' || status === 'skipped') return 'warn';
   return 'plain';
 }
 
@@ -27,6 +28,7 @@ function labelFor(status) {
   if (status === 'failed') return 'Failed';
   if (status === 'requested') return 'Requested';
   if (status === 'not_supported') return 'Not possible';
+  if (status === 'skipped') return 'Skipped — battery low';
   return 'Not done';
 }
 
@@ -96,10 +98,11 @@ export default function TechnicianJobPage() {
   const submitted = Boolean(job?.testing?.submittedAt) && job?.testing?.review?.status === 'pending';
 
   const testsOpen = job
-    ? ['battery', 'ignition', 'location'].some((key) => job.testing?.[key]?.status !== 'verified')
+    ? ['battery', 'ignition', 'location'].some((key) => !['verified', ...(key === 'battery' ? ['skipped'] : [])].includes(job.testing?.[key]?.status))
     : false;
   const watching = Boolean(job?.deviceImei) && !closed && !submitted && testsOpen && job?.requestType !== 'removal' && job?.requestType !== 'redo';
   const [lastRead, setLastRead] = useState(null);
+  const [batteryNote, setBatteryNote] = useState('');
   const [readError, setReadError] = useState('');
 
   /* While the tests are open the screen re-reads the portal by itself, so an
@@ -140,7 +143,7 @@ export default function TechnicianJobPage() {
     const t = job.testing ?? {};
     const list = [];
     if (!job.deviceImei || !job.simNumber) list.push('select your device and SIM');
-    if (t.battery?.status !== 'verified') list.push('battery disconnect check');
+    if (!['verified', 'skipped'].includes(t.battery?.status)) list.push('battery disconnect check (or note that the vehicle battery backup is low)');
     if (t.ignition?.status !== 'verified') list.push('ignition ON/OFF check');
     if (t.location?.status !== 'verified') list.push('geolocation check');
     if (t.engineKillApplicable && !['requested', 'verified', 'not_supported'].includes(t.engineKillTest?.status)) list.push('engine kill');
@@ -182,6 +185,17 @@ export default function TechnicianJobPage() {
   async function saveManual(key, status) {
     const ok = await run(`manual-${key}`, () => saveTechnicianTest(id, { [key]: { status, note: 'Not exposed by the portal for this device' } }));
     if (ok) setMessage({ tone: 'ok', text: 'Recorded manually because the portal does not report it for this device.' });
+  }
+
+  async function batteryLow(event) {
+    event.preventDefault();
+    const ok = await run('battery-low', () => markBatteryBackupLow(id, { note: batteryNote }));
+    if (ok) { setBatteryNote(''); setMessage({ tone: 'ok', text: 'Noted. You can finish the other tests and submit; Operations will see the battery backup is low.' }); }
+  }
+
+  async function batteryLowUndo() {
+    const ok = await run('battery-low-undo', () => markBatteryBackupLow(id, { clear: true }));
+    if (ok) setMessage({ tone: 'ok', text: 'Battery test is back on. Disconnect and reconnect the battery to test it.' });
   }
 
   async function cannotKill(event) {
@@ -227,7 +241,7 @@ export default function TechnicianJobPage() {
   const review = t.review ?? {};
   const engineKillTest = t.engineKillTest ?? {};
   const stockReady = Boolean(job.deviceImei && job.simNumber);
-  const testsDone = ['battery', 'ignition', 'location'].filter((key) => t[key]?.status === 'verified').length;
+  const testsDone = ['battery', 'ignition', 'location'].filter((key) => t[key]?.status === 'verified' || (key === 'battery' && t[key]?.status === 'skipped')).length;
   const readAt = lastRead ?? (t.portalCheck?.at ? new Date(t.portalCheck.at) : null);
   const ignitionText = telemetry?.ignitionOn === null || telemetry?.ignitionOn === undefined ? 'Not reported' : telemetry.ignitionOn ? 'ON' : 'OFF';
   const batteryText = telemetry?.batteryConnected === null || telemetry?.batteryConnected === undefined ? 'Not reported' : telemetry.batteryConnected ? 'Connected' : 'Disconnected';
@@ -270,6 +284,12 @@ export default function TechnicianJobPage() {
           <div><dt>Contact</dt><dd>{job.phone || '—'}</dd></div>
           <div className="tj-facts__wide"><dt>Address</dt><dd>{job.installation?.address || 'Not recorded yet'}</dd></div>
         </dl>
+        {job.transfer ? (
+          <p className="tj-note"><strong>Device transfer</strong>Take the device off {job.transfer.fromRegistration || 'the old vehicle'} {job.transfer.fromLabel ? `(${job.transfer.fromLabel}) ` : ''}and fit it on {job.vehicle?.registration}. Then run the usual tests on the new vehicle.</p>
+        ) : null}
+        {job.packageChecklist?.notIncluded?.length ? (
+          <p className="tj-note"><strong>Not included for this customer</strong>{job.packageChecklist.notIncluded.join(' · ')}</p>
+        ) : null}
         {job.packageChecklist?.items?.length ? (
           <p className="tj-note"><strong>Package includes</strong>{job.packageChecklist.items.join(' · ')}</p>
         ) : null}
@@ -412,7 +432,19 @@ export default function TechnicianJobPage() {
           { label: 'Battery disconnected', hint: 'Disconnect the vehicle battery', done: Boolean(t.battery?.seenDisconnected) },
           { label: 'Battery reconnected', hint: 'Reconnect it', done: Boolean(t.battery?.seenConnected) },
         ]} />
-        {!closed && telemetry?.found && telemetry.batteryConnected === null && t.battery?.status !== 'verified' ? (
+        {t.battery?.backupLow ? (
+          <p className="tj-note"><strong>Vehicle battery backup is low</strong>{t.battery.note || 'Disconnect test skipped.'}{!closed && t.battery.status === 'skipped' ? <> <button type="button" className="btn btn--outline btn--small" disabled={busy === 'battery-low-undo'} onClick={batteryLowUndo}>Test it after all</button></> : null}</p>
+        ) : null}
+        {!closed && !t.battery?.backupLow && t.battery?.status !== 'verified' ? (
+          <form className="tj-form tj-form--inline" onSubmit={batteryLow}>
+            <label>
+              <span>Battery too weak to disconnect?</span>
+              <input value={batteryNote} onChange={(event) => setBatteryNote(event.target.value)} placeholder="e.g. battery backup is low, vehicle will not restart" maxLength={500} required />
+            </label>
+            <button type="submit" className="btn btn--outline btn--small tj-btn" disabled={busy === 'battery-low'}>Battery backup is low — skip this test</button>
+          </form>
+        ) : null}
+        {!closed && telemetry?.found && telemetry.batteryConnected === null && t.battery?.status !== 'verified' && t.battery?.status !== 'skipped' ? (
           <button type="button" className="btn btn--outline btn--small tj-btn" disabled={busy === 'manual-battery'} onClick={() => saveManual('battery', 'verified')}>Portal does not report it — mark passed</button>
         ) : null}
       </section>

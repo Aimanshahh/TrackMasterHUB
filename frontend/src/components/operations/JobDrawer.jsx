@@ -142,6 +142,7 @@ export default function JobDrawer({ job, onClose, onSaved }) {
             <div><span>Package</span><strong>{job.packageName || '—'}</strong></div>
             <div><span>Quoted</span><strong>{job.quotedPrice === null || job.quotedPrice === undefined ? '—' : formatMoney(job.quotedPrice)}</strong></div>
             <div><span>Price approval</span><strong>{APPROVAL_LABELS[job.approvalStatus] ?? 'Not required'}</strong></div>
+            <div><span>Sold by</span><strong>{job.soldBy?.name || '—'}</strong></div>
             <div><span>Pushed</span><strong>{formatDayTime(job.createdAt)}</strong></div>
           </div>
 

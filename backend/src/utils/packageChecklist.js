@@ -48,6 +48,12 @@ export function missingChecklist(packageKey, confirmed) {
   return checklistFor(packageKey).filter((item) => !item.optional && !done.has(item.key)).map((item) => item.label);
 }
 
+/** Items left unticked for this sale: what this customer is not getting. */
+export function notIncludedItems(packageKey, confirmed) {
+  const done = new Set(Array.isArray(confirmed) ? confirmed.map(String) : []);
+  return checklistFor(packageKey).filter((item) => !item.unchecked && !done.has(item.key));
+}
+
 /** Confirmed items for this package, as {key,label}, ignoring keys that don't belong to it. */
 export function confirmedItems(packageKey, confirmed) {
   const done = new Set(Array.isArray(confirmed) ? confirmed.map(String) : []);

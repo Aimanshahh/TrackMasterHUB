@@ -245,6 +245,14 @@ export function bootstrapRequest({ name, email, password }) {
 
 const PUSH_KEY = 'trackmaster.push';
 export function savePushToken(token) { try { localStorage.setItem(PUSH_KEY, token); } catch { /* storage unavailable */ } }
+export function fetchPushStatus() {
+  return apiRequest('/api/notifications/push-status');
+}
+
+export function sendPushTest() {
+  return apiRequest('/api/notifications/push-test', { method: 'POST' });
+}
+
 export function registerDeviceRequest(token) {
   return apiRequest('/api/notifications/device', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
 }
@@ -752,6 +760,10 @@ export function markEngineKillUnsupported(id, input = {}) {
   return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/engine-kill-unsupported`, 'POST', input);
 }
 
+export function markBatteryBackupLow(id, input = {}) {
+  return sendJson(`/api/technician/jobs/${encodeURIComponent(id)}/battery-low`, 'POST', input);
+}
+
 export function refreshInstallationReview(id) {
   return sendJson(`/api/operations/jobs/${encodeURIComponent(id)}/review/refresh`, 'POST', {});
 }
@@ -794,6 +806,18 @@ export function undoRemovalJobRecord(id) {
 
 export function cancelRemovalJobRecord(id) {
   return sendJson(`/api/operations/removals/${encodeURIComponent(id)}/cancel`, 'POST', {});
+}
+
+export function fetchTransferJobs({ signal } = {}) {
+  return apiRequest('/api/operations/transfers', { signal });
+}
+
+export function logTransferJob(input) {
+  return sendJson('/api/operations/transfers', 'POST', input);
+}
+
+export function cancelTransferJobRecord(id) {
+  return sendJson(`/api/operations/transfers/${encodeURIComponent(id)}/cancel`, 'POST', {});
 }
 
 export function bindPortalSim(imei) {

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import PhoneAlertsPanel from '../../components/app/PhoneAlertsPanel.jsx';
 
 import Panel from '../../components/app/Panel.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
@@ -14,5 +15,6 @@ export default function SettingsPage() {
       </div>
     </Panel>
     <div className="settings-note"><span aria-hidden="true">i</span><p>Organization preferences and notification controls are not implemented yet. No settings are presented as editable until they are persisted by the backend.</p></div>
-  </div>;
+  <PhoneAlertsPanel />
+</div>;
 }

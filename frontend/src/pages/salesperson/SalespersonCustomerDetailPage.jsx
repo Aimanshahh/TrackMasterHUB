@@ -5,10 +5,11 @@ import { formatDay, formatDayTime } from '../../app/operations.js';
 import { StatusPill } from '../../components/operations/OpsStatus.jsx';
 import ComplaintDrawer from '../../components/salesperson/ComplaintDrawer.jsx';
 import CustomerAvatar from '../../components/salesperson/CustomerAvatar.jsx';
+import EditCustomerDrawer from '../../components/salesperson/EditCustomerDrawer.jsx';
 import IntakeDrawer from '../../components/salesperson/IntakeDrawer.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useMyJobs } from '../../hooks/useSalesperson.js';
-import { fetchComplaints, fetchCustomer, updateCustomer } from '../../lib/api.js';
+import { deleteCustomerRecord, fetchComplaints, fetchCustomer, updateCustomer } from '../../lib/api.js';
 
 const priorityLabel = { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' };
 
@@ -24,6 +25,7 @@ export default function SalespersonCustomerDetailPage() {
   const [complaints, setComplaints] = useState([]);
   const [requestOpen, setRequestOpen] = useState(false);
   const [complaintOpen, setComplaintOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   const [followUp, setFollowUp] = useState('');
   const [note, setNote] = useState('');
@@ -76,6 +78,16 @@ export default function SalespersonCustomerDetailPage() {
     }
   }
 
+  async function removeCustomer() {
+    if (!window.confirm(`Delete ${customer.name}? Use this for a mistaken or duplicate entry. Their requests that Operations has not started are removed too. This cannot be undone.`)) return;
+    try {
+      await deleteCustomerRecord(customerId);
+      navigate('/salesperson/customers');
+    } catch (deleteError) {
+      window.alert(deleteError.message || 'The customer could not be deleted.');
+    }
+  }
+
   if (loading) return <p className="data-state" role="status">Loading customer record…</p>;
   if (error) return <div className="sp-customer"><p className="app-notice app-notice--error" role="alert">{error}</p><button type="button" className="btn btn--outline btn--small" onClick={() => navigate('/salesperson/customers')}>Back to customers</button></div>;
   if (!customer) return null;
@@ -97,7 +109,9 @@ export default function SalespersonCustomerDetailPage() {
           </div>
         </div>
         <div className="sp-customer__actions">
-          <button type="button" className="btn btn--primary" onClick={() => setRequestOpen(true)}>New installation</button>
+          <button type="button" className="btn btn--primary" onClick={() => setRequestOpen(true)}>Send to operations</button>
+          <button type="button" className="btn btn--outline" onClick={() => setEditOpen(true)}>Edit customer</button>
+          <button type="button" className="btn btn--outline btn--danger" onClick={removeCustomer}>Delete customer</button>
           <button type="button" className="btn btn--outline" onClick={() => setComplaintOpen(true)}>Log complaint</button>
         </div>
       </header>
@@ -195,6 +209,7 @@ export default function SalespersonCustomerDetailPage() {
         {customer.notes ? <p className="sp-notes">{customer.notes}</p> : <p className="sp-block__meta">No notes recorded yet.</p>}
       </section>
 
+      {editOpen ? <EditCustomerDrawer customer={customer} onClose={() => setEditOpen(false)} onSaved={(updated) => { setCustomer((current) => ({ ...current, ...updated })); jobs.refresh(); }} /> : null}
       <IntakeDrawer open={requestOpen} existing={customer} onClose={() => setRequestOpen(false)} onSaved={() => jobs.refresh()} />
       <ComplaintDrawer open={complaintOpen} customers={[customer]} defaultCustomerId={customer.id} onClose={() => setComplaintOpen(false)} onSaved={loadCustomer} />
     </div>

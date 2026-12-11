@@ -53,6 +53,7 @@ import OperationsRedosPage from './pages/operations/OperationsRedosPage.jsx';
 import RefundsPage from './pages/operations/RefundsPage.jsx';
 import RefundSettlementPrintPage from './pages/billing/RefundSettlementPrintPage.jsx';
 import OperationsRemovalsPage from './pages/operations/OperationsRemovalsPage.jsx';
+import OperationsTransfersPage from './pages/operations/OperationsTransfersPage.jsx';
 import OperationsOverviewPage from './pages/operations/OperationsOverviewPage.jsx';
 import OperationsQueuePage from './pages/operations/OperationsQueuePage.jsx';
 import OperationsReportsPage from './pages/operations/OperationsReportsPage.jsx';
@@ -127,6 +128,7 @@ export default function App() {
             <Route path="quotations" element={<QuotationsPage customerLink={(id) => `/admin/customers/${id}`} />} />
             <Route path="operations" element={<OperationsPage />} />
             <Route path="removals" element={<OperationsRemovalsPage />} />
+            <Route path="transfers" element={<OperationsTransfersPage />} />
             <Route path="inventory" element={<OperationsInventoryPage />} />
             <Route path="pending-installations" element={<PendingInstallationsPage />} />
             <Route path="vehicles" element={<VehicleRecordsPage />} />
@@ -195,6 +197,7 @@ export default function App() {
             <Route path="calls" element={<CallLogsPage />} />
             <Route path="inventory" element={<OperationsInventoryPage />} />
             <Route path="removals" element={<OperationsRemovalsPage />} />
+            <Route path="transfers" element={<OperationsTransfersPage />} />
             <Route path="redos" element={<OperationsRedosPage />} />
             <Route path="refunds" element={<RefundsPage />} />
             <Route path="technicians" element={<OperationsTechniciansPage />} />

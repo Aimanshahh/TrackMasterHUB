@@ -22,13 +22,17 @@ export default function PushRegistrar() {
         await PushNotifications.createChannel?.({ id: 'default', name: 'TrackMaster alerts', importance: 4 });
         const registration = await PushNotifications.addListener('registration', async ({ value }) => {
           savePushToken(value);
+          try { localStorage.removeItem('tm_push_error'); } catch { /* storage unavailable */ }
           try { await registerDeviceRequest(value); } catch { /* retried next launch */ }
+        });
+        const failed = await PushNotifications.addListener('registrationError', (error) => {
+          try { localStorage.setItem('tm_push_error', String(error?.error ?? 'Registration failed')); } catch { /* storage unavailable */ }
         });
         const tapped = await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
           const link = notification?.data?.link;
           if (link && link.startsWith('/')) navigate(link);
         });
-        cleanup = () => { registration.remove(); tapped.remove(); };
+        cleanup = () => { registration.remove(); failed.remove(); tapped.remove(); };
         await PushNotifications.register();
       } catch { /* not running inside the app, or alerts unavailable */ }
     })();

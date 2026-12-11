@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 
 import AdjustmentDrawer from '../../components/billing/AdjustmentDrawer.jsx';
 import PaymentDrawer from '../../components/billing/PaymentDrawer.jsx';
@@ -7,11 +7,12 @@ import AmcPaymentDrawer from '../../components/billing/AmcPaymentDrawer.jsx';
 import CustomerAccountView from '../../components/customers/CustomerAccountView.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useManagerCustomer } from '../../hooks/useManager.js';
-import { deleteInvoiceRecord, issueInvoiceRecord, recordInvoicePayment, recordAmcPayment } from '../../lib/api.js';
+import { deleteCustomerRecord, deleteInvoiceRecord, issueInvoiceRecord, recordInvoicePayment, recordAmcPayment } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
 
 export default function ManagerCustomerDetailPage() {
   const { customerId } = useParams();
+  const navigate = useNavigate();
   const profile = useManagerCustomer(customerId);
   const [payingInvoice, setPayingInvoice] = useState(null);
   const [amcPaymentOpen, setAmcPaymentOpen] = useState(false);
@@ -35,6 +36,16 @@ export default function ManagerCustomerDetailPage() {
       setError(error_.message || 'The invoice could not be issued.');
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function removeCustomer() {
+    if (!window.confirm(`Delete ${profile.data.customer?.name ?? 'this customer'}? Their requests and history are removed too. Customers with invoices cannot be deleted. This cannot be undone.`)) return;
+    try {
+      await deleteCustomerRecord(customerId);
+      navigate('/manager/customers');
+    } catch (deleteError) {
+      window.alert(deleteError.message || 'The customer could not be deleted.');
     }
   }
 
@@ -103,6 +114,7 @@ export default function ManagerCustomerDetailPage() {
         onSaveBriefing={profile.saveBriefing}
         onIssueInvoice={issue}
         onDeleteInvoice={removeInvoice}
+        onDeleteCustomer={removeCustomer}
         onPayInvoice={(invoice) => setPayingInvoice(invoice)}
         onRecordAmcPayment={() => setAmcPaymentOpen(true)}
         onCreditInvoice={(invoice) => setAdjusting({ invoice, kind: 'credit_note' })}

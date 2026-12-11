@@ -39,7 +39,7 @@ export default function SalespersonRequestsPage() {
     setNewPackage(key);
     setNewPrice(job.quotedPrice ?? '');
     setFeatures((job.packageFeatures ?? []).join('\n'));
-    setChecklist(confirmedKeys.length ? confirmedKeys : defaultChecklist(pkg));
+    setChecklist(confirmedKeys.length || job.packageChecklist?.confirmedAt ? confirmedKeys : defaultChecklist(pkg));
     setFormError('');
     setIsModalOpen(true);
   };

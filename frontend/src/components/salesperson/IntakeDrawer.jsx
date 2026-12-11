@@ -172,11 +172,6 @@ export default function IntakeDrawer({ open, onClose, onSaved, existing = null }
           setError(`${label}Enter the price you quoted the customer.`);
           return;
         }
-        const unticked = (pkg.checklist ?? []).filter((item) => !item.optional && !vehicle.checklist.includes(item.key));
-        if (unticked.length) {
-          setError(`${label}Confirm with the customer first: ${unticked.map((item) => item.label).join('; ')}.`);
-          return;
-        }
         if (pkg.key === 'customize' && !vehicle.packageFeatures.trim()) {
           setError(`${label}List the features the customer agreed to for the Customize package.`);
           return;
@@ -468,7 +463,7 @@ export default function IntakeDrawer({ open, onClose, onSaved, existing = null }
                       </label>
                   {(pkg?.checklist ?? []).length ? (
                     <fieldset className="pkg-check field--full">
-                      <legend className="field__label">Included in this package</legend>
+                      <legend className="field__label">Included in this package <small>(untick anything this customer is not getting)</small></legend>
                       {pkg.checklist.map((item) => (
                         <label className="pkg-check__row" key={item.key}>
                           <input type="checkbox" checked={vehicle.checklist.includes(item.key)} onChange={() => toggleCheck(vehicle.id, item.key)} disabled={saving} />

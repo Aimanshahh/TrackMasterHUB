@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { formatDay } from '../../app/operations.js';
+import IntakeDrawer from '../../components/salesperson/IntakeDrawer.jsx';
 import { useCustomers } from '../../hooks/useCustomers.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 
@@ -31,6 +32,7 @@ const GROUPS = [
 export default function SalespersonFollowUpsPage() {
   useDocumentTitle('Follow-ups');
   const customers = useCustomers({ sort: 'followUp', direction: 'asc', limit: 100 });
+  const [saleFor, setSaleFor] = useState(null);
 
   const grouped = useMemo(() => {
     const buckets = Object.fromEntries(GROUPS.map((group) => [group.key, []]));
@@ -83,6 +85,7 @@ export default function SalespersonFollowUpsPage() {
                   </div>
                   <div className="sp-followup-list__actions">
                     {customer.phone ? <a className="sp-call" href={`tel:${customer.phone}`}>Call</a> : null}
+                    <button type="button" className="btn btn--primary btn--small" onClick={() => setSaleFor(customer)}>Send to operations</button>
                     <Link to={`/salesperson/customers/${customer.id}`} className="sp-open">Open</Link>
                   </div>
                 </li>
@@ -91,6 +94,7 @@ export default function SalespersonFollowUpsPage() {
           </section>
         );
       }) : null}
+      <IntakeDrawer open={Boolean(saleFor)} existing={saleFor} onClose={() => setSaleFor(null)} onSaved={() => customers.refresh()} />
     </div>
   );
 }

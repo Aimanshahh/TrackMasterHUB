@@ -97,7 +97,7 @@ export default function VehicleProfilePage() {
         <section className="panel">
           <div className="panel__head"><h3 className="panel__title">Device &amp; SIM</h3></div>
           <div className="panel__body vp-facts">
-            <Fact label="State">{installState === 'removed' ? `Device removed${removal?.at ? ` on ${formatDateTime(removal.at)}` : ''}${removal?.byName ? ` by ${removal.byName}` : ''}` : installState === 'awaiting_approval' ? 'Installed, awaiting Operations approval' : 'Installed'}</Fact>
+            <Fact label="State">{installState === 'transferred' ? `Device moved to another vehicle${removal?.at ? ` on ${formatDateTime(removal.at)}` : ''}` : installState === 'removed' ? `Device removed${removal?.at ? ` on ${formatDateTime(removal.at)}` : ''}${removal?.byName ? ` by ${removal.byName}` : ''}` : installState === 'awaiting_approval' ? 'Installed, awaiting Operations approval' : 'Installed'}</Fact>
             <Fact label="IMEI">{device.imei}</Fact>
             <Fact label="SIM number">{device.simNumber}</Fact>
             <Fact label="Model">{device.model}</Fact>

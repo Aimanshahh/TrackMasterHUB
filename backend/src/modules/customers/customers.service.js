@@ -210,7 +210,7 @@ async function createCustomer(input, ownerId, viewer) {
  * checked by the controller before this runs; `owner` itself is never writable
  * from the browser here.
  */
-async function updateCustomer(id, input) {
+async function updateCustomer(id, input, viewer) {
   const customer = await Customer.findById(id);
   if (!customer) throw makeError(errorCodes.NOT_FOUND, 'No customer matches that id.');
 
@@ -219,7 +219,16 @@ async function updateCustomer(id, input) {
     if (!name) throw makeError(errorCodes.VALIDATION_ERROR, 'Customer name cannot be empty.');
     customer.name = name;
   }
-  if (input.phone !== undefined) customer.phone = String(input.phone).trim();
+  if (input.phone !== undefined) {
+    const phone = String(input.phone).trim();
+    if (phone && phone !== (customer.phone ?? '') && !input.confirmDuplicate) {
+      const duplicates = await checkDuplicateCustomers(phone, viewer, { excludeId: customer._id });
+      if (duplicates.length > 0) {
+        throw makeError(errorCodes.CONFLICT, `Another customer already has this phone number: ${duplicates[0].name}. Tick the box to confirm it is a different customer.`, 409, { duplicates });
+      }
+    }
+    customer.phone = phone;
+  }
   if (input.email !== undefined) customer.email = String(input.email).trim();
   if (input.company !== undefined) customer.company = String(input.company).trim();
   if (input.address !== undefined) customer.address = String(input.address).trim();
@@ -255,14 +264,32 @@ async function updateCustomer(id, input) {
     customer.deviceOwnership = input.deviceOwnership;
   }
 
+  const renamed = customer.isModified('name');
+  const rephoned = customer.isModified('phone');
   await customer.save();
+
+  /* Requests and invoices keep a copy of the name and number for the queue; keep them in step. */
+  if (renamed || rephoned) {
+    const { default: Job } = await import('../../models/Job.js');
+    await Job.updateMany({ customer: customer._id }, { $set: { customerName: customer.name, phone: customer.phone ?? '' } });
+    if (renamed) await Invoice.updateMany({ customer: customer._id }, { $set: { customerName: customer.name } });
+  }
   const populated = await Customer.findById(customer._id).populate('owner', 'id name email role');
   return populated.toApiJson();
 }
 
-async function deleteCustomer(id) {
-  const customer = await Customer.findById(id).select('_id name');
+async function deleteCustomer(id, viewer) {
+  const customer = await Customer.findById(id).select('_id name owner legacy');
   if (!customer) throw makeError(errorCodes.NOT_FOUND, 'No customer matches this record.');
+
+  /* A salesperson may remove their own mistaken or duplicate entries, but never a customer whose work has started. */
+  if (viewer?.role === 'salesperson') {
+    if (customer.owner?.toString() !== viewer.id) throw makeError(errorCodes.FORBIDDEN, 'You can only delete your own customers.', 403);
+    if (customer.legacy?.imported) throw makeError(errorCodes.FORBIDDEN, 'Imported customers can only be removed by a manager or admin.', 403);
+    const { default: JobModel } = await import('../../models/Job.js');
+    const started = await JobModel.countDocuments({ customer: id, status: { $ne: 'unassigned' } });
+    if (started) throw makeError(errorCodes.CONFLICT, 'Work has already started for this customer, so only a manager or admin can delete it.', 409);
+  }
 
   const invoices = await Invoice.countDocuments({ customer: id });
   if (invoices) {

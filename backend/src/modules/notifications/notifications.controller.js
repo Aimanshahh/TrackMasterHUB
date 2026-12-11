@@ -1,4 +1,4 @@
-import { removeDeviceToken, saveDeviceToken } from './push.service.js';
+import { getPushStatus, removeDeviceToken, saveDeviceToken, sendPush } from './push.service.js';
 import { listNotifications, markAllRead, markRead } from './notifications.service.js';
 
 async function getNotifications(req, res, next) {
@@ -36,4 +36,17 @@ async function unregisterDevice(req, res, next) {
   } catch (error) { next(error); }
 }
 
-export { registerDevice, unregisterDevice, getNotifications, readNotification, readAllNotifications };
+async function pushStatus(req, res, next) {
+  try { return res.json({ data: await getPushStatus(req.user.id) }); } catch (error) { next(error); }
+}
+
+async function pushTest(req, res, next) {
+  try {
+    const result = await sendPush(req.user.id, { title: 'TrackMaster test alert', body: 'If you can read this, phone alerts work.', link: '/' });
+    return res.json({ data: result });
+  } catch (error) { next(error); }
+}
+
+export {
+  pushStatus,
+  pushTest, registerDevice, unregisterDevice, getNotifications, readNotification, readAllNotifications };

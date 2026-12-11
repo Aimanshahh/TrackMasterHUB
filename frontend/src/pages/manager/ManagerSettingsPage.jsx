@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import PhoneAlertsPanel from '../../components/app/PhoneAlertsPanel.jsx';
 
 import Panel from '../../components/app/Panel.jsx';
 import { roleLabels } from '../../app/roles.js';
@@ -47,6 +48,7 @@ export default function ManagerSettingsPage() {
         </div>
       </Panel>
 
-    </div>
+    <PhoneAlertsPanel />
+</div>
   );
 }

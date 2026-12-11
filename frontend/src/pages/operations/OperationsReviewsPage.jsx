@@ -19,7 +19,7 @@ const TEST_ROWS = [
 function tone(status) {
   if (status === 'verified') return 'ok';
   if (status === 'failed') return 'bad';
-  if (status === 'requested' || status === 'not_supported') return 'warn';
+  if (status === 'requested' || status === 'not_supported' || status === 'skipped') return 'warn';
   return 'plain';
 }
 
@@ -28,6 +28,7 @@ function label(status) {
   if (status === 'failed') return 'Failed';
   if (status === 'requested') return 'Requested';
   if (status === 'not_supported') return 'Cannot fit';
+  if (status === 'skipped') return 'Skipped — battery low';
   return 'Not done';
 }
 
@@ -38,6 +39,7 @@ export default function OperationsReviewsPage() {
   const [note, setNote] = useState('');
   const [activated, setActivated] = useState(true);
   const [restored, setRestored] = useState(true);
+  const [acceptBatteryLow, setAcceptBatteryLow] = useState(false);
   const [scheduleAt, setScheduleAt] = useState('');
   const [scheduleReason, setScheduleReason] = useState('');
   const [busy, setBusy] = useState('');
@@ -67,6 +69,7 @@ export default function OperationsReviewsPage() {
     setSelectedId(selected.id);
     setScheduleAt(selected.scheduledAt ? selected.scheduledAt.slice(0, 16) : '');
     setNote('');
+    setAcceptBatteryLow(false);
     setFeedback(null);
   }, [selected?.id]);
 
@@ -75,7 +78,7 @@ export default function OperationsReviewsPage() {
     setBusy(decision);
     setFeedback(null);
     try {
-      await reviewInstallation(selected.id, { decision, note, activated, restored });
+      await reviewInstallation(selected.id, { decision, note, activated, restored, acceptBatteryLow });
       setNote('');
       await load();
       setFeedback({ tone: 'ok', text: decision === 'approve' ? 'Installation approved. The technician earning was created from their rate.' : 'Sent back to the technician.' });
@@ -204,7 +207,8 @@ export default function OperationsReviewsPage() {
                       <td>{title}</td>
                       <td><span className={`field-chip field-chip--${tone(selected.testing[key])}`}>{label(selected.testing[key])}</span></td>
                       <td className="field-table__muted">
-                        {key === 'engineKill'
+                        {key === 'battery' && selected.testing.batteryBackupLow ? `Vehicle battery backup is low: ${selected.testing.batteryNote || 'test skipped'}`
+                          : key === 'engineKill'
                           ? !selected.testing.engineKillApplicable ? 'Not in this package'
                             : selected.testing[key] === 'not_supported' ? `Technician: cannot fit${selected.testing.engineKillNote ? ` — ${selected.testing.engineKillNote}` : ''}`
                             : selected.testing[key] === 'verified' ? 'Recorded by operations' : 'Test with the technician, check the portal, then approve'
@@ -248,6 +252,13 @@ export default function OperationsReviewsPage() {
                     <label><input type="checkbox" checked={restored} onChange={(event) => setRestored(event.target.checked)} /> Engine switched back on (vehicle can drive again)</label>
                     <p className="field-note">Only test the engine kill with the vehicle stationary. If the engine was not switched back on, approval is blocked.</p>
                   </div>
+
+                  {selected.testing.battery === 'skipped' ? (
+                    <div className="field-engine-kill">
+                      <label><input type="checkbox" checked={acceptBatteryLow} onChange={(event) => setAcceptBatteryLow(event.target.checked)} /> Accept without the battery test (vehicle battery backup is low)</label>
+                      <p className="field-note">Or send it back for a retest once the battery has been charged.</p>
+                    </div>
+                  ) : null}
 
                   <label className="field-field">
                     <span>Note to the technician</span>
