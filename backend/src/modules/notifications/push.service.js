@@ -25,9 +25,11 @@ async function getMessaging() {
           ? 'this is the Android app file (google-services.json), not the server key. In Firebase open Project settings, then Service accounts, then Generate new private key.'
           : 'the file is not a Firebase service-account key (it needs "type": "service_account", a private_key and a client_email). In Firebase open Project settings, then Service accounts, then Generate new private key.');
       }
-      const admin = (await import('firebase-admin')).default;
-      const app = admin.apps.length ? admin.app() : admin.initializeApp({ credential: admin.credential.cert(account) });
-      return admin.messaging(app);
+      /* firebase-admin 12+ only offers the modular imports; the old admin.credential / admin.apps are gone. */
+      const { cert, getApp, getApps, initializeApp } = await import('firebase-admin/app');
+      const { getMessaging: messagingFor } = await import('firebase-admin/messaging');
+      const app = getApps().length ? getApp() : initializeApp({ credential: cert(account) });
+      return messagingFor(app);
     })().catch((error) => { console.error('Push is not available:', error.message); lastError = `Firebase could not start: ${error.message}`; messagingPromise = undefined; return null; });
   }
   return messagingPromise;
