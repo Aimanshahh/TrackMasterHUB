@@ -202,7 +202,12 @@ export default function JobDrawer({ job, onClose, onSaved }) {
                 <Row label="Device IMEI">{job.deviceImei}</Row>
                 <Row label="SIM number">{job.simNumber}</Row>
                 <Row label="Device model">{inst.deviceModel}</Row>
-                <Row label="Vehicle location">{tests.location?.landmark || '—'}</Row>
+                <Row label="Vehicle location">
+                  {tests.location?.landmark || (Number.isFinite(Number(tests.location?.latitude)) && tests.location?.latitude !== null ? '' : '—')}
+                  {tests.location?.latitude !== null && tests.location?.latitude !== undefined && tests.location?.longitude !== null && tests.location?.longitude !== undefined ? (
+                    <> <a href={`https://www.google.com/maps?q=${tests.location.latitude},${tests.location.longitude}`} target="_blank" rel="noopener noreferrer">{Number(tests.location.latitude).toFixed(5)}, {Number(tests.location.longitude).toFixed(5)} · open map</a></>
+                  ) : null}
+                </Row>
                 <Row label="Device location in vehicle">{tests.location?.physicalLocation || inst.placement}</Row>
                 <Row label="Fitted at (address)">{inst.address}</Row>
                 <Row label="Engine / chassis number">{[job.vehicle?.engineNo, job.vehicle?.chassisNo].filter(Boolean).join(' / ')}</Row>

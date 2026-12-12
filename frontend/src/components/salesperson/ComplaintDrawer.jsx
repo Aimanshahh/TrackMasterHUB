@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { COMPLAINT_CATEGORIES, PRIORITY_OPTIONS } from '../../app/operations.js';
 import CustomerPicker from '../customers/CustomerPicker.jsx';
@@ -26,8 +26,10 @@ export default function ComplaintDrawer({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
+  /* The form is reset only when the drawer opens. Keeping Escape handling in its own effect matters: the parent screen
+     refreshes in the background (and saving flips), and neither may wipe what the person has typed. */
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) return;
     setForm({
       customerId: defaultCustomerId,
       customerName: defaultCustomer?.name ?? '',
@@ -38,12 +40,18 @@ export default function ComplaintDrawer({
       priority: 'normal',
     });
     setError(null);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return undefined;
     const closeOnEscape = (event) => {
-      if (event.key === 'Escape' && !saving) onClose();
+      if (event.key === 'Escape' && !saving) closeRef.current();
     };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [open, defaultCustomerId, defaultCustomer, defaultTitle, defaultDescription, saving, onClose]);
+  }, [open, saving]);
 
   if (!open) return null;
 
