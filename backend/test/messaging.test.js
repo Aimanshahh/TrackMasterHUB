@@ -96,3 +96,37 @@ test('a customer with no email is recorded as not sent, and manual follow-up can
   const done = await messaging.markMessageManual(row._id, 'Called the customer');
   assert.equal(done.status, 'manual');
 });
+
+test('a failed WhatsApp message can be sent again, and says why when it still fails', { skip }, async () => {
+  const http = await import('node:http');
+  const { env } = await import('../src/config/env.js');
+  let up = false;
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => { seen.push(JSON.parse(raw)); res.statusCode = up ? 200 : 500; res.setHeader('content-type', 'application/json'); res.end(up ? '{}' : '{"error":"gateway is down"}'); });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const previous = env.whatsappGatewayUrl;
+  env.whatsappGatewayUrl = `http://127.0.0.1:${server.address().port}/send`;
+  try {
+    messaging.setTransportForTests({ sendMail: async () => {} });
+    const complaint = await complaints.createComplaint({ customerName: 'Wa Retry', phone: '0300 1112223', title: 'Tracker offline', category: 'Tracking', priority: 'normal', customerId: String(ctx.customer._id) }, actor());
+    await wait();
+    const row = await MessageDelivery.findOne({ complaint: complaint.id, channel: 'whatsapp' });
+    assert.equal(row.status, 'failed');
+    assert.match(row.body, /has been logged/);
+
+    await assert.rejects(messaging.retryMessage(row._id).then((r) => { if (r.status === 'failed') throw Object.assign(new Error(r.error), { still: true }); }), (e) => e.still && /gateway is down/.test(e.message));
+    up = true;
+    const sent = await messaging.retryMessage(row._id);
+    assert.equal(sent.status, 'sent');
+    assert.equal(seen.at(-1).phoneNumber, ctx.customer.phone.replace(/\D/g, '')); // the customer's current number
+    assert.match(seen.at(-1).message, /has been logged/);
+    await assert.rejects(messaging.retryMessage(row._id), (e) => /Only a failed or unsent/.test(e.message));
+  } finally {
+    env.whatsappGatewayUrl = previous;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

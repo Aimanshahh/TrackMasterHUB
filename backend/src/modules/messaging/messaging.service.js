@@ -6,6 +6,7 @@ import MessageDelivery from '../../models/MessageDelivery.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { renderComplaintEmail } from './templates.js';
+import { postToWhatsAppGateway } from '../../utils/whatsappGateway.js';
 
 export const MAX_ATTEMPTS = 4;
 const BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000];
@@ -41,7 +42,7 @@ const validEmail = (value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(value ?? 
  * Record the messages for one complaint event. This never throws: a delivery
  * problem must not block logging or changing a complaint.
  */
-export async function queueComplaintMessages(complaint, template, historyIndex, { whatsappSent } = {}) {
+export async function queueComplaintMessages(complaint, template, historyIndex, { whatsappSent, whatsappText } = {}) {
   try {
     const customer = complaint.customer ? await Customer.findById(complaint.customer) : null;
     const to = customer?.email?.trim() ?? '';
@@ -87,7 +88,7 @@ export async function queueComplaintMessages(complaint, template, historyIndex, 
       channel: 'whatsapp',
       to: complaint.phone ?? '',
       subject,
-      body,
+      body: whatsappText || body,
       status: whatsappStatus,
       lastError:
         whatsappStatus === 'skipped'
@@ -158,14 +159,39 @@ export function startMessageSweep() {
   sweepTimer.unref?.();
 }
 
-/** Put a failed or unconfigured email back in the queue. */
+/** Send a failed WhatsApp message again, straight away, using the phone number now on the complaint's customer. */
+async function retryWhatsApp(message) {
+  const customer = message.customer ? await Customer.findById(message.customer) : null;
+  const phone = customer?.phone || message.to;
+  if (!String(phone ?? '').replace(/\D/g, '')) throw makeError(errorCodes.VALIDATION_ERROR, 'The customer still has no valid phone number.');
+  if (!env.whatsappGatewayUrl) throw makeError(errorCodes.VALIDATION_ERROR, 'WhatsApp gateway is not configured on the server.');
+
+  const text = String(message.body || message.subject || '').trim();
+  if (!text) throw makeError(errorCodes.VALIDATION_ERROR, 'There is no message text to send again.');
+  const result = await postToWhatsAppGateway(phone, customer?.name ?? '', text);
+  message.to = phone;
+  message.attempts += 1;
+  if (result.ok) {
+    message.status = 'sent';
+    message.lastError = '';
+    message.sentAt = new Date();
+  } else {
+    message.status = 'failed';
+    message.lastError = result.error;
+  }
+  await message.save();
+  return message.toApiJson();
+}
+
+/** Put a failed or unconfigured email back in the queue, or send a failed WhatsApp message again. */
 export async function retryMessage(id) {
   const message = await MessageDelivery.findById(id);
   if (!message) throw makeError(errorCodes.NOT_FOUND, 'No message matches that id.');
-  if (message.channel !== 'email') throw makeError(errorCodes.VALIDATION_ERROR, 'Only emails can be retried.');
+  if (!['email', 'whatsapp'].includes(message.channel)) throw makeError(errorCodes.VALIDATION_ERROR, 'Only emails and WhatsApp messages can be retried.');
   if (!['failed', 'not_configured', 'skipped'].includes(message.status)) {
-    throw makeError(errorCodes.VALIDATION_ERROR, 'Only a failed or unsent email can be retried.');
+    throw makeError(errorCodes.VALIDATION_ERROR, 'Only a failed or unsent message can be retried.');
   }
+  if (message.channel === 'whatsapp') return retryWhatsApp(message);
 
   const customer = message.customer ? await Customer.findById(message.customer) : null;
   const to = customer?.email?.trim() || message.to;

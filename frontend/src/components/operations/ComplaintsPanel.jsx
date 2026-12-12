@@ -136,9 +136,9 @@ function MessagesBlock({ complaintId, canManage }) {
                 <p>{row.subject}{row.to ? ` → ${row.to}` : ''}</p>
                 {row.error && row.status !== 'sent' ? <p>{row.error}</p> : null}
                 {row.manualNote ? <p>Note: {row.manualNote}</p> : null}
-                {canManage && row.channel === 'email' && ['failed', 'not_configured', 'skipped'].includes(row.status) ? (
+                {canManage && ['email', 'whatsapp'].includes(row.channel) && ['failed', 'not_configured', 'skipped'].includes(row.status) ? (
                   <p>
-                    <button type="button" className="btn btn--outline btn--small" disabled={busyId === row.id} onClick={() => act(row.id, () => retryMessageRecord(row.id))}>Retry email</button>{' '}
+                    <button type="button" className="btn btn--outline btn--small" disabled={busyId === row.id} onClick={() => act(row.id, () => retryMessageRecord(row.id))}>{row.channel === 'whatsapp' ? 'Send again' : 'Retry email'}</button>{' '}
                     <button type="button" className="btn btn--outline btn--small" disabled={busyId === row.id} onClick={() => markManual(row)}>Contacted another way</button>
                   </p>
                 ) : null}
