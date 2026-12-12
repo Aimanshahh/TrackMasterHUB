@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Link } from 'react-router-dom';
 
-import { checkDuplicateCustomers, createCustomer, createJobRecord } from '../../lib/api.js';
+import { checkDuplicateCustomers, createCustomer, createJobRecord, deleteCustomerRecord } from '../../lib/api.js';
 import { PRIORITY_OPTIONS } from '../../app/operations.js';
 import { usePackages } from '../../hooks/usePackages.js';
 import { formatMoney } from '../../lib/format.js';
@@ -200,6 +200,7 @@ export default function IntakeDrawer({ open, onClose, onSaved, existing = null }
       : undefined;
 
     let customer = savedCustomer;
+    let createdHere = false;
 
     try {
       if (!customer) {
@@ -220,6 +221,7 @@ export default function IntakeDrawer({ open, onClose, onSaved, existing = null }
           notes: form.notes,
         });
         customer = payload.data.customer;
+        createdHere = true;
         setSavedCustomer(customer);
       }
     } catch (saveError) {
@@ -277,6 +279,20 @@ export default function IntakeDrawer({ open, onClose, onSaved, existing = null }
         setVehicles((current) => current.filter((row) => row.id !== vehicle.id));
       } catch (jobError) {
         failures.push({ vehicle, message: jobError.message });
+      }
+    }
+
+    /* A brand-new customer whose every vehicle was refused is taken back out, so a rejected sale never leaves a stray record. */
+    if (failures.length > 0 && sent === 0 && createdHere && !existing) {
+      try {
+        await deleteCustomerRecord(customer.id);
+        setSavedCustomer(null);
+        const first = failures[0];
+        setError(`Nothing was saved. ${first.vehicle.vehicleRegistration || first.vehicle.vehicleLabel || 'The vehicle'}: ${first.message}`);
+        setSaving(false);
+        return;
+      } catch {
+        /* If the clean-up fails, fall through to the normal message so the customer is not lost track of. */
       }
     }
 

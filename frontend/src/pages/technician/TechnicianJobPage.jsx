@@ -48,6 +48,19 @@ function Steps({ items }) {
   );
 }
 
+const hasNumber = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+
+/** Tapping the numbers opens the spot in the phone's map app (or Google Maps in a browser). */
+function CoordinatesLink({ latitude, longitude }) {
+  const lat = Number(latitude).toFixed(5);
+  const lng = Number(longitude).toFixed(5);
+  return (
+    <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noopener noreferrer">
+      {lat}, {lng} · open map
+    </a>
+  );
+}
+
 function Reading({ label, value, tone = 'plain', note }) {
   return (
     <div className={`tj-reading tj-reading--${tone}`}>
@@ -246,7 +259,11 @@ export default function TechnicianJobPage() {
   const ignitionText = telemetry?.ignitionOn === null || telemetry?.ignitionOn === undefined ? 'Not reported' : telemetry.ignitionOn ? 'ON' : 'OFF';
   const batteryText = telemetry?.batteryConnected === null || telemetry?.batteryConnected === undefined ? 'Not reported' : telemetry.batteryConnected ? 'Connected' : 'Disconnected';
   const placeName = telemetry?.address && telemetry.address.trim() !== '-' ? telemetry.address.trim() : (t.location?.landmark || '');
-  const hasPosition = telemetry?.latitude !== null && telemetry?.latitude !== undefined && telemetry?.longitude !== null && telemetry?.longitude !== undefined;
+  const lat = hasNumber(telemetry?.latitude) ? telemetry.latitude : t.location?.latitude;
+  const lng = hasNumber(telemetry?.longitude) ? telemetry.longitude : t.location?.longitude;
+  const hasPosition = hasNumber(lat) && hasNumber(lng);
+  /* The landmark when the portal has a street name; otherwise the coordinates, which open the map when tapped. */
+  const placeNote = placeName || (hasPosition ? <CoordinatesLink latitude={lat} longitude={lng} /> : '');
 
   return (
     <div className="tj">
@@ -382,7 +399,7 @@ export default function TechnicianJobPage() {
               label="Location"
               value={hasPosition ? 'Received' : 'Not reported'}
               tone={hasPosition ? 'ok' : 'plain'}
-              note={hasPosition ? (placeName || 'The portal has no street name for this spot') : undefined}
+              note={hasPosition ? (placeName ? <>{placeName}<br /><CoordinatesLink latitude={lat} longitude={lng} /></> : <>No street name for this spot<br /><CoordinatesLink latitude={lat} longitude={lng} /></>) : undefined}
             />
             <Reading label="Last report" value={telemetry.lastSeenAt ? formatDateTime(telemetry.lastSeenAt) : 'Never'} note={telemetry.gpsState ? `Device is ${telemetry.gpsState}` : undefined} />
           </div>
@@ -455,7 +472,7 @@ export default function TechnicianJobPage() {
           <span className={`tj-pill tj-pill--${toneFor(t.location?.status)}`}>{t.location?.status === 'verified' ? 'Done' : labelFor(t.location?.status)}</span>
         </div>
         <Steps items={[
-          { label: 'Location received', hint: placeName || 'The portal shows where the vehicle is', done: Boolean(t.location?.gpsReceived) },
+          { label: 'Location received', hint: placeNote || 'The portal shows where the vehicle is', done: Boolean(t.location?.gpsReceived) },
           { label: 'Fitting place added', hint: t.location?.physicalLocation || 'Pick the vehicle, then the place', done: Boolean(t.location?.physicalLocation) },
         ]} />
         {!closed ? (
