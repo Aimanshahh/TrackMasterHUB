@@ -59,7 +59,7 @@ export default function CertificatePreview({ certificate, onClose }) {
             <h2 className="drawer__title" id="cert-preview-title">Certificate {certificate.number}</h2>
           </div>
           <div className="cert-preview__actions">
-            <label className="inv-toolbar__check" title="Leaves a clear band at the top and bottom for pre-printed letterhead paper.">
+            <label className="inv-toolbar__check" title="Adds the Track Master logo, header and footer. Untick for a clean page that has none.">
               <input type="checkbox" checked={letterhead} onChange={(event) => chooseLetterhead(event.target.checked)} />
               <span>Letterhead</span>
             </label>
