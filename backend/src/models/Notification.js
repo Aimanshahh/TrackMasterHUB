@@ -26,6 +26,7 @@ const notificationSchema = new mongoose.Schema(
         'microphone.pending',
         'installation.package_updated',
         'followup.reminder',
+        'followup.summary',
       ],
       required: true,
     },
@@ -51,6 +52,7 @@ const notificationSchema = new mongoose.Schema(
       status: { type: String, trim: true, maxlength: 60 },
       station: { type: String, trim: true, maxlength: 120 },
       day: { type: String, trim: true, maxlength: 12 },
+      slot: { type: String, trim: true, maxlength: 20 },
     },
     readAt: {
       type: Date,

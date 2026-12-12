@@ -113,3 +113,35 @@ test('the same vehicle cannot be sold twice while a sale is open, and a wrong sa
   const summary = await getSummary(ctx.sales._id);
   assert.ok(summary.customers.total >= 1);
 });
+
+test('follow-ups: an afternoon nudge only for people still behind, and one evening summary for the manager', { skip }, async () => {
+  delete process.env.FIREBASE_SERVICE_ACCOUNT;
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Notification } = await import('../src/models/Notification.js');
+  const { default: User } = await import('../src/models/User.js');
+  const { sendFollowUpReminders, shopClock } = await import('../src/modules/notifications/followUpReminders.service.js');
+  await Customer.deleteMany({});
+  await Notification.deleteMany({});
+  const boss = await User.create({ name: 'Boss', email: 'boss@example.com', passwordHash: 'a-long-test-password', role: 'manager' });
+  const morning = new Date('2027-01-05T05:00:00Z'); // 10:00 in Pakistan
+  const { startOfToday } = shopClock(morning);
+  const c = await Customer.create({ name: 'Late Lead', phone: '03999000001', owner: ctx.sales._id, followUp: new Date(startOfToday.getTime() - 86400000) });
+
+  assert.equal((await sendFollowUpReminders(morning)).sent, 1);
+  assert.equal((await sendFollowUpReminders(new Date('2027-01-05T07:00:00Z'))).sent, 0); // 12:00 nothing new
+  const afternoon = await sendFollowUpReminders(new Date('2027-01-05T10:30:00Z')); // 15:30: nudge
+  assert.equal(afternoon.sent, 1);
+  const nudge = await Notification.findOne({ user: ctx.sales._id, 'meta.slot': 'afternoon' });
+  assert.match(nudge.title, /Still open/);
+  assert.equal((await sendFollowUpReminders(new Date('2027-01-05T11:00:00Z'))).sent, 0); // no second nudge
+  const evening = await sendFollowUpReminders(new Date('2027-01-05T12:30:00Z')); // 17:30: boss summary
+  assert.equal(evening.sent, 2); // the manager and the admin
+  const summary = await Notification.findOne({ user: boss._id, type: 'followup.summary' });
+  assert.match(summary.title, /1 across 1 salesperson/);
+  assert.match(summary.body, /Test Sales 1/);
+  assert.equal((await sendFollowUpReminders(new Date('2027-01-05T13:00:00Z'))).sent, 0);
+
+  await Customer.updateOne({ _id: c._id }, { $set: { followUp: null } }); // handled: nothing more for anyone
+  await Notification.deleteMany({});
+  assert.equal((await sendFollowUpReminders(new Date('2027-01-06T12:30:00Z'))).sent, 0);
+});
