@@ -69,3 +69,17 @@ test('when a device is in both portals the most recent report is used', () => {
   __setTechnicianStockCache([stale]);
   assert.equal(getDeviceTelemetry('333333333333333').ignitionOn, true);
 });
+
+test('an IMEI typed without its check digit still finds the portal device (and the other way round)', async () => {
+  const { statusFor } = await import('../src/modules/tracking/tracking.service.js');
+  const now = Date.now();
+  const portal = toDevice({ id: 7, name: 'CAM-751', imei: '354735371775540', lat: 24.9, lng: 67.1, time: '2026-12-12 12:10:11', sensors: [] });
+  __setTrackingCache([portal]);
+  assert.notEqual(statusFor('CAM-751', '35473537177554', now).status, 'not_tracked'); // 14 digits in the Hub
+  assert.notEqual(statusFor('CAM-751', '354735371775540', now).status, 'not_tracked'); // exact
+  assert.equal(statusFor('CAM-751', '35473537177555', now).status, 'not_tracked'); // a different device
+  assert.equal(getDeviceTelemetry('35473537177554').found, true);
+
+  __setTrackingCache([toDevice({ id: 8, name: 'X', imei: '35473537177554', lat: 1, lng: 1, time: '2026-12-12 12:10:11', sensors: [] })]);
+  assert.notEqual(statusFor('X', '354735371775540', now).status, 'not_tracked'); // 15 digits in the Hub, 14 on the portal
+});

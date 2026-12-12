@@ -55,5 +55,5 @@ test('bind from the portal reads the SIM the portal holds for that IMEI and refu
   assert.equal(out.outcome, 'bound');
   assert.equal((await Device.findOne({ imei: '350000000006661' })).configured, false);
   await assert.rejects(bindSimFromPortal('350000000006662'), (e) => /no SIM number/.test(e.message));
-  await assert.rejects(bindSimFromPortal('350000000006669'), (e) => /does not list/.test(e.message));
+  await assert.rejects(bindSimFromPortal('350000000016669'), (e) => /does not list/.test(e.message));
 });
