@@ -216,7 +216,7 @@ function PairDrawer({ device, onClose, onDone }) {
   );
 }
 
-export default function InventoryPanel() {
+export default function InventoryPanel({ headerExtra = null }) {
   const [tab, setTab] = useState('devices');
   const [status, setStatus] = useState('');
   const [configured, setConfigured] = useState('');
@@ -280,6 +280,7 @@ export default function InventoryPanel() {
           <p className="panel__meta">{active.meta?.total ?? active.rows.length} {tab === 'devices' ? 'devices' : 'SIMs'} in this view</p>
         </div>
         <div className="customer-actions">
+          {headerExtra}
           <button type="button" className="btn btn--primary btn--small" onClick={() => setAddOpen(true)}>Add {tab === 'devices' ? 'device' : 'SIM'} <span aria-hidden="true">+</span></button>
           <button type="button" className="btn btn--outline btn--small" onClick={active.refresh}>Refresh</button>
         </div>
