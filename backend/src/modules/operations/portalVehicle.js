@@ -1,6 +1,6 @@
 import Device from '../../models/Device.js';
 import Technician from '../../models/Technician.js';
-import { getCustomerPortalDevice } from '../tracking/tracking.service.js';
+import { getCustomerPortalDevice, isInTechnicianStock } from '../tracking/tracking.service.js';
 import { isTechnicianTestName } from '../../utils/technicianMatch.js';
 
 /**
@@ -9,6 +9,8 @@ import { isTechnicianTestName } from '../../utils/technicianMatch.js';
  * the device is still the technician's stock, so it is not reported as fitted.
  */
 export function vehicleOnPortal(imei, technicians) {
+  /* Still listed under the technician-stock account = still the technician's stock, whatever name it carries. */
+  if (isInTechnicianStock(imei)) return null;
   const live = getCustomerPortalDevice(imei);
   if (!live) return null;
   if (isTechnicianTestName(live.plate, technicians) || isTechnicianTestName(live.name, technicians)) return null;

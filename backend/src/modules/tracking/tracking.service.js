@@ -692,6 +692,13 @@ export function getCustomerPortalDevice(imei) {
   return { name: device.name ?? '', plate: device.plate ?? '', portalSource: device.portalSource ?? '', lastSeenAt: device.lastSeenAt ?? null, simNumber: device.simNumber ?? '' };
 }
 
+/** True when the technician-stock account currently lists this device (so it is still stock, not fitted). */
+export function isInTechnicianStock(imei) {
+  const key = normalizeDeviceId(imei);
+  if (!key) return false;
+  return state.stockDevices.has(`imei:${key}`) || state.stockDevices.has(`unique:${key}`);
+}
+
 /** Test hook: replace the technician-stock cache. */
 export function __setTechnicianStockCache(devices, groups) {
   if (groups) state.stockGroups = groups;

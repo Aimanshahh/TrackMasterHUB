@@ -270,3 +270,13 @@ test('a technician test object on the portal is not a customer vehicle, and earl
   assert.equal(wrong.usedOn?.vrn ?? '', '');
   assert.deepEqual(preview.used.map((row) => [row.imei, row.vrn]), [[real, 'AABC592']]);
 });
+
+test('a device the technician-stock account still lists is stock, not fitted', { skip }, async () => {
+  const { __setTrackingCache, __setTechnicianStockCache } = await import('../src/modules/tracking/tracking.service.js');
+  const { vehicleOnPortal } = await import('../src/modules/operations/portalVehicle.js');
+  __setTrackingCache([{ imei: '873333333333333', name: 'Some Truck', plate: 'XYZ123', portalSource: 'Portal 1', lastSeenAt: new Date().toISOString() }]);
+  __setTechnicianStockCache([{ imei: '873333333333333' }], []);
+  assert.equal(vehicleOnPortal('873333333333333', []), null);
+  __setTechnicianStockCache([], []);
+  assert.equal(vehicleOnPortal('873333333333333', []).plate, 'XYZ123');
+});
