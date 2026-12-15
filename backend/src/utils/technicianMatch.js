@@ -43,3 +43,18 @@ export function matchTechnician(name, technicians) {
 
   return { technician: null, how: null };
 }
+
+/**
+ * True when a portal object name is just a technician's own name with an optional number, such as "SHOAIB1",
+ * "Yaqoob 2" or "Nadir Tech 3": the objects technicians create to test a device before it goes on a customer's vehicle.
+ */
+export function isTechnicianTestName(value, technicians) {
+  const flat = normalizeName(value).replace(/\s+/g, '');
+  const match = /^([a-z]+)(\d{0,2})$/.exec(flat);
+  if (!match) return false;
+  const stem = match[1];
+  return (technicians ?? []).some((technician) => {
+    const names = [technician.name, ...(technician.aliases ?? [])].map(normalizeName).filter(Boolean);
+    return names.some((name) => name.replace(/\s+/g, '') === stem || name.split(' ')[0] === stem);
+  });
+}

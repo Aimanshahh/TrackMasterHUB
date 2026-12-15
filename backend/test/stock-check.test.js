@@ -241,3 +241,32 @@ test('technician stock counts only the units still in hand, not fitted, faulty o
   assert.equal(row.devices.fitted, 2);
   assert.equal(row.devices.total, 4);
 });
+
+test('a technician test object on the portal is not a customer vehicle, and earlier wrong tags are released', { skip }, async () => {
+  const { default: Device } = await import('../src/models/Device.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const { __setTrackingCache, __setTechnicianStockCache } = await import('../src/modules/tracking/tracking.service.js');
+  const { isTechnicianTestName } = await import('../src/utils/technicianMatch.js');
+  const svc = await import('../src/modules/operations/stockCheck.service.js');
+
+  const people = [{ name: 'Shoaib Technician' }, { name: 'Yaqoob Technician' }];
+  for (const name of ['SHOAIB1', 'SHOAIB 2', 'Yaqoob3', 'shoaib technician']) assert.equal(isTechnicianTestName(name, people), true, name);
+  for (const name of ['AABC592LOC', 'BCG-536', 'ALI1', 'SHOAIBKHAN', '']) assert.equal(isTechnicianTestName(name, people), false, name);
+
+  const shoaib = await Technician.create({ name: 'Shoaib Technician', station: 'Karachi' });
+  const test = '871111111111111';
+  const real = '872222222222222';
+  await Device.create({ imei: test, technician: shoaib._id, status: 'installed', usedOn: { vrn: 'SHOAIB1', portalSource: 'Portal 1', markedAt: new Date() } }); // tagged wrongly earlier
+  await Device.create({ imei: real, technician: shoaib._id, status: 'assigned' });
+  __setTrackingCache([
+    { imei: test, name: 'SHOAIB1', plate: 'SHOAIB1', portalSource: 'Portal 1', lastSeenAt: new Date().toISOString() },
+    { imei: real, name: 'AABC-592', plate: 'AABC592', portalSource: 'Portal 1', lastSeenAt: new Date().toISOString() },
+  ]);
+  __setTechnicianStockCache([], []);
+
+  const preview = await svc.previewStockCheck({ refresh: false });
+  const wrong = await Device.findOne({ imei: test });
+  assert.equal(wrong.status, 'assigned');
+  assert.equal(wrong.usedOn?.vrn ?? '', '');
+  assert.deepEqual(preview.used.map((row) => [row.imei, row.vrn]), [[real, 'AABC592']]);
+});

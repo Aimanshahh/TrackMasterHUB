@@ -6,7 +6,7 @@ import Device from '../../models/Device.js';
 import Technician from '../../models/Technician.js';
 import { bindPortalSim } from './simBinding.js';
 import { refreshPortals } from '../technician/portalCheck.js';
-import { getCustomerPortalDevice } from '../tracking/tracking.service.js';
+import { releaseTestNamedDevices, vehicleOnPortal } from './portalVehicle.js';
 import { matchTechnician, normalizeName } from '../../utils/technicianMatch.js';
 
 const FETCH_LIMIT = 2000;
@@ -55,6 +55,17 @@ function groupByRecipient(rows) {
 
 const validImei = (imei) => /^\d{14,17}$/.test(imei);
 
+/** Which handover Shezz sent last, so a person can see whether yesterday's devices arrived at all. */
+function newestHandover(rows) {
+  const dateOf = (row) => row.handedOverAt ?? row.handoverDate ?? row.date ?? row.createdAt ?? null;
+  const dated = rows.filter((row) => dateOf(row) && !Number.isNaN(new Date(dateOf(row)).getTime()));
+  const newest = dated.length
+    ? dated.reduce((best, row) => (new Date(dateOf(row)) > new Date(dateOf(best)) ? row : best))
+    : rows.at(-1);
+  if (!newest) return {};
+  return { newestAt: dateOf(newest) ? new Date(dateOf(newest)).toISOString() : null, newestRecipient: newest.recipient?.name ?? '', newestImei: String(newest.imei ?? '') };
+}
+
 /** What importing would do, without changing anything. */
 export async function previewShezzSync() {
   const { rows, hasMore } = await fetchHandovers();
@@ -66,6 +77,7 @@ export async function previewHandovers(rows, hasMore = false) {
   await refreshPortals();
   const handovers = latestPerImei(rows);
   const technicians = await Technician.find({ active: true }).sort({ name: 1 });
+  await releaseTestNamedDevices(technicians);
   const existing = await Device.find({ imei: { $in: handovers.map((row) => String(row.imei).trim()) } }).select('imei technician job');
   const existingByImei = new Map(existing.map((device) => [device.imei, device]));
 
@@ -82,7 +94,7 @@ export async function previewHandovers(rows, hasMore = false) {
       const imei = String(row.imei).trim();
       const device = existingByImei.get(imei);
       if (!validImei(imei)) invalid += 1;
-      else if (!device?.job && getCustomerPortalDevice(imei)) onVehicle += 1;
+      else if (!device?.job && vehicleOnPortal(imei, technicians)) onVehicle += 1;
       else if (!device) fresh += 1;
       else if (device.job || device.usedOn?.vrn) fitted += 1;
       else if (technicianId && device.technician?.toString() === technicianId) same += 1;
@@ -105,7 +117,11 @@ export async function previewHandovers(rows, hasMore = false) {
   return {
     groups: groups.sort((a, b) => a.shezzName.localeCompare(b.shezzName)),
     technicians: technicians.map((t) => ({ id: t._id.toString(), name: t.name, station: t.station ?? '' })),
-    totals: { devices: handovers.length },
+    totals: {
+      devices: handovers.length,
+      rows: rows.length,
+      ...newestHandover(rows),
+    },
     truncated: hasMore,
   };
 }
@@ -123,6 +139,7 @@ export async function applyShezzSync({ mappings = {} } = {}, actor) {
 export async function applyHandovers(rows, { mappings = {} } = {}, actor, sourceLabel = 'Shezz Traders') {
   await refreshPortals();
   const technicians = await Technician.find({ active: true });
+  await releaseTestNamedDevices(technicians);
   const byId = new Map(technicians.map((t) => [t._id.toString(), t]));
 
   const summary = { created: 0, reassigned: 0, unchanged: 0, fitted: 0, invalid: 0, skippedNames: [], simBound: 0, simNotes: [], usedOnVehicle: 0 };
@@ -177,7 +194,7 @@ export async function applyHandovers(rows, { mappings = {} } = {}, actor, source
 
       /* A device the portal already shows working on a customer's vehicle is not stock: tag it with that VRN. */
       if (!device.job && !device.usedOn?.vrn) {
-        const live = getCustomerPortalDevice(imei);
+        const live = vehicleOnPortal(imei, technicians);
         if (live) {
           device.status = 'installed';
           device.usedOn = { vrn: live.plate || live.name, portalSource: live.portalSource, markedAt: new Date() };

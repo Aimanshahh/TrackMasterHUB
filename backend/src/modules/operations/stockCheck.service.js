@@ -4,7 +4,8 @@ import Device, { USABLE_DEVICE_STATUSES } from '../../models/Device.js';
 import Technician from '../../models/Technician.js';
 import { matchTechnician } from '../../utils/technicianMatch.js';
 import { refreshPortals } from '../technician/portalCheck.js';
-import { getCustomerPortalDevice, getTechnicianStockGroups } from '../tracking/tracking.service.js';
+import { getTechnicianStockGroups } from '../tracking/tracking.service.js';
+import { releaseTestNamedDevices, vehicleOnPortal } from './portalVehicle.js';
 import { bindPortalSim } from './simBinding.js';
 
 const validImei = (imei) => /^\d{14,17}$/.test(String(imei ?? ''));
@@ -21,13 +22,14 @@ export async function previewStockCheck({ refresh = true } = {}) {
   const stock = getTechnicianStockGroups();
   const technicians = await Technician.find({ active: true }).sort({ name: 1 });
   const byId = new Map(technicians.map((t) => [t._id.toString(), t]));
+  await releaseTestNamedDevices(technicians);
 
   const stockDevices = await Device.find({ technician: { $ne: null }, status: { $in: USABLE_DEVICE_STATUSES }, job: null })
     .select('imei technician status usedOn').lean();
   const used = [];
   for (const device of stockDevices) {
     if (device.usedOn?.vrn) continue;
-    const live = getCustomerPortalDevice(device.imei);
+    const live = vehicleOnPortal(device.imei, technicians);
     if (!live) continue;
     used.push({
       deviceId: device._id.toString(),
@@ -55,7 +57,7 @@ export async function previewStockCheck({ refresh = true } = {}) {
       if (!validImei(device.imei)) continue;
       row.portal += 1;
       if (known.has(device.imei)) { row.inHub += 1; continue; }
-      const live = getCustomerPortalDevice(device.imei);
+      const live = vehicleOnPortal(device.imei, technicians);
       row.extra += 1;
       extras.push({
         imei: device.imei,
