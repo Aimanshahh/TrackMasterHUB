@@ -70,12 +70,9 @@ async function createComplaint(input, actor) {
   });
 
   await complaint.save();
-  const whatsappSent = await sendWhatsAppUpdate(
-    complaint.phone,
-    complaint.customerName,
-    `Hi ${complaint.customerName}, your complaint ${complaint.reference} has been logged.`,
-  );
-  await queueComplaintMessages(complaint, 'logged', 0, { whatsappSent });
+  const whatsappText = `Hi ${complaint.customerName}, your complaint ${complaint.reference} has been logged.`;
+  const whatsappSent = await sendWhatsAppUpdate(complaint.phone, complaint.customerName, whatsappText);
+  await queueComplaintMessages(complaint, 'logged', 0, { whatsappSent, whatsappText });
   return complaint.toApiJson();
 }
 
@@ -112,16 +109,13 @@ async function updateComplaint(id, input, actor) {
   await complaint.save();
 
   if (statusChanged) {
-    const whatsappSent = await sendWhatsAppUpdate(
-      complaint.phone,
-      complaint.customerName,
-      `Hi ${complaint.customerName}, the status of your complaint ${complaint.reference} has been updated to ${complaintStatusLabels[nextStatus]}.`,
-    );
+    const whatsappText = `Hi ${complaint.customerName}, the status of your complaint ${complaint.reference} has been updated to ${complaintStatusLabels[nextStatus]}.`;
+    const whatsappSent = await sendWhatsAppUpdate(complaint.phone, complaint.customerName, whatsappText);
     await queueComplaintMessages(
       complaint,
       TEMPLATE_FOR_STATUS[nextStatus] ?? 'whatsapp_only',
       complaint.history.length - 1,
-      { whatsappSent },
+      { whatsappSent, whatsappText },
     );
   }
 

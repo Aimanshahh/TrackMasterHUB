@@ -43,6 +43,31 @@ export function normalizeDeviceId(value) {
   return String(value ?? '').trim().replace(/\s+/g, '');
 }
 
+/**
+ * An IMEI is 14 digits plus a check digit. People often type or import it without the check digit, while the
+ * portal stores all 15, so two spellings of the same device would never match. The first 14 digits identify it.
+ */
+export function imeiCore(value) {
+  const digits = normalizeDeviceId(value);
+  return /^\d{14,15}$/.test(digits) ? digits.slice(0, 14) : '';
+}
+
+/** Find a device by IMEI or unique id, tolerating a missing or extra check digit. */
+function lookupDevice(map, value) {
+  const key = normalizeDeviceId(value);
+  if (!key) return undefined;
+  const core = imeiCore(key);
+  return map.get(`imei:${key}`) ?? map.get(`unique:${key}`) ?? (core ? map.get(`core:${core}`) : undefined);
+}
+
+function addCoreKeys(map) {
+  for (const [identifier, device] of [...map]) {
+    const core = imeiCore(identifier.replace(/^(imei|unique):/, ''));
+    if (core && !map.has(`core:${core}`)) map.set(`core:${core}`, device);
+  }
+  return map;
+}
+
 /** GPSWOX times look like "2026-11-02 11:16:02" with no zone attached. */
 export function parseTrackerTime(value, offset = env.trackingTimeOffset) {
   const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(String(value ?? '').trim());
@@ -378,6 +403,7 @@ async function syncTechnicianStock() {
         if (device.uniqueId) state.stockDevices.set(`unique:${device.uniqueId}`, device);
       }
     }
+    addCoreKeys(state.stockDevices);
     state.stockSync = { syncedAt: new Date(), error: null };
   } catch (error) {
     const message = error instanceof TrackingError ? error.message : 'Technician stock: sync failed unexpectedly.';
@@ -438,7 +464,7 @@ function mergePortalDevices() {
   }
 
   for (const [identifier, match] of seenByIdentifier) next.set(identifier, match.device);
-  return next;
+  return addCoreKeys(next);
 }
 
 async function persistPortalData(devices) {
@@ -456,6 +482,7 @@ async function persistPortalData(devices) {
           $or: [
             ...(device.imei ? [{ deviceImei: device.imei }] : []),
             ...(device.uniqueId ? [{ deviceImei: device.uniqueId }] : []),
+            ...(imeiCore(device.imei) ? [{ deviceImei: new RegExp(`^${imeiCore(device.imei)}\\d?$`) }] : []),
           ],
         },
         update: {
@@ -617,10 +644,7 @@ export function statusFor(plate, imeiOrNow, now = Date.now(), options = {}) {
 
   if (!state.syncedAt) return tracking;
 
-  const device = imei
-    ? state.devices.get(`imei:${normalizeDeviceId(imei)}`)
-      ?? state.devices.get(`unique:${normalizeDeviceId(imei)}`)
-    : null;
+  const device = imei ? lookupDevice(state.devices, imei) : null;
   if (!device) return { ...tracking, status: 'not_tracked' };
 
   tracking.gpsState = device.gpsState;
@@ -647,8 +671,8 @@ export function getDeviceTelemetry(imei) {
      The copy that reported most recently is the live one. */
   const candidates = key
     ? [
-      state.devices.get(`imei:${key}`) ?? state.devices.get(`unique:${key}`),
-      state.stockDevices.get(`imei:${key}`) ?? state.stockDevices.get(`unique:${key}`),
+      lookupDevice(state.devices, key),
+      lookupDevice(state.stockDevices, key),
     ].filter(Boolean)
     : [];
   const seen = (row) => (row.lastSeenAt ? new Date(row.lastSeenAt).getTime() : 0);
@@ -687,7 +711,7 @@ export function getDeviceTelemetry(imei) {
 export function getCustomerPortalDevice(imei) {
   const key = normalizeDeviceId(imei);
   if (!key) return null;
-  const device = state.devices.get(`imei:${key}`) ?? state.devices.get(`unique:${key}`);
+  const device = lookupDevice(state.devices, key);
   if (!device) return null;
   return { name: device.name ?? '', plate: device.plate ?? '', portalSource: device.portalSource ?? '', lastSeenAt: device.lastSeenAt ?? null, simNumber: device.simNumber ?? '' };
 }
@@ -699,6 +723,7 @@ export function __setTechnicianStockCache(devices, groups) {
   for (const device of devices) {
     if (device.imei) state.stockDevices.set(`imei:${normalizeDeviceId(device.imei)}`, device);
   }
+  addCoreKeys(state.stockDevices);
 }
 
 /** Test hook: replace the cache without touching the network. */
@@ -711,5 +736,6 @@ export function __setTrackingCache(devices, syncedAt = new Date()) {
     ].filter(Boolean);
     for (const key of keys) state.devices.set(key, device);
   }
+  addCoreKeys(state.devices);
   state.syncedAt = syncedAt;
 }
