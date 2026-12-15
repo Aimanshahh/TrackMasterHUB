@@ -39,6 +39,8 @@ import {
   getDeskCustomers,
   getShezzPreview,
   getStockCheck,
+  getFittedOutside,
+  postBackToStock,
   postStockCheck,
   postShezzSync,
   getMessageTemplates,
@@ -114,6 +116,8 @@ operationsRouter.get('/shezz/preview', deskOnly, getShezzPreview);
 operationsRouter.post('/shezz/sync', deskOnly, postShezzSync);
 operationsRouter.get('/stock-check', deskOnly, getStockCheck);
 operationsRouter.post('/stock-check', deskOnly, postStockCheck);
+operationsRouter.get('/fitted-devices', deskOnly, getFittedOutside);
+operationsRouter.post('/fitted-devices/back-to-stock', deskOnly, postBackToStock);
 operationsRouter.post('/stock-portal/bind-sim', deskOnly, postBindPortalSim);
 operationsRouter.get('/removals/vehicles', deskOnly, getRemovalVehicles);
 operationsRouter.get('/removals', deskOnly, getRemovals);

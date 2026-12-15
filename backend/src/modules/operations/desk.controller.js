@@ -1,5 +1,6 @@
 import { applyStockCheck, previewStockCheck } from './stockCheck.service.js';
 import { applyShezzSync, previewShezzSync } from './shezz.service.js';
+import { listFittedOutside, sendBackToStock } from './portalVehicle.js';
 import { reverseRemovalJob, cancelRemovalJob, createRemovalJob, listRemovalJobs, searchInstalledVehicles } from '../technician/removal.service.js';
 import { cancelTransferJob, createTransferJob, listTransferJobs } from '../technician/transfer.service.js';
 import { cancelRedoJob, createRedoJob, listRedoJobs } from '../technician/redo.service.js';
@@ -61,6 +62,14 @@ export async function getStockCheck(req, res, next) {
 
 export async function postStockCheck(req, res, next) {
   try { return res.json({ data: await applyStockCheck(req.body ?? {}, req.user) }); } catch (error) { next(error); }
+}
+
+export async function getFittedOutside(req, res, next) {
+  try { return res.json({ data: await listFittedOutside() }); } catch (error) { next(error); }
+}
+
+export async function postBackToStock(req, res, next) {
+  try { return res.json({ data: await sendBackToStock(req.body ?? {}, req.user) }); } catch (error) { next(error); }
 }
 
 export async function postBindPortalSim(req, res, next) {

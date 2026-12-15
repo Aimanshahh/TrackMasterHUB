@@ -270,3 +270,78 @@ test('a technician test object on the portal is not a customer vehicle, and earl
   assert.equal(wrong.usedOn?.vrn ?? '', '');
   assert.deepEqual(preview.used.map((row) => [row.imei, row.vrn]), [[real, 'AABC592']]);
 });
+
+test('names marked as test objects are ignored, and devices can be sent back to stock', { skip }, async () => {
+  const { default: Device } = await import('../src/models/Device.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const { __setTrackingCache, __setTechnicianStockCache } = await import('../src/modules/tracking/tracking.service.js');
+  const svc = await import('../src/modules/operations/stockCheck.service.js');
+  const pv = await import('../src/modules/operations/portalVehicle.js');
+
+  const tech = await Technician.create({ name: 'Mahad Tester', station: 'Karachi' });
+  const wrong = '874444444444444';
+  const real = '875555555555555';
+  const asked = '876666666666666';
+  await Device.create({ imei: wrong, technician: tech._id, status: 'installed', usedOn: { vrn: 'SKORANGI MIC2', markedAt: new Date() } });
+  await Device.create({ imei: asked, technician: tech._id, status: 'installed', usedOn: { vrn: 'AFRSAZ', markedAt: new Date() } });
+  await Device.create({ imei: real, technician: tech._id, status: 'assigned' });
+
+  // The review lists every device tagged as used outside the Hub.
+  const mine = (rows) => rows.filter((row) => [wrong, asked].includes(row.imei));
+  const listed = mine(await pv.listFittedOutside());
+  assert.deepEqual(listed.map((row) => row.vrn).sort(), ['AFRSAZ', 'SKORANGI MIC2']);
+
+  // Sending one back remembers its name, so the same name is released and ignored from now on.
+  const back = await pv.sendBackToStock({ deviceIds: [listed.find((row) => row.vrn === 'AFRSAZ').id] }, { id: ctx.admin._id.toString() });
+  assert.equal(back.moved, 1);
+  assert.equal(back.rememberedNames, 1);
+  assert.equal((await Device.findOne({ imei: asked })).status, 'assigned');
+  assert.equal(mine(await pv.listFittedOutside()).length, 1);
+
+  __setTrackingCache([
+    { imei: real, name: 'AFRSAZ', plate: 'AFRSAZ', portalSource: 'Portal 1', lastSeenAt: new Date().toISOString() },
+  ]);
+  __setTechnicianStockCache([], []);
+  const preview = await svc.previewStockCheck({ refresh: false });
+  assert.deepEqual(preview.used, []); // AFRSAZ is a remembered test name now
+
+  // Unticking a name on the portal check remembers it too.
+  __setTrackingCache([{ imei: real, name: 'MAHAD2X', plate: 'MAHAD2X', portalSource: 'Portal 1', lastSeenAt: new Date().toISOString() }]);
+  const second = await svc.previewStockCheck({ refresh: false });
+  assert.equal(second.used.length, 1);
+  const done = await svc.applyStockCheck({ markUsed: [], notFitted: [second.used[0].deviceId] }, { id: ctx.admin._id.toString() });
+  assert.equal(done.markedUsed, 0);
+  assert.equal(done.testNamesRemembered, 1);
+  assert.deepEqual((await svc.previewStockCheck({ refresh: false })).used, []);
+  assert.equal((await Device.findOne({ imei: real })).status, 'assigned');
+});
+
+test('unticking a device on the Shezz review keeps it in stock and remembers the portal name', { skip }, async () => {
+  const { default: Device } = await import('../src/models/Device.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const { __setTrackingCache } = await import('../src/modules/tracking/tracking.service.js');
+  const { applyHandovers, previewHandovers } = await import('../src/modules/operations/shezz.service.js');
+
+  await Technician.create({ name: 'Rehan', station: 'Karachi' });
+  const test = '877777777777771';
+  const real = '877777777777772';
+  __setTrackingCache([
+    { imei: test, name: 'REHANMIC2', plate: 'REHANMIC2', portalSource: 'Main portal', lastSeenAt: new Date().toISOString() },
+    { imei: real, name: 'KHI-123', plate: 'KHI123', portalSource: 'Main portal', lastSeenAt: new Date().toISOString() },
+  ]);
+  const rows = [{ imei: test, recipient: { name: 'Rehan' } }, { imei: real, recipient: { name: 'Rehan' } }];
+
+  const preview = await previewHandovers(rows);
+  const group = preview.groups.find((g) => g.shezzName === 'Rehan');
+  assert.deepEqual(group.onVehicleDevices.map((d) => [d.imei, d.vrn]).sort(), [[test, 'REHANMIC2'], [real, 'KHI123']]);
+
+  const summary = await applyHandovers(rows, { notFitted: [test] }, { id: ctx.admin._id.toString() });
+  assert.equal(summary.usedOnVehicle, 1);
+  assert.equal(summary.testNamesRemembered, 1);
+  assert.equal((await Device.findOne({ imei: test })).status, 'assigned');
+  assert.equal((await Device.findOne({ imei: real })).usedOn.vrn, 'KHI123');
+
+  // Next time the remembered name is not offered at all.
+  const again = await previewHandovers(rows);
+  assert.deepEqual(again.groups.find((g) => g.shezzName === 'Rehan').onVehicleDevices.map((d) => d.imei), [real]);
+});

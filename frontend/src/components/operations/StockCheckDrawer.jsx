@@ -38,7 +38,7 @@ export default function StockCheckDrawer({ onClose, onDone }) {
   async function run() {
     setRunning(true);
     try {
-      const payload = await applyStockCheck({ markUsed: [...markUsed], addExtras: [...addExtras] });
+      const payload = await applyStockCheck({ markUsed: [...markUsed], addExtras: [...addExtras], notFitted: (state.data?.used ?? []).map((row) => row.deviceId).filter((id) => !markUsed.has(id)) });
       setResult(payload.data);
       onDone?.();
     } catch (error) {
@@ -74,6 +74,7 @@ export default function StockCheckDrawer({ onClose, onDone }) {
                 <li><strong>{result.added}</strong> extra devices added as available stock</li>
                 <li><strong>{result.addedAsUsed}</strong> extra devices added as already used on a vehicle</li>
                 {result.simBound ? <li><strong>{result.simBound}</strong> SIM numbers paired with their device</li> : null}
+                {result.testNamesRemembered ? <li><strong>{result.testNamesRemembered}</strong> unticked names remembered as test names; they will not be treated as vehicles again</li> : null}
                 {result.skipped ? <li>{result.skipped} skipped because the portal reading changed</li> : null}
               </ul>
             </div>
@@ -147,7 +148,7 @@ export default function StockCheckDrawer({ onClose, onDone }) {
         {data && !result && !nothing ? (
           <footer className="drawer__foot">
             <button type="button" className="btn btn--outline" onClick={onClose} disabled={running}>Cancel</button>
-            <button type="button" className="btn btn--primary" onClick={run} disabled={running || (markUsed.size === 0 && addExtras.size === 0)}>
+            <button type="button" className="btn btn--primary" onClick={run} disabled={running || (markUsed.size === 0 && addExtras.size === 0 && !(state.data?.used?.length))}>
               {running ? 'Applying…' : `Apply (${markUsed.size} used, ${addExtras.size} to add)`}
             </button>
           </footer>

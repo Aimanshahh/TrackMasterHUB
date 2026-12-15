@@ -5,7 +5,7 @@ import Technician from '../../models/Technician.js';
 import { matchTechnician } from '../../utils/technicianMatch.js';
 import { refreshPortals } from '../technician/portalCheck.js';
 import { getTechnicianStockGroups } from '../tracking/tracking.service.js';
-import { releaseTestNamedDevices, vehicleOnPortal } from './portalVehicle.js';
+import { loadTestNames, releaseTestNamedDevices, rememberTestNames, vehicleOnPortal } from './portalVehicle.js';
 import { bindPortalSim } from './simBinding.js';
 
 const validImei = (imei) => /^\d{14,17}$/.test(String(imei ?? ''));
@@ -22,14 +22,15 @@ export async function previewStockCheck({ refresh = true } = {}) {
   const stock = getTechnicianStockGroups();
   const technicians = await Technician.find({ active: true }).sort({ name: 1 });
   const byId = new Map(technicians.map((t) => [t._id.toString(), t]));
-  await releaseTestNamedDevices(technicians);
+  const testNames = await loadTestNames();
+  await releaseTestNamedDevices(technicians, testNames);
 
   const stockDevices = await Device.find({ technician: { $ne: null }, status: { $in: USABLE_DEVICE_STATUSES }, job: null })
     .select('imei technician status usedOn').lean();
   const used = [];
   for (const device of stockDevices) {
     if (device.usedOn?.vrn) continue;
-    const live = vehicleOnPortal(device.imei, technicians);
+    const live = vehicleOnPortal(device.imei, technicians, testNames);
     if (!live) continue;
     used.push({
       deviceId: device._id.toString(),
@@ -57,7 +58,7 @@ export async function previewStockCheck({ refresh = true } = {}) {
       if (!validImei(device.imei)) continue;
       row.portal += 1;
       if (known.has(device.imei)) { row.inHub += 1; continue; }
-      const live = vehicleOnPortal(device.imei, technicians);
+      const live = vehicleOnPortal(device.imei, technicians, testNames);
       row.extra += 1;
       extras.push({
         imei: device.imei,
@@ -87,11 +88,15 @@ export async function previewStockCheck({ refresh = true } = {}) {
  * Applies what a person ticked: devices to mark as used, and extras to add.
  * Everything is re-read from the portal first, so a stale screen can not mark the wrong thing.
  */
-export async function applyStockCheck({ markUsed = [], addExtras = [] } = {}, actor) {
+export async function applyStockCheck({ markUsed = [], addExtras = [], notFitted = [] } = {}, actor) {
   const preview = await previewStockCheck({ refresh: false });
   const usedById = new Map(preview.used.map((row) => [row.deviceId, row]));
   const extraByImei = new Map(preview.extras.map((row) => [row.imei, row]));
-  const summary = { markedUsed: 0, added: 0, addedAsUsed: 0, skipped: 0, simBound: 0 };
+  const summary = { markedUsed: 0, added: 0, addedAsUsed: 0, skipped: 0, simBound: 0, testNamesRemembered: 0 };
+
+  /* Unticked on the review = a test object: stays in stock, and its portal name is remembered. */
+  const testSeen = (Array.isArray(notFitted) ? notFitted : []).map((id) => usedById.get(String(id))?.vrn).filter(Boolean);
+  if (testSeen.length) summary.testNamesRemembered = await rememberTestNames(testSeen, actor);
 
   for (const id of markUsed) {
     const row = usedById.get(String(id));
