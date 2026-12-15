@@ -102,7 +102,13 @@ export default function ShezzSyncDrawer({ onClose, onDone, source = 'shezz' }) {
               </>
             ) : (
               <>
-                {state.data.truncated ? <p className="panel__note">Only the first 2,000 devices were read. Run the import again afterwards for the rest.</p> : null}
+                {state.data.truncated ? <p className="form-alert" role="alert">Shezz has more than 2,000 handovers and only the oldest 2,000 were read, so the newest devices are missing here. Tell the developer: the Shezz list needs paging or newest-first.</p> : null}
+                {state.data.totals?.rows !== undefined ? (
+                  <p className="panel__note">
+                    Shezz sent {state.data.totals.rows} handover{state.data.totals.rows === 1 ? '' : 's'} ({state.data.totals.devices} device{state.data.totals.devices === 1 ? '' : 's'}).
+                    {state.data.totals.newestRecipient ? ` Newest: ${state.data.totals.newestRecipient}${state.data.totals.newestImei ? `, ${state.data.totals.newestImei}` : ''}${state.data.totals.newestAt ? `, ${new Date(state.data.totals.newestAt).toLocaleString()}` : ''}.` : ''}
+                  </p>
+                ) : null}
                 {state.data.technicians.length === 0 ? <p className="form-alert" role="alert">No technicians exist here yet. Create them first so the names can be matched.</p> : null}
                 <div className="ledger-wrap">
                   <table className="ledger ledger--stack">
