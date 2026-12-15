@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { STOCK_STATUS_OPTIONS } from '../../app/operations.js';
 import { useDevices, useKnownStations, useSims, useTechnicians } from '../../hooks/useOperations.js';
-import { bindPortalSim, createDeviceRecord, createSimRecord, pairDeviceRecord, setDeviceConfiguredRecord, unpairDeviceRecord, updateDeviceRecord, updateSimRecord } from '../../lib/api.js';
+import { bindPortalSim, createDeviceRecord, createSimRecord, pairDeviceRecord, sendDevicesBackToStock, setDeviceConfiguredRecord, unpairDeviceRecord, updateDeviceRecord, updateSimRecord } from '../../lib/api.js';
 import { StockStatus } from './OpsStatus.jsx';
 import StationField from './StationField.jsx';
 
@@ -251,6 +251,16 @@ export default function InventoryPanel() {
     }
   }
 
+  async function backToStock(device) {
+    if (!window.confirm(`Send ${device.imei} back to stock? "${device.usedOnVrn}" will be remembered as a test name.`)) return;
+    try {
+      await sendDevicesBackToStock([device.id], true);
+      devices.refresh();
+    } catch (error) {
+      setBindError(error.message);
+    }
+  }
+
   async function unpair(device) {
     await unpairDeviceRecord(device.id);
     devices.refresh();
@@ -346,6 +356,7 @@ export default function InventoryPanel() {
                     ) : null}
                     {device.job ? null : (
                       <>
+                        {device.usedOnVrn ? <button type="button" className="ops-link" onClick={() => backToStock(device)}>Back to stock</button> : null}
                         <button type="button" className="ops-link" onClick={() => setPairing(device)}>{device.simNumber ? 'Change SIM' : 'Pair SIM'}</button>
                         {device.simNumber ? <button type="button" className="ops-link" onClick={() => unpair(device)}>Unpair</button> : null}
                         <button type="button" className="ops-link" onClick={() => setAssigning({ kind: 'devices', item: device })}>

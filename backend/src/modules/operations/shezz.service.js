@@ -6,7 +6,7 @@ import Device from '../../models/Device.js';
 import Technician from '../../models/Technician.js';
 import { bindPortalSim } from './simBinding.js';
 import { refreshPortals } from '../technician/portalCheck.js';
-import { releaseTestNamedDevices, vehicleOnPortal } from './portalVehicle.js';
+import { loadTestNames, releaseTestNamedDevices, rememberTestNames, vehicleOnPortal } from './portalVehicle.js';
 import { matchTechnician, normalizeName } from '../../utils/technicianMatch.js';
 
 const FETCH_LIMIT = 2000;
@@ -77,7 +77,8 @@ export async function previewHandovers(rows, hasMore = false) {
   await refreshPortals();
   const handovers = latestPerImei(rows);
   const technicians = await Technician.find({ active: true }).sort({ name: 1 });
-  await releaseTestNamedDevices(technicians);
+  const testNames = await loadTestNames();
+  await releaseTestNamedDevices(technicians, testNames);
   const existing = await Device.find({ imei: { $in: handovers.map((row) => String(row.imei).trim()) } }).select('imei technician job');
   const existingByImei = new Map(existing.map((device) => [device.imei, device]));
 
@@ -90,12 +91,16 @@ export async function previewHandovers(rows, hasMore = false) {
     let fitted = 0;
     let invalid = 0;
     let onVehicle = 0;
+    const onVehicleDevices = [];
     for (const row of group.rows) {
       const imei = String(row.imei).trim();
       const device = existingByImei.get(imei);
       if (!validImei(imei)) invalid += 1;
-      else if (!device?.job && vehicleOnPortal(imei, technicians)) onVehicle += 1;
-      else if (!device) fresh += 1;
+      else if (!device?.job && vehicleOnPortal(imei, technicians, testNames)) {
+        onVehicle += 1;
+        const live = vehicleOnPortal(imei, technicians, testNames);
+        onVehicleDevices.push({ imei, vrn: live.plate || live.name });
+      } else if (!device) fresh += 1;
       else if (device.job || device.usedOn?.vrn) fitted += 1;
       else if (technicianId && device.technician?.toString() === technicianId) same += 1;
       else move += 1;
@@ -109,6 +114,7 @@ export async function previewHandovers(rows, hasMore = false) {
       alreadyThere: same,
       fitted,
       onVehicle,
+      onVehicleDevices,
       invalid,
       match: match.technician ? { technicianId, name: match.technician.name, how: match.how } : null,
     };
@@ -131,15 +137,19 @@ export async function previewHandovers(rows, hasMore = false) {
  * who chose a technician by hand; exact and remembered matches apply by themselves.
  * Suggested matches and unknown names are only imported when mapped.
  */
-export async function applyShezzSync({ mappings = {} } = {}, actor) {
+export async function applyShezzSync({ mappings = {}, notFitted = [] } = {}, actor) {
   const { rows } = await fetchHandovers();
-  return applyHandovers(rows, { mappings }, actor, 'Shezz Traders');
+  return applyHandovers(rows, { mappings, notFitted }, actor, 'Shezz Traders');
 }
 
-export async function applyHandovers(rows, { mappings = {} } = {}, actor, sourceLabel = 'Shezz Traders') {
+export async function applyHandovers(rows, { mappings = {}, notFitted = [] } = {}, actor, sourceLabel = 'Shezz Traders') {
   await refreshPortals();
   const technicians = await Technician.find({ active: true });
-  await releaseTestNamedDevices(technicians);
+  const testNames = await loadTestNames();
+  await releaseTestNamedDevices(technicians, testNames);
+  /* Devices the person unticked on the review are test objects: stay in stock, and their portal names are remembered. */
+  const keepInStock = new Set((Array.isArray(notFitted) ? notFitted : []).map((value) => String(value).trim()));
+  const testSeen = [];
   const byId = new Map(technicians.map((t) => [t._id.toString(), t]));
 
   const summary = { created: 0, reassigned: 0, unchanged: 0, fitted: 0, invalid: 0, skippedNames: [], simBound: 0, simNotes: [], usedOnVehicle: 0 };
@@ -194,8 +204,10 @@ export async function applyHandovers(rows, { mappings = {} } = {}, actor, source
 
       /* A device the portal already shows working on a customer's vehicle is not stock: tag it with that VRN. */
       if (!device.job && !device.usedOn?.vrn) {
-        const live = vehicleOnPortal(imei, technicians);
-        if (live) {
+        const live = vehicleOnPortal(imei, technicians, testNames);
+        if (live && keepInStock.has(imei)) {
+          testSeen.push(live.plate || live.name);
+        } else if (live) {
           device.status = 'installed';
           device.usedOn = { vrn: live.plate || live.name, portalSource: live.portalSource, markedAt: new Date() };
           await device.save();
@@ -222,5 +234,6 @@ export async function applyHandovers(rows, { mappings = {} } = {}, actor, source
     }
   }
 
+  if (testSeen.length) summary.testNamesRemembered = await rememberTestNames(testSeen, actor);
   return summary;
 }

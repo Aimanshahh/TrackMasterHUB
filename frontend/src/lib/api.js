@@ -201,8 +201,16 @@ export function applyStockCheck(input) {
   return sendJson('/api/operations/stock-check', 'POST', input);
 }
 
-export function runShezzSync(mappings) {
-  return sendJson('/api/operations/shezz/sync', 'POST', { mappings });
+export function runShezzSync(mappings, notFitted = []) {
+  return sendJson('/api/operations/shezz/sync', 'POST', { mappings, notFitted });
+}
+
+export function fetchFittedDevices() {
+  return apiRequest('/api/operations/fitted-devices');
+}
+
+export function sendDevicesBackToStock(deviceIds, remember = true) {
+  return sendJson('/api/operations/fitted-devices/back-to-stock', 'POST', { deviceIds, remember });
 }
 
 /* ---------------- Authentication ---------------- */
