@@ -21,6 +21,17 @@ export default function CustomerVehiclesDrawer({ customerName, vehicles, onClose
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const byId = useMemo(() => new Map(vehicles.map((job) => [job.id, job])), [vehicles]);
+  const moved = (job) => {
+    if (!job.deviceRemoval) return null;
+    if (job.deviceRemoval.kind === 'transferred') {
+      const to = byId.get(job.deviceRemoval.transferredTo);
+      return `Device moved${to?.vehicle?.registration ? ` to ${to.vehicle.registration}` : ' to another vehicle'}`;
+    }
+    return 'Device removed';
+  };
+  const trackedCount = vehicles.filter((job) => !job.deviceRemoval).length;
+
   const rows = useMemo(() => {
     const needle = filter.trim().toLowerCase();
     if (!needle) return vehicles;
@@ -36,7 +47,7 @@ export default function CustomerVehiclesDrawer({ customerName, vehicles, onClose
         <header className="drawer__head">
           <div>
             <h2>Vehicles</h2>
-            <p>{customerName} · {vehicles.length} {vehicles.length === 1 ? 'vehicle' : 'vehicles'}</p>
+            <p>{customerName} · {trackedCount} {trackedCount === 1 ? 'vehicle' : 'vehicles'}{vehicles.length > trackedCount ? ` with a device (${vehicles.length - trackedCount} moved or removed)` : ''}</p>
           </div>
           <button type="button" className="btn btn--outline btn--small" onClick={onClose}>Close</button>
         </header>
@@ -67,9 +78,9 @@ export default function CustomerVehiclesDrawer({ customerName, vehicles, onClose
                   <tr key={job.id} className="vehicles-table__row" tabIndex={0} onClick={() => onOpen(job)} onKeyDown={(event) => { if (event.key === 'Enter') onOpen(job); }}>
                     <td data-label="VRN"><strong>{job.vehicle?.registration || '—'}</strong></td>
                     <td data-label="Vehicle">{job.vehicle?.label || '—'}</td>
-                    <td data-label="Device IMEI" className="mono">{job.deviceImei || '—'}</td>
+                    <td data-label="Device IMEI" className="mono">{job.deviceRemoval ? '—' : (job.deviceImei || '—')}</td>
                     <td data-label="Installed">{formatDay(job.installationDate)}</td>
-                    <td data-label="Status"><StatusPill status={job.status} label={job.statusLabel} /></td>
+                    <td data-label="Status">{moved(job) ? <span className="ops-status" data-tone="muted">{moved(job)}</span> : <StatusPill status={job.status} label={job.statusLabel} />}</td>
                   </tr>
                 ))}
                 {rows.length === 0 ? <tr><td colSpan={5}>No vehicle matches that filter.</td></tr> : null}

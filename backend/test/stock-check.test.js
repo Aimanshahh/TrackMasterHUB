@@ -393,3 +393,28 @@ test('a transfer logged after the work was done can be closed as done on the rea
   await assert.rejects(createTransferJob({ jobId: String(from._id), technicianId: String(tech._id), registration: 'LTE-444', alreadyDone: true, doneOn: '2999-01-01' }, actor));
   assert.equal((await Job.find({ 'transfer.from': from._id, 'vehicle.registration': 'LTE-444' })).length, 0); // nothing half-created
 });
+
+test('a vehicle whose device moved to another vehicle is not counted as a tracked vehicle, and says where it went', { skip }, async () => {
+  const { default: Job } = await import('../src/models/Job.js');
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const { createTransferJob } = await import('../src/modules/technician/transfer.service.js');
+  const { searchCustomers, getCustomerProfile } = await import('../src/modules/operations/customers.service.js');
+
+  const tech = await Technician.create({ name: 'Count Mover', station: 'Karachi' });
+  const customer = await Customer.create({ name: 'Mazhar Count', phone: '0300-5550404', owner: ctx.admin._id });
+  const keep = await Job.create({ customer: customer._id, customerName: customer.name, phone: customer.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'CNT-111' }, deviceImei: '867000000000881', createdBy: ctx.admin._id, completedAt: new Date() });
+  const from = await Job.create({ customer: customer._id, customerName: customer.name, phone: customer.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'CNT-222' }, deviceImei: '867000000000882', createdBy: ctx.admin._id, completedAt: new Date() });
+  const actor = { id: ctx.admin._id.toString(), name: 'Ops', role: 'operations' };
+  const before = (await searchCustomers({ search: 'Mazhar Count' })).data[0].vehicleCount;
+  assert.equal(before, 2);
+
+  const out = await createTransferJob({ jobId: String(from._id), technicianId: String(tech._id), registration: 'CNT-333', alreadyDone: true }, actor);
+  const profile = await getCustomerProfile(String(customer._id));
+  const old = profile.jobs.find((job) => job.id === String(from._id));
+  assert.equal(old.deviceRemoval.kind, 'transferred');
+  assert.equal(old.deviceRemoval.transferredTo, out.id);
+  assert.equal(profile.jobs.find((job) => job.id === String(keep._id)).deviceRemoval, null);
+  // CNT-111 and the new CNT-333 carry a device; CNT-222 does not any more.
+  assert.equal((await searchCustomers({ search: 'Mazhar Count' })).data[0].vehicleCount, 2);
+});

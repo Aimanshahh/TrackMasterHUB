@@ -45,10 +45,11 @@ export async function searchCustomers({ search, limit = 20 } = {}) {
 
   // One query for every vehicle count; a two-device vehicle counts once.
   const jobs = customers.length
-    ? await Job.find({ customer: { $in: customers.map((c) => c._id) }, requestType: 'new_installation', status: { $ne: 'cancelled' } }).select('customer vehicle.registration').lean()
+    ? await Job.find({ customer: { $in: customers.map((c) => c._id) }, requestType: 'new_installation', status: { $ne: 'cancelled' } }).select('customer vehicle.registration deviceRemoval').lean()
     : [];
   const plates = new Map();
   for (const job of jobs) {
+    if (job.deviceRemoval?.removal || job.deviceRemoval?.transferredTo) continue; // its device was taken off or moved to another vehicle
     const key = String(job.customer);
     if (!plates.has(key)) plates.set(key, new Set());
     plates.get(key).add(plateKey(job.vehicle?.registration) || String(job._id));

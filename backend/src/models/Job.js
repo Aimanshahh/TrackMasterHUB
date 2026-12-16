@@ -630,6 +630,14 @@ jobSchema.methods.toApiJson = function ({ includeFinancials = true } = {}) {
     completion: this.requestType === 'new_installation' && this.status !== 'completed' && this.status !== 'cancelled'
       ? completionStatus(this)
       : null,
+    /** Set once this vehicle no longer carries its device: taken off (removal) or moved to another vehicle (transfer). */
+    deviceRemoval: (this.deviceRemoval?.removal || this.deviceRemoval?.transferredTo)
+      ? {
+        kind: this.deviceRemoval.transferredTo ? 'transferred' : 'removed',
+        at: this.deviceRemoval.at?.toISOString?.() ?? null,
+        transferredTo: this.deviceRemoval.transferredTo?.toString() ?? null,
+      }
+      : null,
     transfer: this.transfer?.from ? { from: this.transfer.from.toString(), fromRegistration: this.transfer.fromRegistration ?? '', fromLabel: this.transfer.fromLabel ?? '' } : null,
     createdBy: (this.createdBy?._id ?? this.createdBy)?.toString(),
     /** Who raised the request: the salesperson for a sale, Operations for a transfer or removal. */
