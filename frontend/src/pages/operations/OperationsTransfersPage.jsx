@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useTechnicians } from '../../hooks/useOperations.js';
-import { cancelTransferJobRecord, fetchTransferJobs, logTransferJob, searchRemovalVehicles } from '../../lib/api.js';
+import { cancelTransferJobRecord, fetchTransferJobs, logTransferJob, markTransferDoneRecord, searchRemovalVehicles } from '../../lib/api.js';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
 
+const today = () => new Date().toISOString().slice(0, 10);
 const TONE = { completed: 'done', cancelled: 'muted', assigned: 'active', scheduled: 'active', in_progress: 'active', unassigned: 'idle' };
 
 /** Pick the vehicle the device is on now, say which vehicle it is moving to, and give the job to a technician. */
@@ -13,7 +14,7 @@ function LogTransferDrawer({ onClose, onDone }) {
   const [q, setQ] = useState('');
   const [found, setFound] = useState([]);
   const [picked, setPicked] = useState(null);
-  const [form, setForm] = useState({ registration: '', label: '', technicianId: '', fee: '', note: '' });
+  const [form, setForm] = useState({ registration: '', label: '', technicianId: '', fee: '', note: '', alreadyDone: false, doneOn: today() });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -111,11 +112,52 @@ function LogTransferDrawer({ onClose, onDone }) {
                 <span className="field__label">Note for the technician (optional)</span>
                 <input className="input" value={form.note} onChange={update('note')} maxLength={500} />
               </label>
+              <label className="field field--check">
+                <input type="checkbox" checked={form.alreadyDone} onChange={(event) => setForm((current) => ({ ...current, alreadyDone: event.target.checked }))} />
+                <span className="field__label">This transfer was already done. Record it as finished.</span>
+              </label>
+              {form.alreadyDone ? (
+                <label className="field">
+                  <span className="field__label">Date it was done</span>
+                  <input className="input" type="date" max={today()} value={form.doneOn} onChange={update('doneOn')} />
+                  <span className="field__hint">The transfer is closed on this date, the device is recorded as fitted on the new vehicle, and the technician's installation rate is credited. No testing steps are needed.</span>
+                </label>
+              ) : null}
             </>
           )}
           <footer className="drawer__foot">
             <button type="button" className="btn btn--outline" onClick={onClose} disabled={busy}>Cancel</button>
-            <button type="submit" className="btn btn--primary" disabled={busy || !ready}>{busy ? 'Saving…' : 'Assign transfer'}</button>
+            <button type="submit" className="btn btn--primary" disabled={busy || !ready}>{busy ? 'Saving…' : form.alreadyDone ? 'Record as done' : 'Assign transfer'}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+/** Closes a transfer that was finished in the field but never went through the technician's steps. */
+function MarkDoneDialog({ row, onClose, onConfirm }) {
+  const [doneOn, setDoneOn] = useState(today());
+  return (
+    <div className="drawer-root" role="presentation">
+      <button type="button" className="drawer-backdrop" onClick={onClose} aria-label="Close" />
+      <section className="drawer" role="dialog" aria-modal="true" aria-label="Mark transfer as done">
+        <header className="drawer__head">
+          <div>
+            <p className="drawer__eyebrow">Removal transfer</p>
+            <h2 className="drawer__title">Mark as done</h2>
+            <p className="drawer__subtitle">{row.from.registration || 'Old vehicle'} → {row.to.registration}. The device and SIM are recorded as fitted on the new vehicle, the old vehicle shows the device moved, and the technician's installation rate is credited.</p>
+          </div>
+          <button type="button" className="drawer__close" onClick={onClose} aria-label="Close">×</button>
+        </header>
+        <form className="drawer__form" onSubmit={(event) => { event.preventDefault(); onConfirm(doneOn); }}>
+          <label className="field">
+            <span className="field__label">Date the transfer was really done</span>
+            <input className="input" type="date" max={today()} value={doneOn} onChange={(event) => setDoneOn(event.target.value)} required />
+          </label>
+          <footer className="drawer__foot">
+            <button type="button" className="btn btn--outline" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn btn--primary">Mark as done</button>
           </footer>
         </form>
       </section>
@@ -127,6 +169,7 @@ export default function OperationsTransfersPage() {
   useDocumentTitle('Removal transfer');
   const [state, setState] = useState({ status: 'loading', rows: [], error: null });
   const [logging, setLogging] = useState(false);
+  const [closing, setClosing] = useState(null);
 
   const load = useCallback(() => {
     fetchTransferJobs()
@@ -138,6 +181,10 @@ export default function OperationsTransfersPage() {
   async function cancel(row) {
     if (!window.confirm(`Call off the transfer to ${row.to.registration}? The device stays on ${row.from.registration || 'the old vehicle'}.`)) return;
     try { await cancelTransferJobRecord(row.id); load(); } catch (error) { setState((current) => ({ ...current, error: error.message })); }
+  }
+
+  async function markDone(row, doneOn) {
+    try { await markTransferDoneRecord(row.id, { doneOn }); setClosing(null); load(); } catch (error) { setClosing(null); setState((current) => ({ ...current, error: error.message })); }
   }
 
   return (
@@ -164,12 +211,13 @@ export default function OperationsTransfersPage() {
                 <span>{row.technician?.name ?? '—'}</span>
                 <span className="ops-cell-stack"><span className="ops-status" data-tone={TONE[row.status] ?? 'idle'}>{row.status === 'completed' ? 'Transferred' : row.statusLabel}</span>{row.completedAt ? <small>{formatDateTime(row.completedAt)}</small> : null}</span>
                 <span className="ops-cell-muted">{formatDateTime(row.loggedAt)}</span>
-                <span className="ops-row-action">{['unassigned', 'assigned', 'scheduled'].includes(row.status) ? <button type="button" className="ops-link" onClick={() => cancel(row)}>Cancel</button> : null}</span>
+                <span className="ops-row-action">{['unassigned', 'assigned', 'scheduled', 'in_progress'].includes(row.status) ? <button type="button" className="ops-link" onClick={() => setClosing(row)}>Mark as done</button> : null}{['unassigned', 'assigned', 'scheduled'].includes(row.status) ? <button type="button" className="ops-link" onClick={() => cancel(row)}>Cancel</button> : null}</span>
               </div>
             ))}
           </div>
         </div>
       ) : null}
+      {closing ? <MarkDoneDialog row={closing} onClose={() => setClosing(null)} onConfirm={(doneOn) => markDone(closing, doneOn)} /> : null}
       {logging ? <LogTransferDrawer onClose={() => setLogging(false)} onDone={() => { setLogging(false); load(); }} /> : null}
     </>
   );

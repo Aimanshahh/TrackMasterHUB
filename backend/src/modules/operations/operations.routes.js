@@ -59,6 +59,7 @@ import {
   getTransfers,
   postTransfer,
   postTransferCancel,
+  postTransferDone,
 } from './desk.controller.js';
 
 export const operationsRouter = Router();
@@ -126,6 +127,7 @@ operationsRouter.post('/removals/:id/cancel', deskOnly, postRemovalCancel);
 operationsRouter.get('/transfers', deskOnly, getTransfers);
 operationsRouter.post('/transfers', deskOnly, postTransfer);
 operationsRouter.post('/transfers/:id/cancel', deskOnly, postTransferCancel);
+operationsRouter.post('/transfers/:id/done', deskOnly, postTransferDone);
 operationsRouter.post('/removals/:id/undo', requireRole('admin'), postRemovalReverse);
 operationsRouter.get('/redos', deskOnly, getRedos);
 operationsRouter.post('/redos', deskOnly, postRedo);

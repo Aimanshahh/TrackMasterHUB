@@ -2,7 +2,7 @@ import { applyStockCheck, previewStockCheck } from './stockCheck.service.js';
 import { applyShezzSync, previewShezzSync } from './shezz.service.js';
 import { listFittedOutside, sendBackToStock } from './portalVehicle.js';
 import { reverseRemovalJob, cancelRemovalJob, createRemovalJob, listRemovalJobs, searchInstalledVehicles } from '../technician/removal.service.js';
-import { cancelTransferJob, createTransferJob, listTransferJobs } from '../technician/transfer.service.js';
+import { cancelTransferJob, createTransferJob, listTransferJobs, markTransferDone } from '../technician/transfer.service.js';
 import { cancelRedoJob, createRedoJob, listRedoJobs } from '../technician/redo.service.js';
 import { bindSimFromPortal } from './stockPortal.service.js';
 import { getCustomerProfile, searchCustomers } from './customers.service.js';
@@ -95,6 +95,9 @@ export async function postTransfer(req, res, next) {
 }
 export async function postTransferCancel(req, res, next) {
   try { return res.json({ data: await cancelTransferJob(req.params.id, req.user) }); } catch (error) { next(error); }
+}
+export async function postTransferDone(req, res, next) {
+  try { return res.json({ data: await markTransferDone(req.params.id, req.body ?? {}, req.user) }); } catch (error) { next(error); }
 }
 export async function postRemovalCancel(req, res, next) {
   try { return res.json({ data: await cancelRemovalJob(req.params.id, req.user) }); } catch (error) { next(error); }

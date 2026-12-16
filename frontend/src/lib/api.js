@@ -836,6 +836,10 @@ export function cancelTransferJobRecord(id) {
   return sendJson(`/api/operations/transfers/${encodeURIComponent(id)}/cancel`, 'POST', {});
 }
 
+export function markTransferDoneRecord(id, input) {
+  return sendJson(`/api/operations/transfers/${encodeURIComponent(id)}/done`, 'POST', input);
+}
+
 export function bindPortalSim(imei) {
   return sendJson('/api/operations/stock-portal/bind-sim', 'POST', { imei });
 }

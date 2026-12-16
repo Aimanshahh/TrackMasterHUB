@@ -49,11 +49,11 @@ export function vehicleOnPortal(imei, technicians, testNames) {
 export async function releaseTestNamedDevices(technicians, testNames) {
   const people = technicians ?? await Technician.find({}).select('name aliases');
   const names = testNames ?? await loadTestNames();
-  const tagged = await Device.find({ job: null, status: 'installed', 'usedOn.vrn': { $nin: ['', null] } }).select('technician usedOn');
+  const tagged = await Device.find({ job: null, 'usedOn.vrn': { $nin: ['', null] } }).select('technician usedOn status');
   let released = 0;
   for (const device of tagged) {
     if (!isTest(device.usedOn?.vrn, people, names)) continue;
-    device.status = device.technician ? 'assigned' : 'in_stock';
+    device.status = stockStatusAfter(device);
     device.usedOn = { vrn: '', portalSource: '', markedAt: undefined };
     await device.save();
     released += 1;
@@ -61,9 +61,12 @@ export async function releaseTestNamedDevices(technicians, testNames) {
   return released;
 }
 
+/** Back in stock: a device the Hub counted as fitted becomes stock again; any other status (faulty, out of service...) is kept. */
+const stockStatusAfter = (device) => (device.status === 'installed' ? (device.technician ? 'assigned' : 'in_stock') : device.status);
+
 /** Devices marked "used on" a vehicle outside the Hub (no job), for a one-time clean-up review. */
 export async function listFittedOutside() {
-  const devices = await Device.find({ job: null, status: 'installed', 'usedOn.vrn': { $nin: ['', null] } })
+  const devices = await Device.find({ job: null, 'usedOn.vrn': { $nin: ['', null] } })
     .populate('technician', 'name').sort({ 'usedOn.vrn': 1 }).limit(1000).lean();
   return devices.map((device) => ({
     id: device._id.toString(),
@@ -81,11 +84,11 @@ export async function listFittedOutside() {
 export async function sendBackToStock({ deviceIds = [], remember = true } = {}, actor) {
   const ids = [...new Set((Array.isArray(deviceIds) ? deviceIds : []).map(String))];
   if (!ids.length) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose at least one device.');
-  const devices = await Device.find({ _id: { $in: ids }, job: null, status: 'installed', 'usedOn.vrn': { $nin: ['', null] } });
+  const devices = await Device.find({ _id: { $in: ids }, job: null, 'usedOn.vrn': { $nin: ['', null] } });
   const names = [];
   for (const device of devices) {
     names.push(device.usedOn.vrn);
-    device.status = device.technician ? 'assigned' : 'in_stock';
+    device.status = stockStatusAfter(device);
     device.usedOn = { vrn: '', portalSource: '', markedAt: undefined };
     await device.save();
   }

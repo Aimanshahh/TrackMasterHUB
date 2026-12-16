@@ -254,7 +254,8 @@ export default function InventoryPanel({ headerExtra = null }) {
   async function backToStock(device) {
     if (!window.confirm(`Send ${device.imei} back to stock? "${device.usedOnVrn}" will be remembered as a test name.`)) return;
     try {
-      await sendDevicesBackToStock([device.id], true);
+      const payload = await sendDevicesBackToStock([device.id], true);
+      if (!payload.data?.moved) setBindError(`${device.imei} could not be sent back to stock (it is fitted to a job, or already changed). Refresh and try again.`);
       devices.refresh();
     } catch (error) {
       setBindError(error.message);
