@@ -345,3 +345,51 @@ test('unticking a device on the Shezz review keeps it in stock and remembers the
   const again = await previewHandovers(rows);
   assert.deepEqual(again.groups.find((g) => g.shezzName === 'Rehan').onVehicleDevices.map((d) => d.imei), [real]);
 });
+
+test('a device already "With technician" that still carries a Used-on mark can be sent back to stock', { skip }, async () => {
+  const { default: Device } = await import('../src/models/Device.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const pv = await import('../src/modules/operations/portalVehicle.js');
+  const tech = await Technician.create({ name: 'Imran Stuck', station: 'Karachi' });
+  const imei = '878888888888881';
+  await Device.create({ imei, technician: tech._id, status: 'assigned', usedOn: { vrn: 'SKORANGI4', markedAt: new Date() } });
+  const listed = (await pv.listFittedOutside()).find((row) => row.imei === imei);
+  assert.ok(listed);
+  const out = await pv.sendBackToStock({ deviceIds: [listed.id] }, { id: ctx.admin._id.toString() });
+  assert.equal(out.moved, 1);
+  const after = await Device.findOne({ imei });
+  assert.equal(after.status, 'assigned');
+  assert.equal(after.usedOn?.vrn ?? '', '');
+});
+
+test('a transfer logged after the work was done can be closed as done on the real date', { skip }, async () => {
+  const { default: Device } = await import('../src/models/Device.js');
+  const { default: Job } = await import('../src/models/Job.js');
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const { default: TechnicianEarning } = await import('../src/models/TechnicianEarning.js');
+  const { createTransferJob, markTransferDone } = await import('../src/modules/technician/transfer.service.js');
+  const { getVehicleProfile } = await import('../src/modules/vehicles/vehicles.service.js');
+
+  const tech = await Technician.create({ name: 'Late Mover', station: 'Karachi', rates: { normal: 2000 } });
+  const customer = await Customer.create({ name: 'Late Customer', phone: '0300-5550303', owner: ctx.admin._id });
+  const from = await Job.create({ customer: customer._id, customerName: customer.name, phone: customer.phone, requestType: 'new_installation', status: 'completed', vehicle: { registration: 'LTE-111' }, deviceImei: '867000000000777', simNumber: '03005550303', createdBy: ctx.admin._id, completedAt: new Date() });
+  await Device.create({ imei: '867000000000777', technician: tech._id, status: 'installed', job: from._id });
+  const actor = { id: ctx.admin._id.toString(), name: 'Ops', role: 'operations' };
+  const when = new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10);
+
+  const out = await createTransferJob({ jobId: String(from._id), technicianId: String(tech._id), registration: 'LTE-222', alreadyDone: true, doneOn: when }, actor);
+  assert.equal(out.status, 'completed');
+  assert.equal(out.completedAt.slice(0, 10), when);
+  const device = await Device.findOne({ imei: '867000000000777' });
+  assert.equal(device.status, 'installed');
+  assert.equal(device.job.toString(), out.id);
+  assert.equal((await TechnicianEarning.findOne({ job: out.id })).amount, 2000);
+  assert.equal((await getVehicleProfile(String(from._id))).data.movedTo?.id, out.id);
+
+  await assert.rejects(markTransferDone(out.id, {}, actor), (error) => error.status === 409); // can not be closed twice
+  const open = await createTransferJob({ jobId: String(from._id), technicianId: String(tech._id), registration: 'LTE-333' }, actor).catch((error) => error);
+  assert.equal(open.status, 409); // the old vehicle's device already moved
+  await assert.rejects(createTransferJob({ jobId: String(from._id), technicianId: String(tech._id), registration: 'LTE-444', alreadyDone: true, doneOn: '2999-01-01' }, actor));
+  assert.equal((await Job.find({ 'transfer.from': from._id, 'vehicle.registration': 'LTE-444' })).length, 0); // nothing half-created
+});

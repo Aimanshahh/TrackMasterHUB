@@ -4,6 +4,7 @@ import Device from '../../models/Device.js';
 import Job, { jobStatusLabels } from '../../models/Job.js';
 import Sim from '../../models/Sim.js';
 import Technician from '../../models/Technician.js';
+import TechnicianEarning from '../../models/TechnicianEarning.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { recordActivity } from '../activity/activity.log.js';
@@ -45,6 +46,11 @@ export async function createTransferJob(input, actor) {
 
   const fee = input?.fee === undefined || input.fee === '' || input.fee === null ? null : Number(input.fee);
   if (fee !== null && (!Number.isFinite(fee) || fee < 0)) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter a valid transfer charge, or leave it empty.');
+
+  if (input?.alreadyDone && input?.doneOn) {
+    const when = new Date(input.doneOn);
+    if (Number.isNaN(when.getTime()) || when.getTime() > Date.now() + 60 * 60 * 1000) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter a valid date that is not in the future for when the transfer was done.');
+  }
 
   const technician = await Technician.findById(input.technicianId);
   if (!technician || !technician.active) throw makeError(errorCodes.VALIDATION_ERROR, 'That technician is not available.');
@@ -98,6 +104,70 @@ export async function createTransferJob(input, actor) {
     type: 'job.status_changed',
     label: `Device transfer · ${from.vehicle?.registration ?? ''} → ${registration}`,
     description: `${who} moved ${from.deviceImei} for ${job.customerName ?? 'the customer'} to a new vehicle.`,
+    recordId: job.customer,
+  });
+  if (input?.alreadyDone) return markTransferDone(job._id, { doneOn: input.doneOn, note: input.doneNote }, actor);
+  return transferRow(await Job.findById(job._id).populate('technician', 'name'));
+}
+
+/**
+ * The transfer was physically finished before it was logged (or the technician never got to submit it), so it can not
+ * go through the normal test-and-approve steps. Operations closes it here: the job is completed on the date the work
+ * was really done, the device and SIM are recorded as fitted on the new vehicle, and the technician's installation
+ * rate is credited, exactly as an approved installation would.
+ */
+export async function markTransferDone(id, input, actor) {
+  const job = await Job.findOne({ _id: id, 'transfer.from': { $exists: true }, status: { $in: OPEN } }).populate('technician');
+  if (!job) throw makeError(errorCodes.CONFLICT, 'That transfer is already done, was cancelled, or does not exist.', 409);
+
+  const now = new Date();
+  const doneAt = input?.doneOn ? new Date(input.doneOn) : now;
+  if (Number.isNaN(doneAt.getTime())) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter a valid date for when the transfer was done.');
+  if (doneAt.getTime() > now.getTime() + 60 * 60 * 1000) throw makeError(errorCodes.VALIDATION_ERROR, 'The date the transfer was done can not be in the future.');
+  const who = nameOf(actor);
+  const note = clean(input?.note, 500);
+
+  job.status = 'completed';
+  job.completedAt = doneAt;
+  job.testing = job.testing ?? {};
+  job.testing.review = { status: 'approved', by: actor.id, byName: who, at: now, note: note || 'Marked as done by operations (the work was finished before it was logged).' };
+  job.history.push({
+    status: 'completed',
+    note: `Marked as done by ${who}: the transfer was carried out on ${doneAt.toISOString().slice(0, 10)}${note ? ` — ${note}` : ''}.`,
+    at: now,
+    by: actor.id,
+    byName: who,
+  });
+
+  if (job.deviceImei) await Device.updateOne({ imei: job.deviceImei }, { $set: { job: job._id, status: 'installed', installedAt: doneAt, technician: job.technician?._id ?? null } });
+  if (job.simNumber) await Sim.updateOne({ number: job.simNumber }, { $set: { job: job._id, status: 'installed', installedAt: doneAt, technician: job.technician?._id ?? null } });
+
+  const technician = job.technician;
+  const rate = Number(technician?.rates?.normal);
+  if (technician?._id && Number.isFinite(rate) && rate > 0 && !(await TechnicianEarning.exists({ job: job._id }))) {
+    const extra = Number(technician.rates?.additional) || 0;
+    const earning = await TechnicianEarning.create({
+      technician: technician._id,
+      job: job._id,
+      customerName: job.customerName ?? '',
+      vehicleRegistration: job.vehicle?.registration ?? '',
+      type: 'normal',
+      rate,
+      additional: extra,
+      amount: rate + extra,
+      approvedBy: actor.id,
+      approvedByName: who,
+      earnedAt: doneAt,
+    });
+    job.history.push({ status: 'completed', note: `Technician earning recorded: ${earning.amount}.`, at: now, by: actor.id, byName: who });
+  }
+  await job.save();
+
+  await recordActivity({
+    actor: actor.id,
+    type: 'job.status_changed',
+    label: `Transfer marked as done · ${job.transfer.fromRegistration ?? ''} → ${job.vehicle?.registration ?? ''}`,
+    description: `${who} closed the transfer of ${job.deviceImei} for ${job.customerName ?? 'the customer'} as done on ${doneAt.toISOString().slice(0, 10)}.`,
     recordId: job.customer,
   });
   return transferRow(await Job.findById(job._id).populate('technician', 'name'));
