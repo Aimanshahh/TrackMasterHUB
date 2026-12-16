@@ -73,6 +73,9 @@ export default function CustomerAccountView({
   const [commercialSaving, setCommercialSaving] = useState(false);
   const [commercialError, setCommercialError] = useState(null);
   const installations = jobs.filter((job) => job.requestType === 'new_installation');
+  /* A vehicle whose device was taken off, or moved to another vehicle, no longer counts as a tracked vehicle. */
+  const tracked = installations.filter((job) => !job.deviceRemoval);
+  const withoutDevice = installations.length - tracked.length;
   const expiredAmcJobs = jobs.filter((job) =>
     job.status === 'completed'
     && job.amcExpiryDate
@@ -318,17 +321,18 @@ export default function CustomerAccountView({
             <div className="vehicles-summary">
               <div className="vehicles-summary__row">
                 <dl className="vehicles-summary__stats">
-                  <div><dt>Vehicles</dt><dd>{installations.length}</dd></div>
-                  <div><dt>Installed</dt><dd>{installations.filter((job) => job.status === 'completed').length}</dd></div>
-                  <div><dt>Pending</dt><dd>{installations.filter((job) => job.status !== 'completed').length}</dd></div>
+                  <div><dt>Vehicles</dt><dd>{tracked.length}</dd></div>
+                  <div><dt>Installed</dt><dd>{tracked.filter((job) => job.status === 'completed').length}</dd></div>
+                  <div><dt>Pending</dt><dd>{tracked.filter((job) => job.status !== 'completed').length}</dd></div>
+                  {withoutDevice ? <div><dt>Device moved / removed</dt><dd>{withoutDevice}</dd></div> : null}
                 </dl>
                 <button type="button" className="btn btn--outline btn--small" onClick={() => setVehiclesOpen(true)}>
                   View vehicles ({installations.length})
                 </button>
               </div>
               <p className="vehicles-summary__plates mono">
-                {installations.slice(0, 6).map((job) => job.vehicle?.registration || 'No VRN').join('  ·  ')}
-                {installations.length > 6 ? `  ·  +${installations.length - 6} more` : ''}
+                {tracked.slice(0, 6).map((job) => job.vehicle?.registration || 'No VRN').join('  ·  ')}
+                {tracked.length > 6 ? `  ·  +${tracked.length - 6} more` : ''}
               </p>
             </div>
           )}
