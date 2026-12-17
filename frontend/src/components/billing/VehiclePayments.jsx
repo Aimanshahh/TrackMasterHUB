@@ -2,6 +2,7 @@ import { formatMoney } from '../../lib/format.js';
 import { getAmcStatus } from '../../utils/amcStatus.js';
 
 const sum = (list, pick) => list.reduce((total, item) => total + (Number(pick(item)) || 0), 0);
+const vrnKey = (value) => String(value ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const round = (value) => Math.round(value * 100) / 100;
 
 /**
@@ -13,7 +14,9 @@ export function vehiclePaymentRows(jobs, invoices, payments) {
   return jobs
     .filter((job) => job.status === 'completed' && job.requestType === 'new_installation')
     .map((job) => {
-      const mine = invoices.filter((invoice) => invoice.job?.id === job.id && invoice.status !== 'cancelled');
+      /* Invoices made by hand may not be tied to the installation, so they are matched by the vehicle number too. */
+      const key = vrnKey(job.vehicle?.registration);
+      const mine = invoices.filter((invoice) => invoice.status !== 'cancelled' && (invoice.job?.id ? invoice.job.id === job.id : Boolean(key) && vrnKey(invoice.vehicle?.registration) === key));
       const amc = mine.filter(isAmc);
       const other = mine.filter((invoice) => !isAmc(invoice) && invoice.kind && invoice.kind !== 'installation');
       const install = mine.filter((invoice) => !isAmc(invoice) && (!invoice.kind || invoice.kind === 'installation'));
@@ -47,6 +50,7 @@ const LABEL = { paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid' };
 export default function VehiclePayments({ rows }) {
   if (!rows.length) return <p className="panel__note">No finished installation yet.</p>;
   const totalLeft = rows.reduce((total, row) => total + (row.left ?? 0) + row.extraLeft, 0);
+  const unpaid = rows.filter((row) => row.state === 'unpaid' || (row.left ?? 0) > 0).length;
   return (
     <div className="table-wrap">
       <table className="ledger">
@@ -69,7 +73,7 @@ export default function VehiclePayments({ rows }) {
             );
           })}
         </tbody>
-        <tfoot><tr><td colSpan={7}><strong>{totalLeft > 0 ? `Still to collect: ${formatMoney(totalLeft)}` : 'Everything is collected.'}</strong></td></tr></tfoot>
+        <tfoot><tr><td colSpan={7}><strong>{unpaid > 0 ? `${unpaid} vehicle${unpaid === 1 ? '' : 's'} not fully paid${totalLeft > 0 ? ` · still to collect ${formatMoney(totalLeft)}` : ' · no price or invoice recorded yet'}` : 'Everything is collected.'}</strong></td></tr></tfoot>
       </table>
     </div>
   );
