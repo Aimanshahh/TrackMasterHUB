@@ -58,6 +58,7 @@ export default function RecordInstallationPage() {
   const packages = usePackages();
   const stations = useKnownStations([technicians.rows, devices.rows, sims.rows]);
   const [salespeople, setSalespeople] = useState([]);
+  const [salesState, setSalesState] = useState('loading');
   const [form, setForm] = useState(blankSale);
   const [vehicles, setVehicles] = useState(() => [blankVehicle()]);
   const [found, setFound] = useState([]);
@@ -68,7 +69,13 @@ export default function RecordInstallationPage() {
   const put = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
   useEffect(() => {
-    fetchUsers().then((payload) => setSalespeople((payload.data?.users ?? payload.data ?? []).filter((user) => user.role === 'salesperson' && user.active !== false))).catch(() => {});
+    fetchUsers()
+      .then((payload) => {
+        const list = Array.isArray(payload.data?.users) ? payload.data.users : Array.isArray(payload.data) ? payload.data : [];
+        setSalespeople(list.filter((user) => user.role === 'salesperson' && user.active !== false));
+        setSalesState('ready');
+      })
+      .catch((err) => setSalesState(`Could not load salespeople: ${err.message ?? 'unknown error'}`));
   }, []);
 
   useEffect(() => {
@@ -229,6 +236,7 @@ export default function RecordInstallationPage() {
             <option value="">Choose a technician</option>
             {technicians.rows.map((tech) => <option key={tech.id} value={tech.id}>{tech.name}{tech.station ? ` · ${tech.station}` : ''}</option>)}
           </select>
+          {technicians.status === 'loading' ? <span className="field__hint">Loading technicians…</span> : technicians.status === 'error' ? <span className="field__hint" style={{ color: 'var(--danger, #c62828)' }}>Could not load technicians: {technicians.error}</span> : technicians.rows.length === 0 ? <span className="field__hint">No active technicians found.</span> : null}
         </Field>
         <Field label="Where the device is fitted in the vehicle" required><input className="input" value={v.placement} onChange={vset('placement')} maxLength={160} placeholder="Under the dashboard" /></Field>
         <Field label="Installation address / location" required><input className="input" value={v.address} onChange={vset('address')} maxLength={400} /></Field>
@@ -307,6 +315,7 @@ export default function RecordInstallationPage() {
             <option value="">Me (no salesperson)</option>
             {salespeople.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
           </select>
+          {salesState === 'loading' ? <span className="field__hint">Loading salespeople…</span> : salesState !== 'ready' ? <span className="field__hint" style={{ color: 'var(--danger, #c62828)' }}>{salesState}</span> : salespeople.length === 0 ? <span className="field__hint">No active salesperson accounts found. Check Users.</span> : null}
         </Field>
         <Field label="Source of the sale">
           <select className="input" value={form.agentSource} onChange={set('agentSource')}>
