@@ -30,56 +30,7 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * would have collected (the sale, the technician's report, the approval and the invoice) and the Hub writes it as a
  * finished, approved installation dated the day the work was really done.
  */
-export async function recordPastInstallation(input, actor) {
-  const now = new Date();
-  const who = nameOf(actor);
-
-  /* ---- When it was done ---- */
-  const doneAt = input?.installedOn ? new Date(input.installedOn) : null;
-  if (!doneAt || Number.isNaN(doneAt.getTime())) throw bad('Enter the date the installation was done.');
-  if (doneAt.getTime() > now.getTime() + 60 * 60 * 1000) throw bad('The installation date can not be in the future.');
-
-  /* ---- Vehicle ---- */
-  const vehicle = {
-    label: clean(input?.vehicle?.label, 120),
-    registration: clean(input?.vehicle?.registration, 60).toUpperCase(),
-    station: clean(input?.vehicle?.station, 120),
-    engineNo: clean(input?.vehicle?.engineNo, 60),
-    chassisNo: clean(input?.vehicle?.chassisNo, 60),
-    colour: clean(input?.vehicle?.colour, 40),
-  };
-  if (!vehicle.registration) throw bad('Enter the vehicle registration number.');
-  if (!vehicle.label) throw bad('Enter the vehicle make and model.');
-  if (!vehicle.station) throw bad('Choose the station the vehicle was installed at.');
-
-  /* ---- What was fitted, and where ---- */
-  const imei = clean(input?.device?.imei, 20);
-  if (!/^\d{14,17}$/.test(imei)) throw bad('Enter a valid device IMEI (14 to 17 digits).');
-  const simNumber = clean(input?.sim?.number, 40);
-  if (!simNumber) throw bad('Enter the SIM number fitted with the device.');
-  const placement = clean(input?.installation?.placement, 160);
-  const address = clean(input?.installation?.address, 400);
-  if (!placement) throw bad('Enter where the device is fitted in the vehicle.');
-  if (!address) throw bad('Enter the installation address or location.');
-
-  /* ---- Package and price ---- */
-  const packageKey = input?.package?.key;
-  if (!PACKAGE_KEYS.includes(packageKey)) throw bad('Choose the package the customer bought.');
-  const quotedPrice = round2(input?.package?.price);
-  if (!Number.isFinite(quotedPrice) || quotedPrice <= 0) throw bad('Enter the price the customer agreed to.');
-  const features = Array.isArray(input?.package?.features) ? input.package.features.map(String).filter(Boolean).slice(0, 20) : [];
-  if (packageKey === 'customize' && !features.length) throw bad('List the features the customer agreed to for the Customize package.');
-
-  /* ---- Engine kill ---- */
-  const killStatus = input?.engineKill?.status;
-  if (!['implemented', 'not_implemented'].includes(killStatus)) throw bad('Record the engine kill status: implemented or not implemented.');
-  const killReason = clean(input?.engineKill?.reason, 400);
-  if (killStatus === 'not_implemented' && !killReason) throw bad('Say why engine kill was not implemented.');
-
-  /* ---- People ---- */
-  const technician = input?.technicianId ? await Technician.findById(input.technicianId) : null;
-  if (!technician) throw bad('Choose the technician who did the installation.');
-
+async function prepareShared(input, actor) {
   let seller = null;
   if (input?.soldById) {
     seller = await User.findById(input.soldById).select('name email role active');
@@ -93,6 +44,67 @@ export async function recordPastInstallation(input, actor) {
   const commission = Number(input?.agent?.commission ?? 0);
   if (!Number.isFinite(commission) || commission < 0) throw bad('Enter the agent commission as a number of 0 or more.');
 
+  return { soldBy, agentSource, agentName, commission };
+}
+
+async function prepareVehicle(v, input, actor, shared, ctx) {
+  const now = new Date();
+  const who = nameOf(actor);
+  const { soldBy, agentSource, agentName, commission } = shared;
+
+  /* ---- When it was done ---- */
+  const doneAt = v?.installedOn ? new Date(v.installedOn) : null;
+  if (!doneAt || Number.isNaN(doneAt.getTime())) throw bad('Enter the date the installation was done.');
+  if (doneAt.getTime() > now.getTime() + 60 * 60 * 1000) throw bad('The installation date can not be in the future.');
+
+  /* ---- Vehicle ---- */
+  const vehicle = {
+    label: clean(v?.vehicle?.label, 120),
+    registration: clean(v?.vehicle?.registration, 60).toUpperCase(),
+    station: clean(v?.vehicle?.station, 120),
+    engineNo: clean(v?.vehicle?.engineNo, 60),
+    chassisNo: clean(v?.vehicle?.chassisNo, 60),
+    colour: clean(v?.vehicle?.colour, 40),
+  };
+  if (!vehicle.registration) throw bad('Enter the vehicle registration number.');
+  if (!vehicle.label) throw bad('Enter the vehicle make and model.');
+  if (!vehicle.station) throw bad('Choose the station the vehicle was installed at.');
+
+  /* ---- What was fitted, and where ---- */
+  const imei = clean(v?.device?.imei, 20);
+  if (!/^\d{14,17}$/.test(imei)) throw bad('Enter a valid device IMEI (14 to 17 digits).');
+  const simNumber = clean(v?.sim?.number, 40);
+  if (!simNumber) throw bad('Enter the SIM number fitted with the device.');
+  const placement = clean(v?.installation?.placement, 160);
+  const address = clean(v?.installation?.address, 400);
+  if (!placement) throw bad('Enter where the device is fitted in the vehicle.');
+  if (!address) throw bad('Enter the installation address or location.');
+
+  /* ---- Package and price ---- */
+  const packageKey = v?.package?.key;
+  if (!PACKAGE_KEYS.includes(packageKey)) throw bad('Choose the package the customer bought.');
+  const quotedPrice = round2(v?.package?.price);
+  if (!Number.isFinite(quotedPrice) || quotedPrice <= 0) throw bad('Enter the price the customer agreed to.');
+  const features = Array.isArray(v?.package?.features) ? v.package.features.map(String).filter(Boolean).slice(0, 20) : [];
+  if (packageKey === 'customize' && !features.length) throw bad('List the features the customer agreed to for the Customize package.');
+
+  /* ---- Engine kill ---- */
+  const killStatus = v?.engineKill?.status;
+  if (!['implemented', 'not_implemented'].includes(killStatus)) throw bad('Record the engine kill status: implemented or not implemented.');
+  const killReason = clean(v?.engineKill?.reason, 400);
+  if (killStatus === 'not_implemented' && !killReason) throw bad('Say why engine kill was not implemented.');
+
+  /* ---- People ---- */
+  const technician = v?.technicianId ? await Technician.findById(v.technicianId) : null;
+  if (!technician) throw bad('Choose the technician who did the installation.');
+
+  const here = (ctx.seen ??= { vrn: new Set(), imei: new Set(), sim: new Set() });
+  const vrnKey = vehicle.registration.replace(/[^A-Za-z0-9]/g, '');
+  if (here.vrn.has(vrnKey)) throw bad(`${vehicle.registration} appears twice in this sale.`);
+  if (here.imei.has(imei)) throw bad(`Device ${imei} is used on two vehicles in this sale.`);
+  if (here.sim.has(simNumber)) throw bad(`SIM ${simNumber} is used on two vehicles in this sale.`);
+  here.vrn.add(vrnKey); here.imei.add(imei); here.sim.add(simNumber);
+
   /* ---- The same vehicle recorded twice is almost always a slip ---- */
   const loose = [...vehicle.registration.replace(/[^A-Za-z0-9]/g, '')].map(escapeRegex).join('[^A-Za-z0-9]*');
   const clash = loose ? await Job.findOne({
@@ -102,7 +114,7 @@ export async function recordPastInstallation(input, actor) {
     'deviceRemoval.transferredTo': { $exists: false },
     'vehicle.registration': new RegExp(`^\\s*${loose}\\s*$`, 'i'),
   }).select('reference customerName status') : null;
-  if (clash && !input?.confirmDuplicate) {
+  if (clash && !(input?.confirmDuplicate || v?.confirmDuplicate)) {
     throw makeError(errorCodes.CONFLICT, `${vehicle.registration} already has an installation (${clash.reference}${clash.customerName ? `, ${clash.customerName}` : ''}). Open that one, or confirm to record this as well.`, 409, { duplicate: true });
   }
 
@@ -115,25 +127,21 @@ export async function recordPastInstallation(input, actor) {
   if (sim?.job) throw makeError(errorCodes.CONFLICT, 'That SIM is already on another job. Take it off there first.', 409);
   if (sim?.deviceImei && sim.deviceImei !== imei) throw makeError(errorCodes.CONFLICT, `That SIM is paired with device ${sim.deviceImei}.`, 409);
 
-  /* ---- Customer: an existing one, or a new one created now ---- */
-  let customer = null;
-  if (input?.customerId) {
-    customer = await Customer.findById(input.customerId);
-    if (!customer) throw bad('That customer does not exist.');
-  } else {
-    const fresh = input?.newCustomer ?? {};
-    if (!clean(fresh.name, 200) || !clean(fresh.phone, 60)) throw bad('Choose an existing customer, or enter the new customer\'s name and phone number.');
-    const created = await createCustomer({ name: fresh.name, phone: fresh.phone, company: fresh.company, email: fresh.email, confirmDuplicate: input?.confirmDuplicateCustomer === true }, soldBy, { role: 'admin' });
-    customer = await Customer.findById(created.id);
-  }
+  return { v, doneAt, vehicle, imei, simNumber, placement, address, packageKey, quotedPrice, features, killStatus, killReason, technician, device, sim };
+}
 
+async function commitVehicle(p, input, actor, shared, customer) {
+  const now = new Date();
+  const who = nameOf(actor);
+  const { v, doneAt, vehicle, imei, simNumber, placement, address, packageKey, quotedPrice, features, killStatus, killReason, technician, device, sim } = p;
+  const { soldBy, agentSource, agentName, commission } = shared;
   /* ---- Package rate snapshot ---- */
   /* An admin recording a past sale is not blocked by a missing rate; the price actually agreed is what counts. */
   const pricing = await getPackagePricing(packageKey).catch(() => ({ price: null, minPrice: null }));
   const checklist = Object.fromEntries(CHECKLIST_KEYS.map((key) => [key, true]));
   const needsKill = engineKillNeeded(packageKey, checklistFor(packageKey).map((item) => item.key));
 
-  const note = clean(input?.note, 500);
+  const note = clean(input?.note ?? v?.note, 500);
   const stamp = doneAt.toISOString().slice(0, 10);
   const manual = { source: 'manual', verifiedAt: doneAt, verifiedByName: who, note: 'Recorded by the admin after the installation was done.' };
 
@@ -148,7 +156,7 @@ export async function recordPastInstallation(input, actor) {
     technician: technician._id,
     deviceImei: imei,
     simNumber,
-    network: clean(input?.sim?.network, 40),
+    network: clean(v?.sim?.network, 40),
     installationDate: doneAt,
     installationMonth: doneAt.getUTCMonth() + 1,
     recordYear: doneAt.getUTCFullYear(),
@@ -159,14 +167,14 @@ export async function recordPastInstallation(input, actor) {
     quotedPrice,
     packageFeatures: features,
     packageChecklist: { confirmed: checklistFor(packageKey).map((item) => item.key), confirmedAt: doneAt, confirmedByName: who },
-    deviceOwnership: input?.package?.deviceOwnership === 'customer' ? 'customer' : 'company',
+    deviceOwnership: v?.package?.deviceOwnership === 'customer' ? 'customer' : 'company',
     approvalStatus: 'not_required',
     microphone: { required: MICROPHONE_PACKAGES.includes(packageKey) },
     agent: { source: agentSource, name: agentSource === 'agent' ? agentName : '', phone: clean(input?.agent?.phone, 40), commission: agentSource === 'agent' ? round2(commission) : 0, commissionRemarks: clean(input?.agent?.commissionRemarks, 500) },
     notes: note,
     createdBy: soldBy,
     installation: {
-      deviceModel: clean(input?.device?.model, 120),
+      deviceModel: clean(v?.device?.model, 120),
       placement,
       address,
       checklist,
@@ -198,18 +206,18 @@ export async function recordPastInstallation(input, actor) {
   const station = vehicle.station;
   if (device) {
     Object.assign(device, { status: 'installed', job: job._id, technician: technician._id, station, installedAt: doneAt });
-    if (input?.device?.model && !device.model) device.model = clean(input.device.model, 120);
+    if (v?.device?.model && !device.model) device.model = clean(v.device.model, 120);
     device.usedOn = { vrn: '', portalSource: '', markedAt: undefined }; // the Hub now knows where it is
     if (!device.simNumber) device.simNumber = simNumber;
     await device.save();
   } else {
-    await Device.create({ imei, model: clean(input?.device?.model, 120), station, status: 'installed', job: job._id, technician: technician._id, installedAt: doneAt, simNumber, createdBy: actor.id });
+    await Device.create({ imei, model: clean(v?.device?.model, 120), station, status: 'installed', job: job._id, technician: technician._id, installedAt: doneAt, simNumber, createdBy: actor.id });
   }
   if (sim) {
     Object.assign(sim, { status: 'installed', job: job._id, technician: technician._id, station, installedAt: doneAt, deviceImei: imei });
     await sim.save();
   } else {
-    await Sim.create({ number: simNumber, network: clean(input?.sim?.network, 40), station, status: 'installed', job: job._id, technician: technician._id, installedAt: doneAt, deviceImei: imei, createdBy: actor.id });
+    await Sim.create({ number: simNumber, network: clean(v?.sim?.network, 40), station, status: 'installed', job: job._id, technician: technician._id, installedAt: doneAt, deviceImei: imei, createdBy: actor.id });
   }
 
   /* ---- Customer record: package, app login, follow-up done ---- */
@@ -247,12 +255,13 @@ export async function recordPastInstallation(input, actor) {
   /* ---- Invoice, issued so payments can be recorded; optionally already paid ---- */
   let invoice = null;
   let paid = null;
-  if (input?.invoice?.create !== false) {
-    const draft = await createInvoice({ jobId: job._id, amount: quotedPrice, discount: input?.invoice?.discount, notes: `Recorded after the installation on ${stamp}.` }, actor);
+  const inv = { ...(input?.invoice ?? {}), ...(v?.invoice ?? {}) };
+  if (inv.create !== false) {
+    const draft = await createInvoice({ jobId: job._id, amount: quotedPrice, discount: inv.discount, notes: `Recorded after the installation on ${stamp}.` }, actor);
     invoice = await issueInvoice(draft.id, actor);
-    const amountPaid = Number(input?.invoice?.paidAmount);
+    const amountPaid = Number(inv.paidAmount);
     if (Number.isFinite(amountPaid) && amountPaid > 0) {
-      paid = await recordPayment(draft.id, { amount: amountPaid, method: input?.invoice?.paymentMethod || 'cash', receivedAt: input?.invoice?.paidOn || doneAt }, actor);
+      paid = await recordPayment(draft.id, { amount: amountPaid, method: inv.paymentMethod || 'cash', receivedAt: inv.paidOn || doneAt }, actor);
     }
   }
 
@@ -278,5 +287,43 @@ export async function recordPastInstallation(input, actor) {
   }
 
   const saved = await Job.findById(job._id).populate('technician', 'name station');
-  return { job: saved.toApiJson({ includeFinancials: true }), customerId: String(customer._id), earning: earning ? earning.toApiJson() : null, invoice, paid: Boolean(paid) };
+  return { job: saved.toApiJson({ includeFinancials: true }), earning: earning ? earning.toApiJson() : null, invoice, paid: Boolean(paid) };
+}
+
+export async function recordPastInstallations(input, actor) {
+  const list = Array.isArray(input?.vehicles) ? input.vehicles : [];
+  if (!list.length) throw bad('Add at least one vehicle.');
+  if (list.length > 20) throw bad('Record up to 20 vehicles at a time.');
+  const shared = await prepareShared(input, actor);
+
+  /* Everything is checked first, so a mistake on the third vehicle does not leave two half-recorded. */
+  if (input?.customerId) {
+    if (!(await Customer.findById(input.customerId).select('_id'))) throw bad('That customer does not exist.');
+  } else {
+    const fresh = input?.newCustomer ?? {};
+    if (!clean(fresh.name, 200) || !clean(fresh.phone, 60)) throw bad('Choose an existing customer, or enter the new customer\'s name and phone number.');
+  }
+  const ctx = {};
+  const prepared = [];
+  for (const v of list) prepared.push(await prepareVehicle(v, input, actor, shared, ctx));
+
+  let customer = null;
+  if (input?.customerId) {
+    customer = await Customer.findById(input.customerId);
+  } else {
+    const fresh = input.newCustomer;
+    const created = await createCustomer({ name: fresh.name, phone: fresh.phone, company: fresh.company, email: fresh.email, confirmDuplicate: input?.confirmDuplicateCustomer === true }, shared.soldBy, { role: 'admin' });
+    customer = await Customer.findById(created.id);
+  }
+
+  const vehicles = [];
+  for (const p of prepared) vehicles.push(await commitVehicle(p, input, actor, shared, customer));
+  return { customerId: String(customer._id), vehicles };
+}
+
+/** One vehicle, in the original shape (kept so older callers keep working). */
+export async function recordPastInstallation(input, actor) {
+  const many = Array.isArray(input?.vehicles) && input.vehicles.length;
+  const result = await recordPastInstallations(many ? input : { ...input, vehicles: [input] }, actor);
+  return { ...result.vehicles[0], customerId: result.customerId, vehicles: result.vehicles };
 }

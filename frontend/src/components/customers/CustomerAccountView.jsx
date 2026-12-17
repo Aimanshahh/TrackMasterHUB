@@ -61,7 +61,7 @@ export default function CustomerAccountView({
   const [categorySaving, setCategorySaving] = useState(false);
   const [categoryError, setCategoryError] = useState(null);
   const [editingContact, setEditingContact] = useState(false);
-  const [contact, setContact] = useState({ phone: customer.phone ?? '', address: customer.address ?? '', appLogin: customer.appLogin ?? '', appPassword: customer.appPassword ?? '' });
+  const [contact, setContact] = useState({ name: customer.name ?? '', email: customer.email ?? '', company: customer.company ?? '', notes: customer.notes ?? '', phone: customer.phone ?? '', address: customer.address ?? '', appLogin: customer.appLogin ?? '', appPassword: customer.appPassword ?? '' });
   const [contactSaving, setContactSaving] = useState(false);
   const [contactError, setContactError] = useState(null);
   const [editingCommercial, setEditingCommercial] = useState(false);
@@ -150,7 +150,7 @@ export default function CustomerAccountView({
           </div>
           {onSaveCustomer && !editingCategory && !editingContact && !editingCommercial ? (
             <div className="customer-info-actions">
-              <button type="button" className="btn btn--outline btn--small" onClick={() => setEditingContact(true)}>Edit contact</button>
+              <button type="button" className="btn btn--outline btn--small" onClick={() => setEditingContact(true)}>Edit contact and address</button>
               <button type="button" className="btn btn--outline btn--small" onClick={() => setEditingCategory(true)}>Edit category</button>
               <button type="button" className="btn btn--outline btn--small" onClick={() => setEditingCommercial(true)}>Edit package</button>
             </div>
@@ -174,6 +174,18 @@ export default function CustomerAccountView({
             }}
           >
             <label className="field">
+              <span className="field__label">Customer name</span>
+              <input className="input" type="text" maxLength={160} value={contact.name} onChange={(event) => setContact((current) => ({ ...current, name: event.target.value }))} />
+            </label>
+            <label className="field">
+              <span className="field__label">Business name</span>
+              <input className="input" type="text" maxLength={160} value={contact.company} onChange={(event) => setContact((current) => ({ ...current, company: event.target.value }))} />
+            </label>
+            <label className="field">
+              <span className="field__label">Email</span>
+              <input className="input" type="email" maxLength={160} value={contact.email} onChange={(event) => setContact((current) => ({ ...current, email: event.target.value }))} />
+            </label>
+            <label className="field">
               <span className="field__label">Phone number</span>
               <input className="input" type="tel" maxLength={60} value={contact.phone} onChange={(event) => setContact((current) => ({ ...current, phone: event.target.value }))} />
             </label>
@@ -188,6 +200,10 @@ export default function CustomerAccountView({
             <label className="field field--full">
               <span className="field__label">Address</span>
               <textarea className="input input--area" rows={3} maxLength={400} value={contact.address} onChange={(event) => setContact((current) => ({ ...current, address: event.target.value }))} />
+            </label>
+            <label className="field field--full">
+              <span className="field__label">Notes</span>
+              <textarea className="input input--area" rows={3} maxLength={2000} value={contact.notes} onChange={(event) => setContact((current) => ({ ...current, notes: event.target.value }))} />
             </label>
             <div className="drawer__foot">
               <button type="button" className="btn btn--outline btn--small" onClick={() => setEditingContact(false)} disabled={contactSaving}>Cancel</button>

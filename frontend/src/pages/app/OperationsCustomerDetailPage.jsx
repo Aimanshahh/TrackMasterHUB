@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 
 import CustomerAccountView from '../../components/customers/CustomerAccountView.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
-import { fetchDeskCustomer } from '../../lib/api.js';
+import { fetchDeskCustomer, updateCustomer } from '../../lib/api.js';
 
 /** Operations view of one customer: contact, app login, vehicles and history, without the money records. */
 export default function OperationsCustomerDetailPage() {
@@ -47,6 +47,7 @@ export default function OperationsCustomerDetailPage() {
         backTo="/operations/customers"
         backLabel="Customer search"
         onVehicleSaved={() => load()}
+        onSaveCustomer={async (input) => { await updateCustomer(customerId, input); await load(); }}
       />
     </div>
   );
