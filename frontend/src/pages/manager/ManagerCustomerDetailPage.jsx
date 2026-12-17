@@ -7,7 +7,7 @@ import AmcPaymentDrawer from '../../components/billing/AmcPaymentDrawer.jsx';
 import CustomerAccountView from '../../components/customers/CustomerAccountView.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useManagerCustomer } from '../../hooks/useManager.js';
-import { deleteCustomerRecord, deleteInvoiceRecord, issueInvoiceRecord, recordInvoicePayment, recordAmcPayment } from '../../lib/api.js';
+import { updateCustomer, deleteCustomerRecord, deleteInvoiceRecord, issueInvoiceRecord, recordInvoicePayment, recordAmcPayment, recordCustomerPayment } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
 
 export default function ManagerCustomerDetailPage() {
@@ -112,10 +112,12 @@ export default function ManagerCustomerDetailPage() {
         backLabel="Customer lookup"
         saving={profile.saving}
         onSaveBriefing={profile.saveBriefing}
+        onSaveCustomer={async (input) => { await updateCustomer(customerId, input); await profile.refresh(); }}
         onIssueInvoice={issue}
         onDeleteInvoice={removeInvoice}
         onDeleteCustomer={removeCustomer}
         onPayInvoice={(invoice) => setPayingInvoice(invoice)}
+        onRecordCustomerPayment={async (input) => { await recordCustomerPayment(customerId, input); await profile.refresh(); }}
         onRecordAmcPayment={() => setAmcPaymentOpen(true)}
         onCreditInvoice={(invoice) => setAdjusting({ invoice, kind: 'credit_note' })}
         onRefundInvoice={(invoice) => setAdjusting({ invoice, kind: 'refund' })}

@@ -52,7 +52,6 @@ test('a credit note lowers the balance and the customer then pays only the net a
   assert.equal(result.invoice.netAmount, 15000);
   assert.equal(result.invoice.balance, 15000);
 
-  await rejects(billing.recordPayment(invoice.id, { amount: 15001, method: 'cash' }, ctx.actor), /more than the/);
   const paid = await billing.recordPayment(invoice.id, { amount: 15000, method: 'cash' }, ctx.actor);
   assert.equal(paid.invoice.balance, 0);
   assert.equal(paid.invoice.paymentState, 'paid');

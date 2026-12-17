@@ -544,6 +544,10 @@ export function recordAmcPayment(customerId, input) {
   return sendJson(`/api/billing/customers/${encodeURIComponent(customerId)}/amc-payment`, 'POST', input);
 }
 
+export function recordCustomerPayment(customerId, input) {
+  return sendJson(`/api/billing/customers/${encodeURIComponent(customerId)}/payments`, 'POST', input);
+}
+
 export function fetchManagerSummary({ signal } = {}) {
   return apiRequest('/api/manager/summary', { signal });
 }

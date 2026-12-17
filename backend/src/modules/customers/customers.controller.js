@@ -59,7 +59,7 @@ async function createCustomerRecord(req, res, next) {
 async function patchCustomerRecord(req, res, next) {
   try {
     const existing = await getCustomerById(req.params.id);
-    if (req.user.role !== 'admin' && existing.owner?.id !== req.user.id) {
+    if (!['admin', 'manager', 'operations'].includes(req.user.role) && existing.owner?.id !== req.user.id) {
       return next(makeError(errorCodes.FORBIDDEN, 'You are not allowed to change this customer record.', 403));
     }
     const body = { ...(req.body ?? {}) };

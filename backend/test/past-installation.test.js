@@ -98,3 +98,37 @@ test('an existing stock device marked as used elsewhere is cleared, and no invoi
   assert.equal(await TechnicianEarning.countDocuments({ job: out.job.id }), 0);
   assert.equal(await Invoice.countDocuments({ job: out.job.id }), 0);
 });
+
+test('several vehicles for one customer are recorded together, and a mistake on any one records none', { skip }, async () => {
+  const { recordPastInstallations } = await import('../src/modules/operations/backfill.service.js');
+  const { default: Technician } = await import('../src/models/Technician.js');
+  const { default: Job } = await import('../src/models/Job.js');
+  const { default: Customer } = await import('../src/models/Customer.js');
+  const { default: Invoice } = await import('../src/models/Invoice.js');
+
+  const tech = await Technician.create({ name: 'Fleet Tech', station: 'Karachi', rates: { normal: 1500 } });
+  const actor = { id: ctx.admin._id.toString(), name: 'Test Admin', role: 'admin' };
+  const one = (n, extra = {}) => {
+    const { newCustomer, soldById, ...rest } = base(String(tech._id), {
+      vehicle: { label: 'Toyota Hilux', registration: `FLT-${n}`, station: 'Karachi' },
+      device: { imei: `87000000000000${n}`, model: 'AOT20' },
+      sim: { number: `0300555000${n}`, network: 'Jazz' },
+      ...extra,
+    });
+    return rest;
+  };
+  const shared = { newCustomer: { name: 'Fleet Customer', phone: '0321-7770099' }, soldById: String(ctx.sales._id), invoice: { create: true } };
+
+  // The second vehicle repeats the first one's device: nothing at all is saved.
+  await assert.rejects(recordPastInstallations({ ...shared, vehicles: [one(1), one(2, { device: { imei: '870000000000001' } })] }, actor), (e) => /two vehicles/.test(e.message));
+  assert.equal(await Customer.countDocuments({ name: 'Fleet Customer' }), 0);
+  assert.equal(await Job.countDocuments({ 'vehicle.registration': /^FLT-/ }), 0);
+
+  const out = await recordPastInstallations({ ...shared, vehicles: [one(1), one(2), one(3, { invoice: { create: true, paidAmount: 12000 } })] }, actor);
+  assert.equal(out.vehicles.length, 3);
+  assert.equal(await Customer.countDocuments({ name: 'Fleet Customer' }), 1); // one customer, three vehicles
+  const jobs = await Job.find({ customer: out.customerId });
+  assert.equal(jobs.length, 3);
+  assert.equal(await Invoice.countDocuments({ customer: out.customerId }), 3);
+  assert.equal(out.vehicles.filter((v) => v.paid).length, 1);
+});

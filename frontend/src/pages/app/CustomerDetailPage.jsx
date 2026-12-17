@@ -5,7 +5,7 @@ import CustomerAccountView from '../../components/customers/CustomerAccountView.
 import AmcPaymentDrawer from '../../components/billing/AmcPaymentDrawer.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useManagerCustomer } from '../../hooks/useManager.js';
-import { deleteCustomerRecord, updateCustomer, recordAmcPayment } from '../../lib/api.js';
+import { deleteCustomerRecord, updateCustomer, recordAmcPayment, recordCustomerPayment } from '../../lib/api.js';
 
 /**
  * The admin's view of one customer. It reads the same profile endpoint as the
@@ -72,6 +72,7 @@ export default function CustomerDetailPage() {
         onVehicleSaved={() => profile.refresh()}
         onSaveCustomer={saveCustomer}
         onDeleteCustomer={deleteCustomer}
+        onRecordCustomerPayment={async (input) => { await recordCustomerPayment(customerId, input); await profile.refresh(); }}
         onRecordAmcPayment={() => setAmcPaymentOpen(true)}
       />
       <AmcPaymentDrawer

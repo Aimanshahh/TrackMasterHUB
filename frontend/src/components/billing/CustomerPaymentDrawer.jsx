@@ -1,0 +1,121 @@
+import { useEffect, useState } from 'react';
+
+import { PAYMENT_METHOD_OPTIONS } from '../../app/billing.js';
+import { formatMoney } from '../../lib/format.js';
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+const KINDS = [
+  { value: 'installation', label: 'Installation' },
+  { value: 'redo', label: 'Redo' },
+  { value: 'removal', label: 'Removal' },
+  { value: 'other', label: 'Other charge' },
+];
+
+/**
+ * Records any payment for a customer: pick the vehicle and what the payment is for, and type what was received.
+ * If the vehicle has no invoice yet one is made for you; if it has, the payment goes on it. More than the bill is fine.
+ */
+export default function CustomerPaymentDrawer({ customer, rows, open, onClose, onSubmit }) {
+  const [form, setForm] = useState({ jobId: '', kind: 'installation', billAmount: '', amount: '', method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const first = rows.find((row) => row.left > 0) ?? rows[0];
+    setForm({ jobId: first?.jobId ?? '', kind: 'installation', billAmount: '', amount: first?.left > 0 ? String(first.left) : '', method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
+    setError(null);
+    setSaving(false);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!open) return null;
+  const row = rows.find((item) => item.jobId === form.jobId);
+  const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const hasInvoice = form.kind === 'installation' && row?.installationInvoiced;
+
+  function pickVehicle(event) {
+    const next = rows.find((item) => item.jobId === event.target.value);
+    setForm((current) => ({ ...current, jobId: event.target.value, amount: current.kind === 'installation' && next?.left > 0 ? String(next.left) : current.amount }));
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    setError(null);
+    if (!form.jobId && form.kind !== 'other') return setError('Choose the vehicle this payment is for.');
+    if (!(Number(form.amount) > 0)) return setError('Enter the amount received.');
+    setSaving(true);
+    try {
+      await onSubmit({ ...form, jobId: form.jobId || undefined, billAmount: form.billAmount === '' ? undefined : form.billAmount });
+      onClose();
+    } catch (err) {
+      setError(err.message || 'The payment could not be recorded.');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="drawer-root" role="presentation">
+      <button type="button" className="drawer-backdrop" onClick={onClose} aria-label="Close payment form" />
+      <section className="drawer" role="dialog" aria-modal="true" aria-labelledby="cust-pay-title">
+        <header className="drawer__head">
+          <div>
+            <p className="drawer__eyebrow">{customer.name}</p>
+            <h2 className="drawer__title" id="cust-pay-title">Record payment</h2>
+            <p className="drawer__subtitle">Choose the vehicle and what the payment is for. If there is no invoice yet, one is made for you.</p>
+          </div>
+          <button type="button" className="drawer__close" onClick={onClose} aria-label="Close">×</button>
+        </header>
+        <form className="drawer__form" onSubmit={submit}>
+          <div className="field-grid">
+            <label className="field field--full">
+              <span className="field__label">Vehicle <i>{form.kind === 'other' ? 'Optional' : 'Required'}</i></span>
+              <select className="input" value={form.jobId} onChange={pickVehicle}>
+                {form.kind === 'other' ? <option value="">No vehicle</option> : null}
+                {rows.map((item) => <option key={item.jobId} value={item.jobId}>{item.registration || item.reference}{item.label ? ` · ${item.label}` : ''}</option>)}
+              </select>
+              {row && form.kind === 'installation' ? <span className="field__hint">{row.billed === null ? 'No price recorded yet.' : `Billed ${formatMoney(row.billed)} · received ${formatMoney(row.paid)} · left ${formatMoney(row.left)}`}</span> : null}
+            </label>
+            <label className="field">
+              <span className="field__label">Payment for</span>
+              <select className="input" value={form.kind} onChange={update('kind')}>
+                {KINDS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+              </select>
+            </label>
+            {hasInvoice ? <div /> : (
+              <label className="field">
+                <span className="field__label">Price billed (PKR)</span>
+                <input className="input" type="number" min="1" step="any" value={form.billAmount} onChange={update('billAmount')} placeholder={form.kind === 'installation' && row?.billed ? String(row.billed) : 'Same as received'} />
+              </label>
+            )}
+            <label className="field">
+              <span className="field__label">Amount received (PKR) <i>Required</i></span>
+              <input className="input" type="number" min="1" step="any" value={form.amount} onChange={update('amount')} required />
+            </label>
+            <label className="field">
+              <span className="field__label">Payment method</span>
+              <select className="input" value={form.method} onChange={update('method')}>{PAYMENT_METHOD_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select>
+            </label>
+            <label className="field">
+              <span className="field__label">Date received</span>
+              <input className="input" type="date" max={today()} value={form.receivedAt} onChange={update('receivedAt')} required />
+            </label>
+            <label className="field">
+              <span className="field__label">Transaction reference</span>
+              <input className="input" maxLength={120} value={form.transactionRef} onChange={update('transactionRef')} />
+            </label>
+            <label className="field field--full">
+              <span className="field__label">Note</span>
+              <input className="input" maxLength={400} value={form.note} onChange={update('note')} />
+            </label>
+          </div>
+          {error ? <p className="form-alert" role="alert">{error}</p> : null}
+          <footer className="drawer__foot">
+            <button type="button" className="btn btn--outline" onClick={onClose} disabled={saving}>Cancel</button>
+            <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? 'Recording…' : 'Record payment'}</button>
+          </footer>
+        </form>
+      </section>
+    </div>
+  );
+}
