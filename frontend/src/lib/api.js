@@ -828,6 +828,10 @@ export function fetchTransferJobs({ signal } = {}) {
   return apiRequest('/api/operations/transfers', { signal });
 }
 
+export function recordPastInstallation(input) {
+  return sendJson('/api/operations/past-installations', 'POST', input);
+}
+
 export function logTransferJob(input) {
   return sendJson('/api/operations/transfers', 'POST', input);
 }

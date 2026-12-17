@@ -60,6 +60,7 @@ import {
   postTransfer,
   postTransferCancel,
   postTransferDone,
+  postPastInstallation,
 } from './desk.controller.js';
 
 export const operationsRouter = Router();
@@ -128,6 +129,7 @@ operationsRouter.get('/transfers', deskOnly, getTransfers);
 operationsRouter.post('/transfers', deskOnly, postTransfer);
 operationsRouter.post('/transfers/:id/cancel', deskOnly, postTransferCancel);
 operationsRouter.post('/transfers/:id/done', deskOnly, postTransferDone);
+operationsRouter.post('/past-installations', requireRole('admin'), postPastInstallation);
 operationsRouter.post('/removals/:id/undo', requireRole('admin'), postRemovalReverse);
 operationsRouter.get('/redos', deskOnly, getRedos);
 operationsRouter.post('/redos', deskOnly, postRedo);
