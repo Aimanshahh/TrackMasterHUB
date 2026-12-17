@@ -1,0 +1,76 @@
+import { formatMoney } from '../../lib/format.js';
+import { getAmcStatus } from '../../utils/amcStatus.js';
+
+const sum = (list, pick) => list.reduce((total, item) => total + (Number(pick(item)) || 0), 0);
+const round = (value) => Math.round(value * 100) / 100;
+
+/**
+ * One row per vehicle: what was billed, what was received and what is left, worked out from the customer's
+ * invoices. A vehicle with no invoice and no payment is shown as Not paid at its agreed price.
+ */
+export function vehiclePaymentRows(jobs, invoices, payments) {
+  const isAmc = (invoice) => invoice.kind === 'amc' || payments.some((pay) => pay.type === 'amc' && pay.invoice?.id === invoice.id);
+  return jobs
+    .filter((job) => job.status === 'completed' && job.requestType === 'new_installation')
+    .map((job) => {
+      const mine = invoices.filter((invoice) => invoice.job?.id === job.id && invoice.status !== 'cancelled');
+      const amc = mine.filter(isAmc);
+      const other = mine.filter((invoice) => !isAmc(invoice) && invoice.kind && invoice.kind !== 'installation');
+      const install = mine.filter((invoice) => !isAmc(invoice) && (!invoice.kind || invoice.kind === 'installation'));
+      const installed = install.length > 0;
+      const billed = installed ? round(sum(install, (i) => i.netAmount)) : (job.quotedPrice ?? null);
+      const paid = round(sum(install, (i) => i.netReceived));
+      const left = billed === null ? null : round(Math.max(0, billed - paid));
+      const extraBilled = round(sum(other, (i) => i.netAmount));
+      const extraPaid = round(sum(other, (i) => i.netReceived));
+      return {
+        jobId: job.id,
+        reference: job.reference,
+        registration: job.vehicle?.registration ?? '',
+        label: job.vehicle?.label ?? '',
+        installationInvoiced: installed,
+        billed,
+        paid,
+        left,
+        state: paid <= 0 ? 'unpaid' : left > 0 ? 'partial' : 'paid',
+        extraBilled,
+        extraLeft: round(Math.max(0, extraBilled - extraPaid)),
+        extraCount: other.length,
+        amcPaid: round(sum(amc, (i) => i.netReceived)),
+        amcExpiry: job.amcExpiryDate ?? null,
+      };
+    });
+}
+
+const LABEL = { paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid' };
+
+export default function VehiclePayments({ rows }) {
+  if (!rows.length) return <p className="panel__note">No finished installation yet.</p>;
+  const totalLeft = rows.reduce((total, row) => total + (row.left ?? 0) + row.extraLeft, 0);
+  return (
+    <div className="table-wrap">
+      <table className="ledger">
+        <thead>
+          <tr><th>Vehicle</th><th>Billed</th><th>Received</th><th>Left</th><th>Status</th><th>Other charges</th><th>AMC</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const amc = getAmcStatus(row.amcExpiry);
+            return (
+              <tr key={row.jobId}>
+                <td><strong>{row.registration || row.reference}</strong><div className="ledger__sub">{row.label}</div></td>
+                <td>{row.billed === null ? 'No price' : formatMoney(row.billed)}</td>
+                <td>{formatMoney(row.paid)}</td>
+                <td data-due={(row.left ?? 1) > 0}>{row.left === null ? '—' : formatMoney(row.left)}</td>
+                <td><span className="pill" style={{ color: row.state === 'paid' ? 'var(--ok, #1a7f37)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{LABEL[row.state]}</span></td>
+                <td>{row.extraCount ? `${formatMoney(row.extraBilled)}${row.extraLeft > 0 ? ` · ${formatMoney(row.extraLeft)} left` : ' · paid'}` : '—'}</td>
+                <td>{row.amcPaid ? `${formatMoney(row.amcPaid)} received` : 'No AMC payment'}{amc.label === 'Unknown' ? '' : <div className="ledger__sub" style={{ color: amc.color === 'red' ? 'var(--danger, #c62828)' : undefined }}>{amc.label === 'Expired' ? `Expired ${new Date(row.amcExpiry).toLocaleDateString('en-GB')}, not renewed` : `Until ${new Date(row.amcExpiry).toLocaleDateString('en-GB')}`}</div>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot><tr><td colSpan={7}><strong>{totalLeft > 0 ? `Still to collect: ${formatMoney(totalLeft)}` : 'Everything is collected.'}</strong></td></tr></tfoot>
+      </table>
+    </div>
+  );
+}

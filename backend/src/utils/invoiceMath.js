@@ -33,7 +33,8 @@ export function invoiceFigures(invoice) {
     /** Still owed by the customer. */
     balance: round2(Math.max(0, netAmount - netReceived)),
     /** Overpaid after a credit note, so owed back to the customer. */
-    refundable: round2(Math.max(0, netReceived - netAmount)),
+    /* Only a credit note or refund makes an overpayment owed back; paying more than the bill is simply allowed. */
+    refundable: credited > 0 ? round2(Math.max(0, netReceived - netAmount)) : 0,
     /** How much more can still be credited on this invoice. */
     creditable: round2(amount - credited),
   };

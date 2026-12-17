@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 
 import AdjustmentLedger from '../billing/AdjustmentLedger.jsx';
 import InvoiceTable from '../billing/InvoiceTable.jsx';
+import CustomerPaymentDrawer from '../billing/CustomerPaymentDrawer.jsx';
+import VehiclePayments, { vehiclePaymentRows } from '../billing/VehiclePayments.jsx';
 import PaymentLedger from '../billing/PaymentLedger.jsx';
 import CustomerTimeline from './CustomerTimeline.jsx';
 import CertificatePreview from '../certificates/CertificatePreview.jsx';
@@ -14,7 +16,6 @@ import BriefingPanel, { AccountStateTag } from '../manager/BriefingPanel.jsx';
 import { PriorityTag, StatusPill } from '../operations/OpsStatus.jsx';
 import { formatDayTime } from '../../app/operations.js';
 import { formatMoney } from '../../lib/format.js';
-import { getAmcStatus } from '../../utils/amcStatus.js';
 
 function formatDay(value) {
   if (!value) return '—';
@@ -47,6 +48,7 @@ export default function CustomerAccountView({
   busyInvoiceId = null,
   moneyLink,
   onRecordAmcPayment,
+  onRecordCustomerPayment,
   variant = 'full',
 }) {
   const desk = variant === 'operations';
@@ -54,6 +56,8 @@ export default function CustomerAccountView({
   const adjustments = data.adjustments ?? [];
   const certificates = data.certificates ?? [];
   const [previewing, setPreviewing] = useState(null);
+  const [payingOpen, setPayingOpen] = useState(false);
+  const paymentRows = vehiclePaymentRows(jobs ?? [], invoices ?? [], payments ?? []);
   const [editingVehicle, setEditingVehicle] = useState(null);
   const [vehiclesOpen, setVehiclesOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(false);
@@ -76,11 +80,6 @@ export default function CustomerAccountView({
   /* A vehicle whose device was taken off, or moved to another vehicle, no longer counts as a tracked vehicle. */
   const tracked = installations.filter((job) => !job.deviceRemoval);
   const withoutDevice = installations.length - tracked.length;
-  const expiredAmcJobs = jobs.filter((job) =>
-    job.status === 'completed'
-    && job.amcExpiryDate
-    && getAmcStatus(job.amcExpiryDate).label === 'Expired',
-  );
 
   const profileRows = [
     ['Phone', customer.phone],
@@ -122,10 +121,11 @@ export default function CustomerAccountView({
           <AccountStateTag customer={customer} installations={installations.length} />
           <p>{customer.briefingCompleted ? 'Briefing recorded' : customer.legacy ? 'Imported customer · no briefing needed' : installations.length ? 'Briefing required' : 'No installation yet'}</p>
         </div>
-        {expiredAmcJobs.length > 0 && onRecordAmcPayment ? (
-          <button type="button" className="btn btn--primary btn--small customer-amc-payment" onClick={onRecordAmcPayment}>
-            Record AMC payment
-          </button>
+        {onRecordCustomerPayment ? (
+          <button type="button" className="btn btn--primary btn--small customer-amc-payment" onClick={() => setPayingOpen(true)}>Record payment</button>
+        ) : null}
+        {onRecordAmcPayment ? (
+          <button type="button" className="btn btn--outline btn--small customer-amc-payment" onClick={onRecordAmcPayment}>AMC record</button>
         ) : null}
         {onDeleteCustomer ? (
           <button type="button" className="btn btn--outline btn--small customer-delete" onClick={onDeleteCustomer}>Delete customer</button>
@@ -382,6 +382,16 @@ export default function CustomerAccountView({
       <section className="panel">
         <div className="panel__head">
           <div>
+            <h2 className="panel__title">Payments by vehicle</h2>
+            <p className="panel__meta">What was billed, what was received and what is still left for each vehicle.</p>
+          </div>
+        </div>
+        <VehiclePayments rows={paymentRows} />
+      </section>
+
+      <section className="panel">
+        <div className="panel__head">
+          <div>
             <h2 className="panel__title">Invoices</h2>
             <p className="panel__meta">Draft, issue and settle — part payments are recorded separately.</p>
           </div>
@@ -481,6 +491,9 @@ export default function CustomerAccountView({
           </ul>
         )}
       </section>
+      {onRecordCustomerPayment ? (
+        <CustomerPaymentDrawer customer={customer} rows={paymentRows} open={payingOpen} onClose={() => setPayingOpen(false)} onSubmit={onRecordCustomerPayment} />
+      ) : null}
     </div>
   );
 }

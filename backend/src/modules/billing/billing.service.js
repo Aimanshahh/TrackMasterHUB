@@ -309,17 +309,6 @@ async function recordPayment(invoiceId, input, actor) {
     throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the amount the customer paid.');
   }
 
-  const balance = invoice.balance();
-  if (balance <= 0) {
-    throw makeError(errorCodes.CONFLICT, 'This invoice is already settled in full.', 409);
-  }
-  if (amount > balance) {
-    throw makeError(
-      errorCodes.VALIDATION_ERROR,
-      `That is more than the ${money(balance)} still owed on this invoice. Enter the amount actually received.`,
-    );
-  }
-
   let receivedAt = new Date();
   if (input.receivedAt) {
     receivedAt = new Date(input.receivedAt);
@@ -378,6 +367,47 @@ async function recordPayment(invoiceId, input, actor) {
   return { payment: payment.toApiJson(), invoice: refreshed.toApiJson() };
 }
 
+/**
+ * Takes any payment for a customer: the installation, a redo, a removal or anything else. The vehicle's invoice is
+ * used if it has one; otherwise it is created and issued first. Paying more than the bill is allowed.
+ */
+async function recordCustomerPayment(customerId, input, actor) {
+  const customer = await Customer.findById(customerId);
+  if (!customer) throw makeError(errorCodes.NOT_FOUND, 'No customer matches that id.');
+
+  const kind = ['installation', 'redo', 'removal', 'other'].includes(input.kind) ? input.kind : 'installation';
+  const job = input.jobId ? await Job.findOne({ _id: input.jobId, customer: customer._id }) : null;
+  if (input.jobId && !job) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose one of this customer\'s vehicles.');
+  if (!job && kind !== 'other') throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the vehicle this payment is for.');
+
+  const received = round2(input.amount);
+  if (!Number.isFinite(received) || received <= 0) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the amount the customer paid.');
+
+  let invoice = null;
+  if (input.invoiceId) {
+    invoice = await Invoice.findOne({ _id: input.invoiceId, customer: customer._id });
+    if (!invoice) throw makeError(errorCodes.VALIDATION_ERROR, 'That invoice does not belong to this customer.');
+  } else if (job) {
+    const open = await Invoice.find({ customer: customer._id, job: job._id, kind, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 });
+    invoice = open.find((row) => row.balance() > 0) ?? open[0] ?? null;
+  }
+
+  if (!invoice) {
+    const bill = input.billAmount === undefined || input.billAmount === '' ? (kind === 'installation' ? job?.quotedPrice ?? received : received) : input.billAmount;
+    const base = { amount: bill, discount: input.discount, kind, notes: String(input.note ?? '').slice(0, 1000) };
+    if (kind === 'installation' && job && !(await Invoice.findOne({ job: job._id, status: { $ne: 'cancelled' } }))) {
+      invoice = await createInvoice({ ...base, jobId: job._id }, actor);
+    } else {
+      invoice = await createInvoice({ ...base, customerId: customer._id }, actor);
+      if (job) await Invoice.updateOne({ _id: invoice.id }, { $set: { job: job._id, jobReference: job.reference, vehicle: job.vehicle ?? {} } });
+    }
+    invoice = await Invoice.findById(invoice.id);
+  }
+  if (invoice.status === 'draft') await issueInvoice(invoice._id, actor);
+
+  return recordPayment(invoice._id, { amount: received, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note }, actor);
+}
+
 async function recordAmcPayment(customerId, input, actor) {
   const customer = await Customer.findById(customerId);
   if (!customer) throw makeError(errorCodes.NOT_FOUND, 'No customer matches that id.');
@@ -387,12 +417,9 @@ async function recordAmcPayment(customerId, input, actor) {
     customer: customer._id,
     status: 'completed',
   });
-  if (!job) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose an expired AMC vehicle from this customer.');
+  if (!job) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose one of the vehicles of this customer.');
 
   const oldExpiry = job.amcExpiryDate ? new Date(job.amcExpiryDate) : null;
-  if (!oldExpiry || Number.isNaN(oldExpiry.getTime()) || oldExpiry.getTime() >= startOfDay(new Date()).getTime()) {
-    throw makeError(errorCodes.CONFLICT, 'AMC payment can only be recorded for an expired vehicle AMC.');
-  }
 
   const amount = round2(input.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
@@ -400,8 +427,8 @@ async function recordAmcPayment(customerId, input, actor) {
   }
 
   const newExpiry = input.amcExpiryDate ? new Date(input.amcExpiryDate) : null;
-  if (!newExpiry || Number.isNaN(newExpiry.getTime()) || newExpiry.getTime() <= startOfDay(new Date()).getTime()) {
-    throw makeError(errorCodes.VALIDATION_ERROR, 'Enter a new AMC expiry date in the future.');
+  if (!newExpiry || Number.isNaN(newExpiry.getTime())) {
+    throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the date this AMC payment runs until.');
   }
 
   const method = PAYMENT_METHODS.includes(input.method) ? input.method : 'cash';
@@ -432,6 +459,7 @@ async function recordAmcPayment(customerId, input, actor) {
     vehicle: job.vehicle ?? {},
     packageKey: job.packageKey ?? null,
     listPrice: job.listPrice ?? null,
+    kind: 'amc',
     amount,
     paidAmount: amount,
     paidAt: receivedAt,
@@ -459,7 +487,8 @@ async function recordAmcPayment(customerId, input, actor) {
     recordedBy: actor.id,
   });
 
-  job.amcExpiryDate = newExpiry;
+  /* An older AMC being recorded late never pulls the expiry date back. */
+  if (!oldExpiry || newExpiry.getTime() > oldExpiry.getTime()) job.amcExpiryDate = newExpiry;
   await job.save();
 
   await Activity.create({
@@ -837,6 +866,7 @@ export {
   createInvoice,
   issueInvoice,
   recordAmcPayment,
+  recordCustomerPayment,
   cancelInvoice,
   recordPayment,
   listPayments,

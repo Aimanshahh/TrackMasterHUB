@@ -9,7 +9,7 @@ const oneYearFromToday = () => {
 };
 
 export default function AmcPaymentDrawer({ customer, jobs, open, onClose, onSubmit }) {
-  const expiredJobs = jobs.filter((job) => job.status === 'completed' && job.amcExpiryDate && new Date(job.amcExpiryDate) < new Date(new Date().toISOString().slice(0, 10)));
+  const expiredJobs = jobs.filter((job) => job.status === 'completed' && job.requestType !== 'removal');
   const [form, setForm] = useState({
     jobId: '',
     amount: '',
@@ -72,14 +72,14 @@ export default function AmcPaymentDrawer({ customer, jobs, open, onClose, onSubm
           <div>
             <p className="drawer__eyebrow">AMC renewal · {customer.name}</p>
             <h2 className="drawer__title" id="amc-payment-title">Record AMC payment</h2>
-            <p className="drawer__subtitle">Record the payment and renew the AMC expiry date for this vehicle.</p>
+            <p className="drawer__subtitle">Record an AMC payment for any vehicle, new or past. The AMC expiry date moves forward if this one runs later.</p>
           </div>
           <button type="button" className="drawer__close" onClick={onClose} aria-label="Close">×</button>
         </header>
 
         <form className="drawer__form" onSubmit={submit}>
           <label className="field">
-            <span className="field__label">Expired vehicle <i>Required</i></span>
+            <span className="field__label">Vehicle <i>Required</i></span>
             <select className="input" value={form.jobId} onChange={update('jobId')} required>
               {expiredJobs.map((job) => (
                 <option key={job.id} value={job.id}>
@@ -112,8 +112,8 @@ export default function AmcPaymentDrawer({ customer, jobs, open, onClose, onSubm
               <input className="input" type="date" value={form.receivedAt} max={today()} onChange={update('receivedAt')} required />
             </label>
             <label className="field">
-              <span className="field__label">New AMC expiry <i>Required</i></span>
-              <input className="input" type="date" value={form.amcExpiryDate} min={today()} onChange={update('amcExpiryDate')} required />
+              <span className="field__label">AMC runs until <i>Required</i></span>
+              <input className="input" type="date" value={form.amcExpiryDate} onChange={update('amcExpiryDate')} required />
             </label>
             <label className="field field--full">
               <span className="field__label">Transaction reference</span>
