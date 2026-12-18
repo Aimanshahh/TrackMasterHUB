@@ -39,3 +39,46 @@ export const updatePackage = async (req, res) => {
     res.status(400).json({ error: { message: error.message } });
   }
 };
+
+/* A salesperson takes payment only for their own customers (or a sale they made themselves). */
+async function ownCustomer(req, customerId) {
+  const { default: Customer } = await import('../../models/Customer.js');
+  const customer = await Customer.findById(customerId).select('owner');
+  if (!customer) return { error: { status: 404, message: 'No customer matches that id.' } };
+  if (String(customer.owner) !== String(req.user.id)) return { error: { status: 403, message: 'You can record payments only for your own customers.' } };
+  return { customer };
+}
+
+export const getMyCustomerPayments = async (req, res, next) => {
+  try {
+    const check = await ownCustomer(req, req.params.customerId);
+    if (check.error) return res.status(check.error.status).json({ error: { message: check.error.message } });
+    const { customerPaymentRows } = await import('../billing/billing.service.js');
+    return res.json({ data: await customerPaymentRows(req.params.customerId) });
+  } catch (error) { next(error); }
+};
+
+export const postMyCustomerPayment = async (req, res, next) => {
+  try {
+    const check = await ownCustomer(req, req.params.customerId);
+    if (check.error) return res.status(check.error.status).json({ error: { message: check.error.message } });
+    const { recordCustomerPayment, customerPaymentRows } = await import('../billing/billing.service.js');
+    const body = req.body ?? {};
+    const rows = await customerPaymentRows(req.params.customerId);
+    if (!rows.some((row) => row.jobId === String(body.jobId))) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Choose one of this customer\'s finished installations.' } });
+    }
+    /* Installation payments only, and the vehicle must be one of this customer's finished installations. */
+    const result = await recordCustomerPayment(req.params.customerId, {
+      kind: 'installation',
+      jobId: body.jobId,
+      amount: body.amount,
+      method: body.method,
+      receivedAt: body.receivedAt,
+      transactionRef: body.transactionRef,
+      note: body.note,
+      confirmOverpay: body.confirmOverpay === true,
+    }, req.user);
+    return res.status(201).json({ data: result });
+  } catch (error) { next(error); }
+};
