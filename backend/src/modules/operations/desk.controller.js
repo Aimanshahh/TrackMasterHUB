@@ -1,4 +1,5 @@
 import { applyStockCheck, previewStockCheck } from './stockCheck.service.js';
+import { applyPortalLogins, previewPortalLogins } from './portalLogins.service.js';
 import { applyShezzSync, previewShezzSync } from './shezz.service.js';
 import { listFittedOutside, sendBackToStock } from './portalVehicle.js';
 import { recordPastInstallation } from './backfill.service.js';
@@ -118,4 +119,12 @@ export async function postRedo(req, res, next) {
 }
 export async function postRedoCancel(req, res, next) {
   try { return res.json({ data: await cancelRedoJob(req.params.id, req.user) }); } catch (error) { next(error); }
+}
+
+export async function getPortalLogins(req, res, next) {
+  try { return res.json({ data: await previewPortalLogins() }); } catch (error) { next(error); }
+}
+
+export async function postPortalLogins(req, res, next) {
+  try { return res.json({ data: await applyPortalLogins(req.body ?? {}, req.user) }); } catch (error) { next(error); }
 }
