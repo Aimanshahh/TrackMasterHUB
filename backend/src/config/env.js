@@ -76,6 +76,8 @@ export const env = {
   technicianStockPortal,
   // Customer app logins: VRN@domain with one shared starting password kept in the environment, never in code.
   customerAppLoginDomain: (process.env.CUSTOMER_APP_LOGIN_DOMAIN ?? 'trackmaster.pk').trim().replace(/^@/, ''),
+  /* Portal accounts that see many vehicles (the owner, staff, alert accounts): never a customer's own login. */
+  portalSharedLogins: (process.env.PORTAL_SHARED_LOGINS ?? 'abc@gmail.com,NR@TRACKMASTER.PK,OnlyAlerts@TRACKMASTER.PK').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean),
   customerAppDefaultPassword: (process.env.CUSTOMER_APP_DEFAULT_PASSWORD ?? '').trim(),
   portalReadingFreshMinutes: Math.max(1, Number(process.env.PORTAL_READING_FRESH_MINUTES ?? 30) || 30),
   trackingSyncSeconds: Math.max(30, Number(process.env.TRACKING_SYNC_SECONDS ?? 300) || 300),

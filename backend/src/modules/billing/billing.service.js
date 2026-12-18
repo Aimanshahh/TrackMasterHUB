@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+
 import Activity from '../../models/Activity.js';
 import Invoice, { INVOICE_STATUSES } from '../../models/Invoice.js';
 import Job from '../../models/Job.js';
@@ -401,8 +403,10 @@ async function recordCustomerPayment(customerId, input, actor) {
   if (!customer) throw makeError(errorCodes.NOT_FOUND, 'No customer matches that id.');
 
   const kind = ['installation', 'redo', 'removal', 'other'].includes(input.kind) ? input.kind : 'installation';
-  const job = input.jobId ? await Job.findOne({ _id: input.jobId, customer: customer._id }) : null;
-  if (input.jobId && !job) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose one of this customer\'s vehicles.');
+  const jobId = input.jobId ? String(input.jobId) : '';
+  if (jobId && !mongoose.isValidObjectId(jobId)) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose one of this customer\'s vehicles.');
+  const job = jobId ? await Job.findOne({ _id: new mongoose.Types.ObjectId(jobId), customer: customer._id }) : null;
+  if (jobId && !job) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose one of this customer\'s vehicles.');
   if (!job && kind !== 'other') throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the vehicle this payment is for.');
 
   const received = round2(input.amount);
@@ -410,7 +414,9 @@ async function recordCustomerPayment(customerId, input, actor) {
 
   let invoice = null;
   if (input.invoiceId) {
-    invoice = await Invoice.findOne({ _id: input.invoiceId, customer: customer._id });
+    const invoiceId = String(input.invoiceId);
+    if (!mongoose.isValidObjectId(invoiceId)) throw makeError(errorCodes.VALIDATION_ERROR, 'That invoice does not belong to this customer.');
+    invoice = await Invoice.findOne({ _id: new mongoose.Types.ObjectId(invoiceId), customer: customer._id });
     if (!invoice) throw makeError(errorCodes.VALIDATION_ERROR, 'That invoice does not belong to this customer.');
   } else if (job) {
     const open = await Invoice.find({ customer: customer._id, job: job._id, kind, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 });

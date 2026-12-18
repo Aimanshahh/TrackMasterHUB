@@ -14,8 +14,9 @@ import { makeError } from '../../middleware/errors.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import Customer from '../../models/Customer.js';
 import { env } from '../../config/env.js';
-import { getDeviceTelemetry } from '../tracking/tracking.service.js';
+import { getCustomerPortalDevice, getDeviceTelemetry, getPortalLoginCounts } from '../tracking/tracking.service.js';
 import { suggestCustomerLogin } from '../../utils/customerLogin.js';
+import { customerLoginsOf } from './portalLogins.service.js';
 import { engineKillNeeded } from '../../utils/packageChecklist.js';
 import { refreshPortals } from '../technician/portalCheck.js';
 
@@ -205,7 +206,9 @@ async function reviewInstallation(id, input, actor) {
   /* The customer's app login: VRN@domain with the shared starting password from the environment. */
   const customer = await Customer.findById(job.customer);
   if (customer && !customer.appLogin) {
-    customer.appLogin = suggestCustomerLogin(job.vehicle?.registration);
+    /* The portal's own login for this device wins; the plate-based one is only a fallback. */
+    const fromPortal = customerLoginsOf(getCustomerPortalDevice(job.deviceImei), getPortalLoginCounts());
+    customer.appLogin = fromPortal.length === 1 ? fromPortal[0] : suggestCustomerLogin(job.vehicle?.registration);
     if (!customer.appPassword && env.customerAppDefaultPassword) customer.appPassword = env.customerAppDefaultPassword;
     if (customer.appLogin) {
       await customer.save();

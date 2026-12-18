@@ -193,6 +193,14 @@ export function fetchShezzPreview() {
   return apiRequest('/api/operations/shezz/preview');
 }
 
+export function fetchPortalLogins() {
+  return apiRequest('/api/operations/portal-logins');
+}
+
+export function applyPortalLogins(changes) {
+  return sendJson('/api/operations/portal-logins', 'POST', { changes });
+}
+
 export function fetchMyCustomerPayments(customerId) {
   return apiRequest(`/api/salesperson/customers/${encodeURIComponent(customerId)}/payments`);
 }

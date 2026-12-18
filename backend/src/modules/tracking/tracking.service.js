@@ -306,6 +306,11 @@ export function toDevice(item) {
     latitude: hasFix ? latitude : null,
     longitude: hasFix ? longitude : null,
     address: String(item.address ?? deviceData.address ?? '').trim(),
+    /* Every portal account that can see this device, and which one owns it. */
+    ownerId: deviceData.user_id === undefined || deviceData.user_id === null ? '' : String(deviceData.user_id),
+    logins: (Array.isArray(deviceData.users) ? deviceData.users : Array.isArray(item.users) ? item.users : [])
+      .map((user) => ({ id: String(user?.id ?? ''), email: String(user?.email ?? '').trim() }))
+      .filter((user) => user.email),
   };
 }
 
@@ -713,7 +718,19 @@ export function getCustomerPortalDevice(imei) {
   if (!key) return null;
   const device = lookupDevice(state.devices, key);
   if (!device) return null;
-  return { name: device.name ?? '', plate: device.plate ?? '', portalSource: device.portalSource ?? '', lastSeenAt: device.lastSeenAt ?? null, simNumber: device.simNumber ?? '' };
+  return { name: device.name ?? '', plate: device.plate ?? '', portalSource: device.portalSource ?? '', lastSeenAt: device.lastSeenAt ?? null, simNumber: device.simNumber ?? '', ownerId: device.ownerId ?? '', logins: device.logins ?? [] };
+}
+
+/** How many customer-portal devices each portal login can see; an account that sees a great many is shared, not a customer. */
+export function getPortalLoginCounts() {
+  const counts = new Map();
+  for (const device of new Set(state.devices.values())) {
+    for (const login of device.logins ?? []) {
+      const key = login.email.toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
 }
 
 /** Test hook: replace the technician-stock cache. */
