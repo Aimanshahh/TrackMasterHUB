@@ -38,6 +38,8 @@ import {
   getDeskCustomer,
   getDeskCustomers,
   getShezzPreview,
+  getPortalLogins,
+  postPortalLogins,
   getStockCheck,
   getFittedOutside,
   postBackToStock,
@@ -116,6 +118,8 @@ operationsRouter.patch('/sims/:id', deskOnly, patchSim);
 // Search-first customer lookup and profile for the desk. No prices or security briefing.
 operationsRouter.get('/shezz/preview', deskOnly, getShezzPreview);
 operationsRouter.post('/shezz/sync', deskOnly, postShezzSync);
+operationsRouter.get('/portal-logins', deskOnly, getPortalLogins);
+operationsRouter.post('/portal-logins', deskOnly, postPortalLogins);
 operationsRouter.get('/stock-check', deskOnly, getStockCheck);
 operationsRouter.post('/stock-check', deskOnly, postStockCheck);
 operationsRouter.get('/fitted-devices', deskOnly, getFittedOutside);

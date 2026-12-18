@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 const ITEMS = [
   { key: 'shezz', title: 'Fetch from Shezz', hint: 'Bring in the devices Shezz handed to each technician' },
   { key: 'check', title: 'Check against portal', hint: 'Find devices already on a vehicle or missing from the Hub' },
+  { key: 'logins', title: 'Match customer logins', hint: 'Read each customer\'s real login from the portal by IMEI' },
   { key: 'fitted', title: 'Review fitted devices', hint: 'Send test-name devices back to technician stock' },
 ];
 
-/** One button that holds the three stock-sync actions. */
+/** One button that holds the stock-sync actions. */
 export default function SyncMenu({ onPick }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
