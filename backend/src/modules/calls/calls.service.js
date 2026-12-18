@@ -73,7 +73,14 @@ export async function listCalls({ status, q, customer, page = 1, limit = 50 } = 
   };
 }
 
+/**
+ * Every call made to this customer: calls already linked to them, plus any call to one of their numbers (main phone,
+ * stored numbers, the briefing's secondary contact) that has not been linked yet.
+ */
 export async function listCallsForCustomer(customerId) {
-  const rows = await CallLog.find({ customer: customerId }).sort({ calledAt: -1 }).limit(200);
+  const customer = await Customer.findById(customerId).select('phone phoneKeys briefing.secondaryPhone').lean();
+  const keys = new Set([...(customer?.phoneKeys ?? []), phoneKey(customer?.phone), phoneKey(customer?.briefing?.secondaryPhone)].filter(Boolean));
+  const rows = await CallLog.find({ $or: [{ customer: customerId }, ...(keys.size ? [{ customer: null, phoneKey: { $in: [...keys] } }] : [])] })
+    .sort({ calledAt: -1 }).limit(300);
   return rows.map((row) => row.toApiJson());
 }

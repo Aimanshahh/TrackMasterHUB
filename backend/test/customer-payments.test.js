@@ -82,3 +82,14 @@ test('payment rows list each finished installation with billed, received and lef
   assert.equal(row.left, 8000);
   assert.equal(row.state, 'partial');
 });
+
+test('an AMC payment shows as AMC, not as an installation payment, in the payment rows', { skip }, async () => {
+  const job = await makeCompletedJob(ctx, { price: 20000 });
+  await billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 20000 }, ctx.actor);
+  await billing.recordAmcPayment(String(job.customer), { jobId: String(job._id), amount: 4000, amcExpiryDate: '2031-06-30' }, ctx.actor);
+  const row = (await billing.customerPaymentRows(String(job.customer))).find((item) => item.jobId === String(job._id));
+  assert.equal(row.billed, 20000);
+  assert.equal(row.paid, 20000);
+  assert.equal(row.state, 'paid');
+  assert.equal(row.amcPaid, 4000);
+});

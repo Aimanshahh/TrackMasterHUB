@@ -67,6 +67,7 @@ import ManagerCustomersPage from './pages/manager/ManagerCustomersPage.jsx';
 import ManagerInvoicesPage from './pages/manager/ManagerInvoicesPage.jsx';
 import ManagerOverviewPage from './pages/manager/ManagerOverviewPage.jsx';
 import ManagerPaymentsPage from './pages/manager/ManagerPaymentsPage.jsx';
+import MonthlySalesPage from './pages/app/MonthlySalesPage.jsx';
 import ManagerReportsPage from './pages/manager/ManagerReportsPage.jsx';
 import ManagerSettingsPage from './pages/manager/ManagerSettingsPage.jsx';
 import SalespersonComplaintsPage from './pages/salesperson/SalespersonComplaintsPage.jsx';
@@ -140,6 +141,7 @@ export default function App() {
             <Route path="complaints" element={<ComplaintsPage />} />
             <Route path="calls" element={<CallLogsPage />} />
             <Route path="sales-performance" element={<SalesPerformancePage />} />
+            <Route path="monthly-sales" element={<MonthlySalesPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="pricing" element={<PricingPage />} />
             <Route path="approvals" element={<ApprovalsPage />} />
@@ -180,6 +182,7 @@ export default function App() {
             <Route path="invoices" element={<ManagerInvoicesPage />} />
             <Route path="payments" element={<ManagerPaymentsPage />} />
             <Route path="complaints" element={<ManagerComplaintsPage />} />
+            <Route path="sales" element={<MonthlySalesPage />} />
             <Route path="reports" element={<ManagerReportsPage />} />
             <Route path="settings" element={<ManagerSettingsPage />} />
             <Route path="*" element={<Navigate to="/manager" replace />} />

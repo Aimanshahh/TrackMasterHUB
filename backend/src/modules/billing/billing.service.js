@@ -370,7 +370,12 @@ async function recordPayment(invoiceId, input, actor) {
 /** One row per finished installation of a customer: what was billed, received and is left (for the salesperson screen). */
 async function customerPaymentRows(customerId) {
   const jobs = await Job.find({ customer: customerId, requestType: 'new_installation', status: 'completed' }).sort({ completedAt: -1 });
-  const invoices = await Invoice.find({ customer: customerId, status: { $ne: 'cancelled' } });
+  const allInvoices = await Invoice.find({ customer: customerId, status: { $ne: 'cancelled' } });
+  /* AMC payments, including older ones that were stored before invoices carried a kind. */
+  const amcInvoiceIds = new Set((await Payment.find({ customer: customerId, type: 'amc' }).select('invoice').lean()).map((row) => String(row.invoice)));
+  const isAmc = (invoice) => invoice.kind === 'amc' || amcInvoiceIds.has(String(invoice._id));
+  const invoices = allInvoices.filter((invoice) => !isAmc(invoice));
+  const amcInvoices = allInvoices.filter(isAmc);
   const key = (value) => String(value ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   return jobs
     .filter((job) => !job.deviceRemoval?.transferredTo && !job.deviceRemoval?.removal)
@@ -378,12 +383,17 @@ async function customerPaymentRows(customerId) {
       const mine = invoices.filter((invoice) => (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration)) && (!invoice.kind || invoice.kind === 'installation'));
       const billed = mine.length ? round2(mine.reduce((total, invoice) => total + invoiceFigures(invoice).netAmount, 0)) : (job.quotedPrice ?? null);
       const paid = round2(mine.reduce((total, invoice) => total + invoiceFigures(invoice).netReceived, 0));
+      const amcPaid = round2(amcInvoices
+        .filter((invoice) => (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration)))
+        .reduce((total, invoice) => total + invoiceFigures(invoice).netReceived, 0));
       return {
         jobId: String(job._id),
         reference: job.reference,
         registration: job.vehicle?.registration ?? '',
         label: job.vehicle?.label ?? '',
         completedAt: job.completedAt ?? null,
+        amcPaid,
+        amcExpiry: job.amcExpiryDate ?? null,
         billed,
         paid,
         left: billed === null ? null : round2(Math.max(0, billed - paid)),

@@ -466,3 +466,48 @@ export async function getSalesPerformance({ from, to, salesperson } = {}) {
     })),
   };
 }
+
+
+const MONTH_LABELS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * Sales by month and salesperson for one year, with totals. Counted from stored installations (a sale is counted
+ * in the month it was made; cancelled sales and imported legacy vehicles are left out).
+ */
+export async function getMonthlySales({ year } = {}) {
+  const thisYear = new Date().getFullYear();
+  const wanted = Number.parseInt(year, 10);
+  const target = Number.isInteger(wanted) && wanted >= 2000 && wanted <= 2100 ? wanted : thisYear;
+
+  const base = { requestType: 'new_installation', 'legacy.imported': { $ne: true }, status: { $ne: 'cancelled' } };
+  const [jobs, first] = await Promise.all([
+    Job.find({ ...base, createdAt: { $gte: new Date(target, 0, 1), $lt: new Date(target + 1, 0, 1) } })
+      .select('createdAt quotedPrice listPrice createdBy').populate('createdBy', 'name').limit(20000).lean(),
+    Job.findOne(base).sort({ createdAt: 1 }).select('createdAt').lean(),
+  ]);
+
+  const people = new Map();
+  const months = MONTH_LABELS.map((label, index) => ({ month: index + 1, label, sales: 0, value: 0 }));
+  for (const job of jobs) {
+    const id = job.createdBy?._id?.toString() ?? 'unknown';
+    if (!people.has(id)) people.set(id, { id, name: job.createdBy?.name ?? 'Unassigned', sales: 0, value: 0, months: MONTH_LABELS.map(() => ({ sales: 0, value: 0 })) });
+    const person = people.get(id);
+    const slot = new Date(job.createdAt).getMonth();
+    const value = soldPrice(job);
+    person.sales += 1; person.value += value;
+    person.months[slot].sales += 1; person.months[slot].value += value;
+    months[slot].sales += 1; months[slot].value += value;
+  }
+
+  const startYear = first ? new Date(first.createdAt).getFullYear() : thisYear;
+  const years = [];
+  for (let y = thisYear; y >= Math.min(startYear, target); y -= 1) years.push(y);
+
+  return {
+    year: target,
+    years,
+    months,
+    people: [...people.values()].sort((a, b) => b.value - a.value || b.sales - a.sales),
+    totals: { sales: jobs.length, value: jobs.reduce((total, job) => total + soldPrice(job), 0) },
+  };
+}
