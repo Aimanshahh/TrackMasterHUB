@@ -201,6 +201,14 @@ export function applyPortalLogins(changes) {
   return sendJson('/api/operations/portal-logins', 'POST', { changes });
 }
 
+export function fetchMyCustomerPayments(customerId) {
+  return apiRequest(`/api/salesperson/customers/${encodeURIComponent(customerId)}/payments`);
+}
+
+export function recordMyCustomerPayment(customerId, input) {
+  return sendJson(`/api/salesperson/customers/${encodeURIComponent(customerId)}/payments`, 'POST', input);
+}
+
 export function fetchStockCheck() {
   return apiRequest('/api/operations/stock-check');
 }
