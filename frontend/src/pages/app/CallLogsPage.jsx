@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { useAuth } from '../../context/auth.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
-import { fetchCalls } from '../../lib/api.js';
+import { fetchCalls, relinkCalls } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
 
 const FILTERS = [
@@ -43,6 +43,16 @@ export default function CallLogsPage() {
     return () => controller.abort();
   }, [load]);
 
+  const [linkNote, setLinkNote] = useState('');
+  async function matchCalls() {
+    setLinkNote('Matching…');
+    try {
+      const payload = await relinkCalls();
+      setLinkNote(`${payload.data.linked} call${payload.data.linked === 1 ? '' : 's'} matched to customers.`);
+      load();
+    } catch (error) { setLinkNote(error.message || 'Could not match calls.'); }
+  }
+
   const customerLink = (id) => (user?.role === 'admin' ? `/admin/customers/${id}` : null);
   const { meta } = state;
 
@@ -56,7 +66,11 @@ export default function CallLogsPage() {
               {meta ? `${meta.total} ${meta.total === 1 ? 'call' : 'calls'} · ${meta.answered} answered` : 'Calls received from the provider'}
             </p>
           </div>
-          <button type="button" className="btn btn--outline btn--small" onClick={() => load()}>Refresh</button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {linkNote ? <span className="panel__meta">{linkNote}</span> : null}
+            <button type="button" className="btn btn--outline btn--small" onClick={matchCalls}>Match calls to customers</button>
+            <button type="button" className="btn btn--outline btn--small" onClick={() => load()}>Refresh</button>
+          </div>
         </div>
 
         <div className="ledger-toolbar">

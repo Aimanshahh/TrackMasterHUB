@@ -23,6 +23,7 @@ const adminPages = [
   { match: /^\/admin\/customers/, title: 'Customers', description: 'Search and review customer records stored in the business database.' },
   { match: /^\/admin\/follow-ups/, title: 'Follow-ups', description: 'Review customer follow-up work recorded by the team.' },
   { match: /^\/admin\/messages/, title: 'WhatsApp messages', description: '', hideHeader: true },
+  { match: /^\/admin\/monthly-sales/, title: 'Monthly sales', description: 'How many sales each salesperson made every month, with their value and the totals.' },
   { match: /^\/admin\/quotations/, title: 'Quotations', description: 'Priced offers given to customers, how long each one holds, and what the customer answered.' },
   { match: /^\/admin\/sales/, title: 'Sales', description: 'Every sale, price approvals waiting for a decision, and renewals coming due.' },
   { match: /^\/admin\/operations/, title: 'Operations queue', description: 'Installation work items, technician assignment and station-level stock allocation.' },
@@ -75,6 +76,7 @@ const operationsPages = [
 const managerPages = [
   { match: /^\/manager\/?$/, title: 'Manager overview', description: 'Money collected, invoices to raise and accounts waiting on a security briefing.' },
   { match: /^\/manager\/customers\/[^/]+$/, title: 'Customer account', description: 'Profile, installations, security briefing and the full money history for this customer.' },
+  { match: /^\/manager\/sales/, title: 'Monthly sales', description: 'How many sales each salesperson made every month, with their value and the totals.' },
   { match: /^\/manager\/briefing-pending/, title: 'Briefing pending', description: 'Installed customers whose security briefing is not complete, so their account is still inactive.' },
   { match: /^\/manager\/certificates/, title: 'Certificates', description: 'Issue, reissue and cancel vehicle tracker certificates, with the full history.' },
   { match: /^\/manager\/vehicles\/[^/]+/, title: 'Vehicle profile', description: 'Customer, device, engine kill and every installation record for one vehicle.' },

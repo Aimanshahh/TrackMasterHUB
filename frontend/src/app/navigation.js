@@ -30,6 +30,7 @@ const adminGroups = [
     label: 'Insight',
     items: [
       { to: '/admin/sales-performance', label: 'Sales performance', icon: 'sales' },
+      { to: '/admin/monthly-sales', label: 'Monthly sales', icon: 'sales' },
       { to: '/admin/reports', label: 'Reports', icon: 'reports' },
     ],
   },
@@ -110,6 +111,7 @@ const managerGroups = [
     items: [
       { to: '/manager/invoices', label: 'Invoices', icon: 'pricing' },
       { to: '/manager/payments', label: 'Payments', icon: 'approvals' },
+      { to: '/manager/sales', label: 'Monthly sales', icon: 'sales' },
     ],
   },
   {

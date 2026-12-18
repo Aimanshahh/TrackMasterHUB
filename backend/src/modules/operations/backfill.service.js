@@ -173,6 +173,8 @@ async function commitVehicle(p, input, actor, shared, customer) {
     agent: { source: agentSource, name: agentSource === 'agent' ? agentName : '', phone: clean(input?.agent?.phone, 40), commission: agentSource === 'agent' ? round2(commission) : 0, commissionRemarks: clean(input?.agent?.commissionRemarks, 500) },
     notes: note,
     createdBy: soldBy,
+    /* The sale belongs to the month the installation was done, not the day it was typed in. */
+    createdAt: doneAt,
     installation: {
       deviceModel: clean(v?.device?.model, 120),
       placement,

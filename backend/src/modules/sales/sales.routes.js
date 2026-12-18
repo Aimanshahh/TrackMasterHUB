@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
-import { getSalesBoard, cancelSale, restoreSale, getAgentCommissions, setCommissionPaid, getSalesPerformance } from './sales.service.js';
+import { getSalesBoard, cancelSale, restoreSale, getAgentCommissions, setCommissionPaid, getSalesPerformance, getMonthlySales } from './sales.service.js';
 
 export const salesRouter = Router();
 
@@ -23,6 +23,13 @@ salesRouter.get('/overview', requireRole('admin', 'manager'), async (req, res, n
 salesRouter.get('/performance', requireRole('admin', 'manager'), async (req, res, next) => {
   try {
     return res.json({ data: await getSalesPerformance({ from: req.query.from, to: req.query.to, salesperson: req.query.salesperson }) });
+  } catch (error) { next(error); }
+});
+
+/* Sales by month and salesperson, with totals. */
+salesRouter.get('/monthly', requireRole('admin', 'manager'), async (req, res, next) => {
+  try {
+    return res.json({ data: await getMonthlySales({ year: req.query.year }) });
   } catch (error) { next(error); }
 });
 

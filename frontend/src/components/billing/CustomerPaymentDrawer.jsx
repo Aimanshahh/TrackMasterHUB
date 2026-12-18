@@ -66,7 +66,7 @@ export default function CustomerPaymentDrawer({ customer, rows, open, onClose, o
         <header className="drawer__head">
           <div>
             <p className="drawer__eyebrow">{customer.name}</p>
-            <h2 className="drawer__title" id="cust-pay-title">Record payment</h2>
+            <h2 className="drawer__title" id="cust-pay-title">{simple ? 'Installation payment' : 'Record payment'}</h2>
             <p className="drawer__subtitle">Choose the vehicle and what the payment is for. If there is no invoice yet, one is made for you.</p>
           </div>
           <button type="button" className="drawer__close" onClick={onClose} aria-label="Close">×</button>

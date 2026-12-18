@@ -209,6 +209,10 @@ export function recordMyCustomerPayment(customerId, input) {
   return sendJson(`/api/salesperson/customers/${encodeURIComponent(customerId)}/payments`, 'POST', input);
 }
 
+export function recordMyCustomerAmcPayment(customerId, input) {
+  return sendJson(`/api/salesperson/customers/${encodeURIComponent(customerId)}/amc-payment`, 'POST', input);
+}
+
 export function fetchStockCheck() {
   return apiRequest('/api/operations/stock-check');
 }
@@ -686,6 +690,18 @@ export function fetchImportActivityReport(id) {
 
 export function fetchCalls(params = {}, { signal } = {}) {
   return apiRequest(withQuery('/api/calls', params), { signal });
+}
+
+export function fetchCustomerCalls(customerId) {
+  return apiRequest(`/api/calls/customer/${encodeURIComponent(customerId)}`);
+}
+
+export function relinkCalls() {
+  return sendJson('/api/calls/relink', 'POST', {});
+}
+
+export function fetchMonthlySales(year, { signal } = {}) {
+  return apiRequest(withQuery('/api/sales/monthly', { year }), { signal });
 }
 
 export function fetchVehicles(params = {}, { signal } = {}) {

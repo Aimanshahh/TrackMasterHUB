@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import AdjustmentLedger from '../billing/AdjustmentLedger.jsx';
 import InvoiceTable from '../billing/InvoiceTable.jsx';
+import CustomerCalls from './CustomerCalls.jsx';
 import CustomerPaymentDrawer from '../billing/CustomerPaymentDrawer.jsx';
 import VehiclePayments, { vehiclePaymentRows } from '../billing/VehiclePayments.jsx';
 import PaymentLedger from '../billing/PaymentLedger.jsx';
@@ -379,6 +380,8 @@ export default function CustomerAccountView({
 
       {desk ? null : (
         <>
+      <CustomerCalls customerId={customer.id} />
+
       <section className="panel">
         <div className="panel__head">
           <div>

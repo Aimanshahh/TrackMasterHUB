@@ -9,9 +9,11 @@ import EditCustomerDrawer from '../../components/salesperson/EditCustomerDrawer.
 import IntakeDrawer from '../../components/salesperson/IntakeDrawer.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useMyJobs } from '../../hooks/useSalesperson.js';
+import CustomerCalls from '../../components/customers/CustomerCalls.jsx';
+import AmcPaymentDrawer from '../../components/billing/AmcPaymentDrawer.jsx';
 import CustomerPaymentDrawer from '../../components/billing/CustomerPaymentDrawer.jsx';
 import { formatMoney } from '../../lib/format.js';
-import { deleteCustomerRecord, fetchComplaints, fetchCustomer, fetchMyCustomerPayments, recordMyCustomerPayment, updateCustomer } from '../../lib/api.js';
+import { deleteCustomerRecord, fetchComplaints, fetchCustomer, fetchMyCustomerPayments, recordMyCustomerAmcPayment, recordMyCustomerPayment, updateCustomer } from '../../lib/api.js';
 
 const priorityLabel = { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' };
 
@@ -30,6 +32,10 @@ export default function SalespersonCustomerDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [payRows, setPayRows] = useState([]);
   const [payOpen, setPayOpen] = useState(false);
+  const [amcOpen, setAmcOpen] = useState(false);
+  const [chooseOpen, setChooseOpen] = useState(false);
+  /* Installation payment is offered only for vehicles that still owe something. */
+  const unpaidRows = payRows.filter((row) => row.state !== 'paid');
   const loadPayments = useCallback(() => fetchMyCustomerPayments(customerId).then((payload) => setPayRows(payload.data)).catch(() => setPayRows([])), [customerId]);
   useEffect(() => { loadPayments(); }, [loadPayments]);
 
@@ -117,7 +123,7 @@ export default function SalespersonCustomerDetailPage() {
         <div className="sp-customer__actions">
           <button type="button" className="btn btn--primary" onClick={() => setRequestOpen(true)}>Send to operations</button>
           <button type="button" className="btn btn--outline" onClick={() => setEditOpen(true)}>Edit customer</button>
-          {payRows.length > 0 ? <button type="button" className="btn btn--primary" onClick={() => setPayOpen(true)}>Record payment</button> : null}
+          {payRows.length > 0 ? <button type="button" className="btn btn--primary" onClick={() => setChooseOpen(true)}>Record payment</button> : null}
           <button type="button" className="btn btn--outline btn--danger" onClick={removeCustomer}>Delete customer</button>
           <button type="button" className="btn btn--outline" onClick={() => setComplaintOpen(true)}>Log complaint</button>
         </div>
@@ -162,7 +168,7 @@ export default function SalespersonCustomerDetailPage() {
           <header className="sp-block__head"><h3>Payments for finished installations</h3></header>
           <div className="ledger-wrap">
             <table className="ledger">
-              <thead><tr><th>Vehicle</th><th>Billed</th><th>Received</th><th>Left</th><th>Status</th></tr></thead>
+              <thead><tr><th>Vehicle</th><th>Billed</th><th>Received</th><th>Left</th><th>Status</th><th>AMC</th></tr></thead>
               <tbody>
                 {payRows.map((row) => (
                   <tr key={row.jobId}>
@@ -171,6 +177,7 @@ export default function SalespersonCustomerDetailPage() {
                     <td>{formatMoney(row.paid)}</td>
                     <td>{row.left === null ? '—' : formatMoney(row.left)}</td>
                     <td style={{ color: row.state === 'paid' ? 'var(--ok, #1a7f37)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{{ paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid' }[row.state]}</td>
+                    <td>{row.amcPaid ? `${formatMoney(row.amcPaid)} received` : 'No AMC payment'}{row.amcExpiry ? <div className="ledger__sub">Until {new Date(row.amcExpiry).toLocaleDateString('en-GB')}</div> : null}</td>
                   </tr>
                 ))}
               </tbody>
@@ -178,6 +185,31 @@ export default function SalespersonCustomerDetailPage() {
           </div>
         </section>
       ) : null}
+
+      {payRows.some((row) => row.history?.length) ? (
+        <section className="sp-block">
+          <header className="sp-block__head"><h3>Payments received</h3></header>
+          <div className="ledger-wrap">
+            <table className="ledger">
+              <thead><tr><th>Date</th><th>Vehicle</th><th>Paid for</th><th>Amount</th></tr></thead>
+              <tbody>
+                {payRows.flatMap((row) => (row.history ?? []).map((item, index) => ({ ...item, key: `${row.jobId}-${index}`, vehicle: row.registration || row.reference })))
+                  .sort((a, b) => new Date(b.at) - new Date(a.at))
+                  .map((item) => (
+                    <tr key={item.key}>
+                      <td>{new Date(item.at).toLocaleDateString('en-GB')}</td>
+                      <td>{item.vehicle}</td>
+                      <td><strong>{item.kind === 'amc' ? 'AMC' : 'Installation'}</strong></td>
+                      <td>{formatMoney(item.amount)}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      <CustomerCalls customerId={customerId} />
 
       <section className="sp-block">
         <header className="sp-block__head"><h3>Requests for this customer</h3><Link className="panel__link" to="/salesperson/requests">All requests</Link></header>
@@ -239,7 +271,34 @@ export default function SalespersonCustomerDetailPage() {
       </section>
 
       {editOpen ? <EditCustomerDrawer customer={customer} onClose={() => setEditOpen(false)} onSaved={(updated) => { setCustomer((current) => ({ ...current, ...updated })); jobs.refresh(); }} /> : null}
-      <CustomerPaymentDrawer simple customer={customer} rows={payRows.map((row) => ({ ...row, installationInvoiced: row.billed !== null }))} open={payOpen} onClose={() => setPayOpen(false)} onSubmit={async (input) => { await recordMyCustomerPayment(customerId, { jobId: input.jobId, amount: input.amount, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note, confirmOverpay: input.confirmOverpay }); await loadPayments(); }} />
+      <CustomerPaymentDrawer simple customer={customer} rows={unpaidRows.map((row) => ({ ...row, installationInvoiced: row.billed !== null }))} open={payOpen} onClose={() => setPayOpen(false)} onSubmit={async (input) => { await recordMyCustomerPayment(customerId, { jobId: input.jobId, amount: input.amount, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note, confirmOverpay: input.confirmOverpay }); await loadPayments(); }} />
+      {chooseOpen ? (
+        <div className="drawer-root" role="dialog" aria-modal="true" aria-label="What is this payment for?">
+          <button type="button" className="drawer-backdrop" aria-label="Close" onClick={() => setChooseOpen(false)} />
+          <section className="drawer">
+            <header className="drawer__head">
+              <div>
+                <h2 className="drawer__title">What did the customer pay for?</h2>
+                <p className="drawer__subtitle">Choose one. It is saved with that name, so installation money and AMC money are never mixed.</p>
+              </div>
+              <button type="button" className="drawer__close" onClick={() => setChooseOpen(false)} aria-label="Close">×</button>
+            </header>
+            <div className="drawer__form" style={{ display: 'grid', gap: 12 }}>
+              <button type="button" className="btn btn--primary" disabled={unpaidRows.length === 0} onClick={() => { setChooseOpen(false); setPayOpen(true); }}>
+                Installation payment{unpaidRows.length === 0 ? ' (already fully paid)' : ''}
+              </button>
+              <button type="button" className="btn btn--outline" onClick={() => { setChooseOpen(false); setAmcOpen(true); }}>AMC payment</button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+      <AmcPaymentDrawer
+        customer={customer}
+        jobs={payRows.map((row) => ({ id: row.jobId, reference: row.reference, status: 'completed', requestType: 'new_installation', vehicle: { registration: row.registration, label: row.label }, amcExpiryDate: row.amcExpiry }))}
+        open={amcOpen}
+        onClose={() => setAmcOpen(false)}
+        onSubmit={async (id, form) => { await recordMyCustomerAmcPayment(id, form); await loadPayments(); }}
+      />
       <IntakeDrawer open={requestOpen} existing={customer} onClose={() => setRequestOpen(false)} onSaved={() => jobs.refresh()} />
       <ComplaintDrawer open={complaintOpen} customers={[customer]} defaultCustomerId={customer.id} onClose={() => setComplaintOpen(false)} onSaved={loadCustomer} />
     </div>
