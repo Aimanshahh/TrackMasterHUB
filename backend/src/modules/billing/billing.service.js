@@ -367,6 +367,31 @@ async function recordPayment(invoiceId, input, actor) {
   return { payment: payment.toApiJson(), invoice: refreshed.toApiJson() };
 }
 
+/** One row per finished installation of a customer: what was billed, received and is left (for the salesperson screen). */
+async function customerPaymentRows(customerId) {
+  const jobs = await Job.find({ customer: customerId, requestType: 'new_installation', status: 'completed' }).sort({ completedAt: -1 });
+  const invoices = await Invoice.find({ customer: customerId, status: { $ne: 'cancelled' } });
+  const key = (value) => String(value ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return jobs
+    .filter((job) => !job.deviceRemoval?.transferredTo && !job.deviceRemoval?.removal)
+    .map((job) => {
+      const mine = invoices.filter((invoice) => (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration)) && (!invoice.kind || invoice.kind === 'installation'));
+      const billed = mine.length ? round2(mine.reduce((total, invoice) => total + invoiceFigures(invoice).netAmount, 0)) : (job.quotedPrice ?? null);
+      const paid = round2(mine.reduce((total, invoice) => total + invoiceFigures(invoice).netReceived, 0));
+      return {
+        jobId: String(job._id),
+        reference: job.reference,
+        registration: job.vehicle?.registration ?? '',
+        label: job.vehicle?.label ?? '',
+        completedAt: job.completedAt ?? null,
+        billed,
+        paid,
+        left: billed === null ? null : round2(Math.max(0, billed - paid)),
+        state: paid <= 0 ? 'unpaid' : billed !== null && billed - paid > 0 ? 'partial' : 'paid',
+      };
+    });
+}
+
 /**
  * Takes any payment for a customer: the installation, a redo, a removal or anything else. The vehicle's invoice is
  * used if it has one; otherwise it is created and issued first. Paying more than the bill is allowed.
@@ -393,6 +418,10 @@ async function recordCustomerPayment(customerId, input, actor) {
   }
 
   if (!invoice) {
+    const planned = input.billAmount === undefined || input.billAmount === '' ? (kind === 'installation' ? job?.quotedPrice ?? received : received) : Number(input.billAmount) - (Number(input.discount) || 0);
+    if (Number.isFinite(planned) && received > round2(planned) && input.confirmOverpay !== true) {
+      throw makeError(errorCodes.OVERPAYMENT_CONFIRM, `This is ${round2(received - planned)} more than the ${round2(planned)} due. Confirm to record it anyway.`, 409, { due: round2(planned), received, extra: round2(received - planned) });
+    }
     const bill = input.billAmount === undefined || input.billAmount === '' ? (kind === 'installation' ? job?.quotedPrice ?? received : received) : input.billAmount;
     const base = { amount: bill, discount: input.discount, kind, notes: String(input.note ?? '').slice(0, 1000) };
     if (kind === 'installation' && job && !(await Invoice.findOne({ job: job._id, status: { $ne: 'cancelled' } }))) {
@@ -402,6 +431,11 @@ async function recordCustomerPayment(customerId, input, actor) {
       if (job) await Invoice.updateOne({ _id: invoice.id }, { $set: { job: job._id, jobReference: job.reference, vehicle: job.vehicle ?? {} } });
     }
     invoice = await Invoice.findById(invoice.id);
+  }
+  /* More than is due is allowed, but only once the person has been asked and said yes. */
+  const due = Math.max(0, round2(invoice.balance()));
+  if (received > due && input.confirmOverpay !== true) {
+    throw makeError(errorCodes.OVERPAYMENT_CONFIRM, `This is ${round2(received - due)} more than the ${due} still due. Confirm to record it anyway.`, 409, { due, received, extra: round2(received - due) });
   }
   if (invoice.status === 'draft') await issueInvoice(invoice._id, actor);
 
@@ -867,6 +901,7 @@ export {
   issueInvoice,
   recordAmcPayment,
   recordCustomerPayment,
+  customerPaymentRows,
   cancelInvoice,
   recordPayment,
   listPayments,

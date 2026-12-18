@@ -9,7 +9,9 @@ import EditCustomerDrawer from '../../components/salesperson/EditCustomerDrawer.
 import IntakeDrawer from '../../components/salesperson/IntakeDrawer.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useMyJobs } from '../../hooks/useSalesperson.js';
-import { deleteCustomerRecord, fetchComplaints, fetchCustomer, updateCustomer } from '../../lib/api.js';
+import CustomerPaymentDrawer from '../../components/billing/CustomerPaymentDrawer.jsx';
+import { formatMoney } from '../../lib/format.js';
+import { deleteCustomerRecord, fetchComplaints, fetchCustomer, fetchMyCustomerPayments, recordMyCustomerPayment, updateCustomer } from '../../lib/api.js';
 
 const priorityLabel = { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' };
 
@@ -26,6 +28,10 @@ export default function SalespersonCustomerDetailPage() {
   const [requestOpen, setRequestOpen] = useState(false);
   const [complaintOpen, setComplaintOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [payRows, setPayRows] = useState([]);
+  const [payOpen, setPayOpen] = useState(false);
+  const loadPayments = useCallback(() => fetchMyCustomerPayments(customerId).then((payload) => setPayRows(payload.data)).catch(() => setPayRows([])), [customerId]);
+  useEffect(() => { loadPayments(); }, [loadPayments]);
 
   const [followUp, setFollowUp] = useState('');
   const [note, setNote] = useState('');
@@ -111,6 +117,7 @@ export default function SalespersonCustomerDetailPage() {
         <div className="sp-customer__actions">
           <button type="button" className="btn btn--primary" onClick={() => setRequestOpen(true)}>Send to operations</button>
           <button type="button" className="btn btn--outline" onClick={() => setEditOpen(true)}>Edit customer</button>
+          {payRows.length > 0 ? <button type="button" className="btn btn--primary" onClick={() => setPayOpen(true)}>Record payment</button> : null}
           <button type="button" className="btn btn--outline btn--danger" onClick={removeCustomer}>Delete customer</button>
           <button type="button" className="btn btn--outline" onClick={() => setComplaintOpen(true)}>Log complaint</button>
         </div>
@@ -149,6 +156,28 @@ export default function SalespersonCustomerDetailPage() {
           </form>
         </section>
       </div>
+
+      {payRows.length > 0 ? (
+        <section className="sp-block">
+          <header className="sp-block__head"><h3>Payments for finished installations</h3></header>
+          <div className="ledger-wrap">
+            <table className="ledger">
+              <thead><tr><th>Vehicle</th><th>Billed</th><th>Received</th><th>Left</th><th>Status</th></tr></thead>
+              <tbody>
+                {payRows.map((row) => (
+                  <tr key={row.jobId}>
+                    <td><strong>{row.registration || row.reference}</strong><div className="ledger__sub">{row.label}</div></td>
+                    <td>{row.billed === null ? 'No price' : formatMoney(row.billed)}</td>
+                    <td>{formatMoney(row.paid)}</td>
+                    <td>{row.left === null ? '—' : formatMoney(row.left)}</td>
+                    <td style={{ color: row.state === 'paid' ? 'var(--ok, #1a7f37)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{{ paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid' }[row.state]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       <section className="sp-block">
         <header className="sp-block__head"><h3>Requests for this customer</h3><Link className="panel__link" to="/salesperson/requests">All requests</Link></header>
@@ -210,6 +239,7 @@ export default function SalespersonCustomerDetailPage() {
       </section>
 
       {editOpen ? <EditCustomerDrawer customer={customer} onClose={() => setEditOpen(false)} onSaved={(updated) => { setCustomer((current) => ({ ...current, ...updated })); jobs.refresh(); }} /> : null}
+      <CustomerPaymentDrawer simple customer={customer} rows={payRows.map((row) => ({ ...row, installationInvoiced: row.billed !== null }))} open={payOpen} onClose={() => setPayOpen(false)} onSubmit={async (input) => { await recordMyCustomerPayment(customerId, { jobId: input.jobId, amount: input.amount, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note, confirmOverpay: input.confirmOverpay }); await loadPayments(); }} />
       <IntakeDrawer open={requestOpen} existing={customer} onClose={() => setRequestOpen(false)} onSaved={() => jobs.refresh()} />
       <ComplaintDrawer open={complaintOpen} customers={[customer]} defaultCustomerId={customer.id} onClose={() => setComplaintOpen(false)} onSaved={loadCustomer} />
     </div>

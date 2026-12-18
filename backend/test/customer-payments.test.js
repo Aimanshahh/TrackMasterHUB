@@ -18,7 +18,7 @@ after(async () => { if (hasDb) await closeTestDb(); });
 test('a payment can be recorded for a vehicle with no invoice, and can be more than the bill', { skip }, async () => {
   const { default: Invoice } = await import('../src/models/Invoice.js');
   const job = await makeCompletedJob(ctx, { price: 20000 });
-  const out = await billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 25000, method: 'cash' }, ctx.actor);
+  const out = await billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 25000, method: 'cash', confirmOverpay: true }, ctx.actor);
   assert.equal(out.invoice.amount, 20000); // billed at the agreed price
   assert.equal(out.invoice.paidAmount, 25000);
   assert.equal(out.invoice.paymentState, 'paid');
@@ -26,7 +26,7 @@ test('a payment can be recorded for a vehicle with no invoice, and can be more t
   assert.equal(await Invoice.countDocuments({ job: job._id }), 1);
 
   // A second payment lands on the same invoice instead of making another.
-  await billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 500 }, ctx.actor);
+  await billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 500, confirmOverpay: true }, ctx.actor);
   assert.equal(await Invoice.countDocuments({ job: job._id }), 1);
 });
 
@@ -52,4 +52,33 @@ test('an AMC payment can be recorded for a vehicle whose AMC has not expired', {
   const out = await billing.recordAmcPayment(String(job.customer), { jobId: String(job._id), amount: 4000, amcExpiryDate: future.toISOString().slice(0, 10) }, ctx.actor);
   assert.equal(out.invoice.kind === 'amc' || out.payment.type === 'amc', true);
   assert.equal(new Date((await Job.findById(job._id)).amcExpiryDate).toISOString().slice(0, 10), future.toISOString().slice(0, 10));
+});
+
+test('a payment above what is due is refused until it is confirmed, and nothing is saved meanwhile', { skip }, async () => {
+  const { default: Invoice } = await import('../src/models/Invoice.js');
+  const job = await makeCompletedJob(ctx, { price: 20000 });
+  await assert.rejects(
+    billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 25000 }, ctx.actor),
+    (e) => e.code === 'OVERPAYMENT_CONFIRM' && e.status === 409 && e.details.extra === 5000,
+  );
+  assert.equal(await Invoice.countDocuments({ job: job._id }), 0); // no half-made invoice left behind
+  const ok = await billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 25000, confirmOverpay: true }, ctx.actor);
+  assert.equal(ok.invoice.paidAmount, 25000);
+
+  // Part and exact payments need no confirmation, and a second payment on a settled invoice does.
+  const part = await makeCompletedJob(ctx, { price: 20000 });
+  await billing.recordCustomerPayment(String(part.customer), { jobId: String(part._id), kind: 'installation', amount: 5000 }, ctx.actor);
+  await billing.recordCustomerPayment(String(part.customer), { jobId: String(part._id), kind: 'installation', amount: 15000 }, ctx.actor);
+  await assert.rejects(billing.recordCustomerPayment(String(part.customer), { jobId: String(part._id), kind: 'installation', amount: 1 }, ctx.actor), (e) => e.code === 'OVERPAYMENT_CONFIRM');
+});
+
+test('payment rows list each finished installation with billed, received and left', { skip }, async () => {
+  const job = await makeCompletedJob(ctx, { price: 20000 });
+  await billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 12000 }, ctx.actor);
+  const rows = await billing.customerPaymentRows(String(job.customer));
+  const row = rows.find((item) => item.jobId === String(job._id));
+  assert.equal(row.billed, 20000);
+  assert.equal(row.paid, 12000);
+  assert.equal(row.left, 8000);
+  assert.equal(row.state, 'partial');
 });
