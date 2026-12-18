@@ -379,6 +379,8 @@ async function customerPaymentRows(customerId) {
   const invoices = allInvoices.filter((invoice) => !isAmc(invoice));
   const amcInvoices = allInvoices.filter(isAmc);
   const key = (value) => String(value ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const paymentRows = await Payment.find({ customer: customerId }).sort({ receivedAt: -1 }).lean();
+  const invoiceById = new Map(allInvoices.map((invoice) => [String(invoice._id), invoice]));
   return jobs
     .filter((job) => !job.deviceRemoval?.transferredTo && !job.deviceRemoval?.removal)
     .map((job) => {
@@ -388,12 +390,17 @@ async function customerPaymentRows(customerId) {
       const amcPaid = round2(amcInvoices
         .filter((invoice) => (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration)))
         .reduce((total, invoice) => total + invoiceFigures(invoice).netReceived, 0));
+      const sameVehicle = (invoice) => Boolean(invoice) && (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration));
+      const history = paymentRows
+        .filter((row) => sameVehicle(invoiceById.get(String(row.invoice))))
+        .map((row) => ({ at: row.receivedAt, amount: row.amount, kind: row.type === 'amc' || isAmc(invoiceById.get(String(row.invoice))) ? 'amc' : 'installation', method: row.method }));
       return {
         jobId: String(job._id),
         reference: job.reference,
         registration: job.vehicle?.registration ?? '',
         label: job.vehicle?.label ?? '',
         completedAt: job.completedAt ?? null,
+        history,
         amcPaid,
         amcExpiry: job.amcExpiryDate ?? null,
         billed,
