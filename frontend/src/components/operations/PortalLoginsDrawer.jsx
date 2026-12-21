@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { applyPortalLogins, fetchPortalLogins } from '../../lib/api.js';
+import { applyPortalLogins, autoPortalLogins, fetchPortalLogins } from '../../lib/api.js';
 
 /**
  * Each customer's app login as the Hub has it, next to the login the tracking portal shows for the same devices
@@ -12,9 +12,12 @@ export default function PortalLoginsDrawer({ onClose, onDone }) {
   const [choice, setChoice] = useState({});
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);
+  const [auto, setAuto] = useState(null);
 
   useEffect(() => {
-    fetchPortalLogins()
+    /* Clear cases are applied straight away; only the unclear ones are left to choose. */
+    autoPortalLogins()
+      .then((done) => { setAuto(done.data); return fetchPortalLogins(); })
       .then((payload) => {
         setState({ status: 'ready', data: payload.data, error: null });
         setPicked(new Set(payload.data.rows.filter((row) => !row.several).map((row) => row.customerId)));
@@ -55,13 +58,14 @@ export default function PortalLoginsDrawer({ onClose, onDone }) {
       <aside className="drawer drawer--wide">
         <header className="drawer__head">
           <div>
-            <h2>Match customer logins</h2>
+            <h2>Customer logins from the portal</h2>
             <p>The login each customer's vehicles have on the tracking portal, matched by device IMEI. The portal owner and shared accounts are ignored. Passwords are not shown by the portal and are not changed.</p>
           </div>
           <button type="button" className="btn btn--outline btn--small" onClick={onClose}>Close</button>
         </header>
         <div className="drawer__body">
-          {state.status === 'loading' ? <p className="data-state" role="status">Reading the portal…</p> : null}
+          {state.status === 'loading' ? <p className="data-state" role="status">Reading the portal and updating logins…</p> : null}
+          {auto ? <p className="panel__note"><strong>{auto.updated}</strong> customer logins were updated from the portal automatically{auto.unclear ? `. ${auto.unclear} need a choice below.` : '. Nothing else needs a choice.'} This also runs by itself every hour.</p> : null}
           {state.error ? <p className="form-alert" role="alert">{state.error}</p> : null}
           {result ? (
             <div className="shezz-result">

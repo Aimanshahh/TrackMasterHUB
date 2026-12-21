@@ -40,6 +40,7 @@ import {
   getShezzPreview,
   getPortalLogins,
   postPortalLogins,
+  postPortalLoginsAuto,
   getStockCheck,
   getFittedOutside,
   postBackToStock,
@@ -120,6 +121,7 @@ operationsRouter.get('/shezz/preview', deskOnly, getShezzPreview);
 operationsRouter.post('/shezz/sync', deskOnly, postShezzSync);
 operationsRouter.get('/portal-logins', deskOnly, getPortalLogins);
 operationsRouter.post('/portal-logins', deskOnly, postPortalLogins);
+operationsRouter.post('/portal-logins/auto', deskOnly, postPortalLoginsAuto);
 operationsRouter.get('/stock-check', deskOnly, getStockCheck);
 operationsRouter.post('/stock-check', deskOnly, postStockCheck);
 operationsRouter.get('/fitted-devices', deskOnly, getFittedOutside);
