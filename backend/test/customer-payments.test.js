@@ -101,3 +101,19 @@ test('payment rows list each payment with its kind, installation or AMC', { skip
   const row = (await billing.customerPaymentRows(String(job.customer))).find((item) => item.jobId === String(job._id));
   assert.deepEqual(row.history.map((item) => [item.kind, item.amount]).sort(), [['amc', 3000], ['installation', 20000]]);
 });
+
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+test('a payment screenshot is stored and shown in the history', { skip }, async () => {
+  const job = await makeCompletedJob(ctx, { price: 20000 });
+  await billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 5000, proof: { name: 'p.png', mimeType: 'image/png', dataUrl: PNG } }, ctx.actor);
+  const row = (await billing.customerPaymentRows(String(job.customer))).find((item) => item.jobId === String(job._id));
+  assert.equal(row.history[0].proof.dataUrl, PNG);
+});
+
+test('a bad screenshot is refused before anything is created', { skip }, async () => {
+  const { default: Invoice } = await import('../src/models/Invoice.js');
+  const job = await makeCompletedJob(ctx, { price: 20000 });
+  await assert.rejects(billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 5000, proof: { name: 'x.pdf', mimeType: 'application/pdf', dataUrl: 'data:application/pdf;base64,AAAA' } }, ctx.actor));
+  assert.equal(await Invoice.countDocuments({ job: job._id }), 0);
+});
