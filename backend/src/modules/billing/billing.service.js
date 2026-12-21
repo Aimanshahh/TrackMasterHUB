@@ -295,6 +295,17 @@ async function deleteInvoice(id, input, actor) {
  * against the remaining balance rather than the invoice total; the invoice's
  * paidAmount is then recalculated from the payment rows.
  */
+/** A payment screenshot is optional; when present it must be a small JPG, PNG or WebP image. */
+function readProof(raw) {
+  if (!raw?.dataUrl) return null;
+  const dataUrl = String(raw.dataUrl);
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,[A-Za-z0-9+/=\r\n]+$/.exec(dataUrl);
+  if (!match || dataUrl.length > 700000) {
+    throw makeError(errorCodes.VALIDATION_ERROR, 'Payment proof must be a JPG, PNG or WebP image smaller than 500 KB.');
+  }
+  return { name: String(raw.name ?? 'Payment proof').trim().slice(0, 200), mimeType: match[1], dataUrl };
+}
+
 async function recordPayment(invoiceId, input, actor) {
   const invoice = await Invoice.findById(invoiceId);
   if (!invoice) throw makeError(errorCodes.NOT_FOUND, 'No invoice matches that id.');
@@ -321,6 +332,7 @@ async function recordPayment(invoiceId, input, actor) {
   }
 
   const method = PAYMENT_METHODS.includes(input.method) ? input.method : 'cash';
+  const proof = readProof(input.proof);
 
   const payment = await Payment.create({
     invoice: invoice._id,
@@ -331,6 +343,7 @@ async function recordPayment(invoiceId, input, actor) {
     transactionRef: String(input.transactionRef ?? '').trim().slice(0, 120),
     receivedAt,
     note: String(input.note ?? '').trim().slice(0, 400),
+    proof,
     recordedBy: actor.id,
   });
 
@@ -393,7 +406,7 @@ async function customerPaymentRows(customerId) {
       const sameVehicle = (invoice) => Boolean(invoice) && (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration));
       const history = paymentRows
         .filter((row) => sameVehicle(invoiceById.get(String(row.invoice))))
-        .map((row) => ({ at: row.receivedAt, amount: row.amount, kind: row.type === 'amc' || isAmc(invoiceById.get(String(row.invoice))) ? 'amc' : 'installation', method: row.method }));
+        .map((row) => ({ at: row.receivedAt, amount: row.amount, kind: row.type === 'amc' || isAmc(invoiceById.get(String(row.invoice))) ? 'amc' : 'installation', method: row.method, proof: row.proof?.dataUrl ? { name: row.proof.name, dataUrl: row.proof.dataUrl } : null }));
       return {
         jobId: String(job._id),
         reference: job.reference,
@@ -428,6 +441,7 @@ async function recordCustomerPayment(customerId, input, actor) {
 
   const received = round2(input.amount);
   if (!Number.isFinite(received) || received <= 0) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the amount the customer paid.');
+  readProof(input.proof); // refuse a bad screenshot before anything is created
 
   let invoice = null;
   if (input.invoiceId) {
@@ -462,7 +476,7 @@ async function recordCustomerPayment(customerId, input, actor) {
   }
   if (invoice.status === 'draft') await issueInvoice(invoice._id, actor);
 
-  return recordPayment(invoice._id, { amount: received, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note }, actor);
+  return recordPayment(invoice._id, { amount: received, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note, proof: input.proof }, actor);
 }
 
 async function recordAmcPayment(customerId, input, actor) {
@@ -494,19 +508,7 @@ async function recordAmcPayment(customerId, input, actor) {
     throw makeError(errorCodes.VALIDATION_ERROR, 'Enter a valid date received.');
   }
 
-  let proof = null;
-  if (input.proof?.dataUrl) {
-    const dataUrl = String(input.proof.dataUrl);
-    const match = /^data:(image\/(?:jpeg|png|webp));base64,[A-Za-z0-9+/=\r\n]+$/.exec(dataUrl);
-    if (!match || dataUrl.length > 700000) {
-      throw makeError(errorCodes.VALIDATION_ERROR, 'Payment proof must be a JPG, PNG or WebP image smaller than 500 KB.');
-    }
-    proof = {
-      name: String(input.proof.name ?? 'Payment proof').trim().slice(0, 200),
-      mimeType: match[1],
-      dataUrl,
-    };
-  }
+  const proof = readProof(input.proof);
 
   const invoice = await Invoice.create({
     customer: customer._id,

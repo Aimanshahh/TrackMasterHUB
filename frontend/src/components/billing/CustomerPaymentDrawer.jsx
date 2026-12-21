@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import ProofField from './ProofField.jsx';
 import { PAYMENT_METHOD_OPTIONS } from '../../app/billing.js';
 import { formatMoney } from '../../lib/format.js';
 
@@ -17,6 +18,7 @@ const KINDS = [
  * If the vehicle has no invoice yet one is made for you; if it has, the payment goes on it. More than the bill is fine.
  */
 export default function CustomerPaymentDrawer({ customer, rows, open, onClose, onSubmit, simple = false }) {
+  const [proof, setProof] = useState(null);
   const [form, setForm] = useState({ jobId: '', kind: 'installation', billAmount: '', amount: '', method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -28,6 +30,7 @@ export default function CustomerPaymentDrawer({ customer, rows, open, onClose, o
     setForm({ jobId: first?.jobId ?? '', kind: 'installation', billAmount: '', amount: first?.left > 0 ? String(first.left) : '', method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
     setError(null);
     setExtra(null);
+    setProof(null);
     setSaving(false);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -49,7 +52,7 @@ export default function CustomerPaymentDrawer({ customer, rows, open, onClose, o
     if (!(Number(form.amount) > 0)) return setError('Enter the amount received.');
     setSaving(true);
     try {
-      await onSubmit({ ...form, jobId: form.jobId || undefined, billAmount: form.billAmount === '' ? undefined : form.billAmount, confirmOverpay });
+      await onSubmit({ ...form, jobId: form.jobId || undefined, billAmount: form.billAmount === '' ? undefined : form.billAmount, confirmOverpay, proof });
       onClose();
     } catch (err) {
       /* The customer paid more than is due: ask first, then record it only if the person says yes. */
@@ -113,6 +116,7 @@ export default function CustomerPaymentDrawer({ customer, rows, open, onClose, o
               <span className="field__label">Note</span>
               <input className="input" maxLength={400} value={form.note} onChange={update('note')} />
             </label>
+            <ProofField value={proof} onChange={setProof} />
           </div>
           {error ? <p className="form-alert" role="alert">{error}</p> : null}
           {extra ? (

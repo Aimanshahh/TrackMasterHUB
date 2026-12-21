@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { PAYMENT_METHOD_OPTIONS } from '../../app/billing.js';
 import { formatMoney } from '../../lib/format.js';
+import ProofField from './ProofField.jsx';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -12,6 +13,7 @@ const today = () => new Date().toISOString().slice(0, 10);
  */
 export default function PaymentDrawer({ invoice, open, onClose, onSubmit, partial = false }) {
   const [form, setForm] = useState({ amount: '', method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
+  const [proof, setProof] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -19,6 +21,7 @@ export default function PaymentDrawer({ invoice, open, onClose, onSubmit, partia
     if (!open || !invoice) return;
     setForm({ amount: partial ? '' : String(invoice.balance), method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
     setError(null);
+    setProof(null);
     setSaving(false);
   }, [open, invoice, partial]);
 
@@ -53,6 +56,7 @@ export default function PaymentDrawer({ invoice, open, onClose, onSubmit, partia
         receivedAt: form.receivedAt,
         transactionRef: form.transactionRef,
         note: form.note,
+        proof,
       });
       onClose();
     } catch (error_) {
@@ -135,6 +139,7 @@ export default function PaymentDrawer({ invoice, open, onClose, onSubmit, partia
               <span className="field__label">Note</span>
               <input className="input" maxLength={400} placeholder="Anything the next person should know about this payment" value={form.note} onChange={update('note')} />
             </label>
+            <ProofField value={proof} onChange={setProof} />
           </div>
 
           <p className="pay-outcome" data-state={remaining === 0 ? 'settled' : 'open'} role="status">

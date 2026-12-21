@@ -33,24 +33,6 @@ export default function AmcPaymentDrawer({ customer, jobs, open, onClose, onSubm
 
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
 
-  async function readProof(event) {
-    const file = event.target.files?.[0];
-    if (!file) return setForm((current) => ({ ...current, proof: null }));
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      return setError('Payment proof must be a JPG, PNG or WebP image.');
-    }
-    if (file.size > 500 * 1024) {
-      return setError('Payment proof must be smaller than 500 KB.');
-    }
-    const reader = new FileReader();
-    reader.onload = () => setForm((current) => ({
-      ...current,
-      proof: { name: file.name, mimeType: file.type, dataUrl: reader.result },
-    }));
-    reader.onerror = () => setError('The payment screenshot could not be read.');
-    reader.readAsDataURL(file);
-  }
-
   async function submit(event) {
     event.preventDefault();
     setError(null);
@@ -119,11 +101,7 @@ export default function AmcPaymentDrawer({ customer, jobs, open, onClose, onSubm
               <span className="field__label">Transaction reference</span>
               <input className="input" maxLength={120} placeholder="JazzCash, EasyPaisa or bank transaction ID" value={form.transactionRef} onChange={update('transactionRef')} />
             </label>
-            <label className="field field--full">
-              <span className="field__label">Payment screenshot <i>Optional</i></span>
-              <input className="input" type="file" accept="image/jpeg,image/png,image/webp" onChange={readProof} />
-              {form.proof ? <span className="ledger__sub">{form.proof.name} attached</span> : null}
-            </label>
+            <ProofField value={form.proof} onChange={(proof) => setForm((current) => ({ ...current, proof }))} />
             <label className="field field--full">
               <span className="field__label">Note</span>
               <input className="input" maxLength={400} placeholder="Optional payment note" value={form.note} onChange={update('note')} />

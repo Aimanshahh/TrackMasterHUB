@@ -78,6 +78,7 @@ export const postMyCustomerPayment = async (req, res, next) => {
       transactionRef: body.transactionRef,
       note: body.note,
       confirmOverpay: body.confirmOverpay === true,
+      proof: body.proof,
     }, req.user);
     return res.status(201).json({ data: result });
   } catch (error) { next(error); }

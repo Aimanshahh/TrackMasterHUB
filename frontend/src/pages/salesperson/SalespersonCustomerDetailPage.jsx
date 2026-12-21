@@ -191,7 +191,7 @@ export default function SalespersonCustomerDetailPage() {
           <header className="sp-block__head"><h3>Payments received</h3></header>
           <div className="ledger-wrap">
             <table className="ledger">
-              <thead><tr><th>Date</th><th>Vehicle</th><th>Paid for</th><th>Amount</th></tr></thead>
+              <thead><tr><th>Date</th><th>Vehicle</th><th>Paid for</th><th>Amount</th><th>Screenshot</th></tr></thead>
               <tbody>
                 {payRows.flatMap((row) => (row.history ?? []).map((item, index) => ({ ...item, key: `${row.jobId}-${index}`, vehicle: row.registration || row.reference })))
                   .sort((a, b) => new Date(b.at) - new Date(a.at))
@@ -201,6 +201,7 @@ export default function SalespersonCustomerDetailPage() {
                       <td>{item.vehicle}</td>
                       <td><strong>{item.kind === 'amc' ? 'AMC' : 'Installation'}</strong></td>
                       <td>{formatMoney(item.amount)}</td>
+                      <td>{item.proof ? <a href={item.proof.dataUrl} target="_blank" rel="noreferrer">View</a> : '—'}</td>
                     </tr>
                   ))}
               </tbody>
@@ -271,7 +272,7 @@ export default function SalespersonCustomerDetailPage() {
       </section>
 
       {editOpen ? <EditCustomerDrawer customer={customer} onClose={() => setEditOpen(false)} onSaved={(updated) => { setCustomer((current) => ({ ...current, ...updated })); jobs.refresh(); }} /> : null}
-      <CustomerPaymentDrawer simple customer={customer} rows={unpaidRows.map((row) => ({ ...row, installationInvoiced: row.billed !== null }))} open={payOpen} onClose={() => setPayOpen(false)} onSubmit={async (input) => { await recordMyCustomerPayment(customerId, { jobId: input.jobId, amount: input.amount, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note, confirmOverpay: input.confirmOverpay }); await loadPayments(); }} />
+      <CustomerPaymentDrawer simple customer={customer} rows={unpaidRows.map((row) => ({ ...row, installationInvoiced: row.billed !== null }))} open={payOpen} onClose={() => setPayOpen(false)} onSubmit={async (input) => { await recordMyCustomerPayment(customerId, { jobId: input.jobId, amount: input.amount, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note, confirmOverpay: input.confirmOverpay, proof: input.proof }); await loadPayments(); }} />
       {chooseOpen ? (
         <div className="drawer-root" role="dialog" aria-modal="true" aria-label="What is this payment for?">
           <button type="button" className="drawer-backdrop" aria-label="Close" onClick={() => setChooseOpen(false)} />
