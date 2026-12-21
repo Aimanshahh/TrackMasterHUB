@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ProofField from './ProofField.jsx';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
