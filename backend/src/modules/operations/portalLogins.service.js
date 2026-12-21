@@ -123,3 +123,33 @@ export async function applyPortalLogins({ changes = [] } = {}, actor) {
   }
   return { updated, skipped };
 }
+
+/**
+ * Sets every customer's app login from the portal without anyone reviewing it: wherever the portal shows one clear
+ * login for their vehicles, that becomes the customer's login. Unclear cases (several different logins) are left alone.
+ */
+export async function autoApplyPortalLogins(actor = { id: null, name: 'Automatic sync' }) {
+  const { rows } = await previewPortalLogins({ refresh: false });
+  const clear = rows.filter((row) => !row.several).map((row) => ({ customerId: row.customerId, login: row.proposed }));
+  if (!clear.length) return { updated: 0, skipped: 0, unclear: rows.length };
+  const result = await applyPortalLogins({ changes: clear }, actor);
+  return { ...result, unclear: rows.length - clear.length };
+}
+
+let loginTimer = null;
+
+/** Keeps logins in step with the portal: a few minutes after start, then every hour. */
+export function startPortalLoginSync() {
+  if (loginTimer || env.nodeEnv === 'test') return;
+  const run = async () => {
+    try {
+      const result = await autoApplyPortalLogins();
+      if (result.updated) console.log(`[portal-logins] ${result.updated} customer logins updated from the portal (${result.unclear} need a choice)`);
+    } catch (error) {
+      console.error('[portal-logins] sync failed:', error.message);
+    }
+  };
+  setTimeout(run, 3 * 60 * 1000).unref?.();
+  loginTimer = setInterval(run, 60 * 60 * 1000);
+  loginTimer.unref?.();
+}

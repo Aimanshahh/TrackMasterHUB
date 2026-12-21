@@ -5,6 +5,7 @@ import { backfillRegisteredAt } from './modules/customers/customers.service.js';
 import { failStaleImports } from './modules/imports/imports.service.js';
 import { startFollowUpReminders } from './modules/notifications/followUpReminders.service.js';
 import { startMessageSweep } from './modules/messaging/messaging.service.js';
+import { startPortalLoginSync } from './modules/operations/portalLogins.service.js';
 import { startTrackingSync } from './modules/tracking/tracking.service.js';
 
 // Set the MongoDB URI from environment variables before starting the server.
@@ -27,6 +28,7 @@ async function start() {
 
   const app = createApp();
   startTrackingSync();
+  startPortalLoginSync();
   startMessageSweep();
   startFollowUpReminders();
   const server = app.listen(env.port, () => {

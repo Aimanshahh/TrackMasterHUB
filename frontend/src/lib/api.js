@@ -197,6 +197,10 @@ export function fetchPortalLogins() {
   return apiRequest('/api/operations/portal-logins');
 }
 
+export function autoPortalLogins() {
+  return sendJson('/api/operations/portal-logins/auto', 'POST', {});
+}
+
 export function applyPortalLogins(changes) {
   return sendJson('/api/operations/portal-logins', 'POST', { changes });
 }

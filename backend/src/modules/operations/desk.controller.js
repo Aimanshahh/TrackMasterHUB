@@ -1,5 +1,5 @@
 import { applyStockCheck, previewStockCheck } from './stockCheck.service.js';
-import { applyPortalLogins, previewPortalLogins } from './portalLogins.service.js';
+import { applyPortalLogins, autoApplyPortalLogins, previewPortalLogins } from './portalLogins.service.js';
 import { applyShezzSync, previewShezzSync } from './shezz.service.js';
 import { listFittedOutside, sendBackToStock } from './portalVehicle.js';
 import { recordPastInstallation } from './backfill.service.js';
@@ -127,4 +127,12 @@ export async function getPortalLogins(req, res, next) {
 
 export async function postPortalLogins(req, res, next) {
   try { return res.json({ data: await applyPortalLogins(req.body ?? {}, req.user) }); } catch (error) { next(error); }
+}
+
+export async function postPortalLoginsAuto(req, res, next) {
+  try {
+    const { refreshPortals } = await import('../technician/portalCheck.js');
+    await refreshPortals();
+    return res.json({ data: await autoApplyPortalLogins(req.user) });
+  } catch (error) { next(error); }
 }
