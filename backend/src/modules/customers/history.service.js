@@ -44,7 +44,7 @@ export async function getCustomerHistory(customerId, user) {
     Job.find({ customer: customer._id }).sort({ createdAt: 1 }).populate('technician', 'name').populate('createdBy', 'name role'),
     Complaint.find({ customer: customer._id }).sort({ createdAt: 1 }),
     includeMoney ? Invoice.find({ customer: customer._id }).sort({ createdAt: 1 }) : [],
-    includeMoney ? Payment.find({ customer: customer._id }).sort({ receivedAt: 1 }) : [],
+    includeMoney ? Payment.find({ customer: customer._id }).sort({ receivedAt: 1 }).populate('invoice', 'reference amount kind vehicle') : [],
     includeMoney ? InvoiceAdjustment.find({ customer: customer._id }).sort({ issuedAt: 1 }) : [],
     listMessagesForCustomer(customer._id),
     CALL_ROLES.includes(user.role) ? listCallsForCustomer(customer._id) : [],

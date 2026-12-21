@@ -264,6 +264,19 @@ async function cancelInvoice(id, input, actor) {
  * Permanently removes an invoice together with the payments, credit notes and refund requests recorded
  * against it. The removal itself is written to the activity log with the figures, so the trail survives.
  */
+/** Deleting an AMC payment puts the vehicle's AMC date back to what it was, so a wrong-vehicle entry leaves no trace. */
+async function undoAmcExpiry(deletedPayments) {
+  for (const gone of deletedPayments.filter((row) => row.type === 'amc' && row.amcJob)) {
+    const job = await Job.findById(gone.amcJob);
+    if (!job || !gone.amcExpiryDate) continue;
+    if (!job.amcExpiryDate || new Date(job.amcExpiryDate).getTime() !== new Date(gone.amcExpiryDate).getTime()) continue;
+    const others = await Payment.find({ type: 'amc', amcJob: job._id, amcExpiryDate: { $ne: null } }).sort({ amcExpiryDate: -1 }).limit(1).lean();
+    const restored = others[0]?.amcExpiryDate ?? gone.previousAmcExpiry ?? null;
+    job.amcExpiryDate = restored ?? undefined;
+    await job.save();
+  }
+}
+
 async function deleteInvoice(id, input, actor) {
   const invoice = await Invoice.findById(id);
   if (!invoice) throw makeError(errorCodes.NOT_FOUND, 'No invoice matches that id.');
@@ -275,6 +288,7 @@ async function deleteInvoice(id, input, actor) {
     refunds: (await RefundRequest.deleteMany({ invoice: invoice._id })).deletedCount ?? 0,
   };
   await Payment.deleteMany({ invoice: invoice._id });
+  await undoAmcExpiry(payments);
   await Invoice.deleteOne({ _id: invoice._id });
 
   const received = round2(payments.reduce((sum, row) => sum + (row.amount ?? 0), 0));
@@ -542,6 +556,7 @@ async function recordAmcPayment(customerId, input, actor) {
     type: 'amc',
     amcJob: job._id,
     amcExpiryDate: newExpiry,
+    previousAmcExpiry: oldExpiry ?? undefined,
     proof,
     recordedBy: actor.id,
   });
@@ -745,7 +760,7 @@ async function listPayments({ q, method, from, to, invoice, customer, page = 1, 
       .sort({ receivedAt: -1, createdAt: -1 })
       .skip(skip)
       .limit(safeLimit)
-      .populate('invoice', 'reference amount paidAmount')
+      .populate('invoice', 'reference amount paidAmount kind vehicle')
       .populate('customer', 'name phone'),
     Payment.countDocuments(filter),
     Payment.aggregate([{ $match: filter }, { $group: { _id: null, sum: { $sum: '$amount' } } }]),

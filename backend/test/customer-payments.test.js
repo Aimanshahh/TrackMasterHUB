@@ -117,3 +117,15 @@ test('a bad screenshot is refused before anything is created', { skip }, async (
   await assert.rejects(billing.recordCustomerPayment(String(job.customer), { jobId: String(job._id), kind: 'installation', amount: 5000, proof: { name: 'x.pdf', mimeType: 'application/pdf', dataUrl: 'data:application/pdf;base64,AAAA' } }, ctx.actor));
   assert.equal(await Invoice.countDocuments({ job: job._id }), 0);
 });
+
+test('deleting an AMC invoice puts the vehicle AMC date back', { skip }, async () => {
+  const { default: Job } = await import('../src/models/Job.js');
+  const { default: Invoice } = await import('../src/models/Invoice.js');
+  const job = await makeCompletedJob(ctx, { price: 20000 });
+  const before = (await Job.findById(job._id)).amcExpiryDate ?? null;
+  const out = await billing.recordAmcPayment(String(job.customer), { jobId: String(job._id), amount: 3000, amcExpiryDate: '2099-06-30' }, ctx.actor);
+  assert.equal((await Job.findById(job._id)).amcExpiryDate.getUTCFullYear(), 2099);
+  const inv = await Invoice.findOne({ job: job._id, kind: 'amc' });
+  await billing.deleteInvoice(String(inv._id), {}, ctx.actor);
+  assert.equal((await Job.findById(job._id)).amcExpiryDate?.getTime() ?? null, before ? new Date(before).getTime() : null);
+});

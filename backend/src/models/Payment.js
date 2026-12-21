@@ -85,6 +85,9 @@ const paymentSchema = new mongoose.Schema(
     amcExpiryDate: {
       type: Date,
     },
+    previousAmcExpiry: {
+      type: Date,
+    },
     proof: {
       name: { type: String, trim: true, maxlength: 200 },
       mimeType: { type: String, trim: true, maxlength: 50 },
@@ -107,9 +110,14 @@ paymentSchema.methods.toApiJson = function () {
   const populated = (value) => Boolean(value && typeof value === 'object' && value._id);
   const invoice = this.invoice;
 
+  const kindLabels = { installation: 'Installation', redo: 'Redo', removal: 'Removal', amc: 'AMC', other: 'Other' };
+  const kind = this.type === 'amc' ? 'amc' : (populated(invoice) ? (invoice.kind || 'installation') : '');
+
   return {
     id: this._id.toString(),
     reference: this.reference,
+    paidFor: kindLabels[kind] ?? '',
+    vehicleRegistration: populated(invoice) ? (invoice.vehicle?.registration ?? '') : '',
     invoice: populated(invoice)
       ? { id: invoice._id.toString(), reference: invoice.reference, amount: invoice.amount }
       : { id: invoice?.toString() ?? '', reference: '', amount: null },

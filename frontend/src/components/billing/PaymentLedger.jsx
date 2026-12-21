@@ -29,7 +29,7 @@ export default function PaymentLedger({ payments, eyebrow, emptyMessage = 'No pa
           <tr>
             <th scope="col">Received</th>
             <th scope="col">Customer</th>
-            <th scope="col">Invoice</th>
+            <th scope="col">Paid for</th>
             <th scope="col">Method</th>
             <th scope="col">Reference</th>
             <th scope="col" className="ledger__num">Amount</th>
@@ -46,7 +46,10 @@ export default function PaymentLedger({ payments, eyebrow, emptyMessage = 'No pa
                 <span className="ledger__strong">{payment.customer?.name || 'Customer'}</span>
                 <span className="ledger__sub">{payment.customer?.phone || '—'}</span>
               </td>
-              <td><span className="ledger__ref">{payment.invoice?.reference || '—'}</span></td>
+              <td>
+                <span className="ledger__strong">{payment.paidFor || '—'}</span>
+                <span className="ledger__sub">{[payment.vehicleRegistration, payment.invoice?.reference].filter(Boolean).join(' · ') || '—'}</span>
+              </td>
               <td><span className="ledger__strong">{payment.methodLabel}</span></td>
               <td className="ledger__muted">
                 {payment.transactionRef || payment.note || '—'}

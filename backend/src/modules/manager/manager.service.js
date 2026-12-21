@@ -234,7 +234,7 @@ async function getCustomerProfile(customerId, { installedOnly = false } = {}) {
       .sort({ createdAt: -1 })
       .populate('technician', 'name station'),
     Invoice.find({ customer: customer._id }).sort({ createdAt: -1 }),
-    Payment.find({ customer: customer._id }).sort({ receivedAt: -1 }),
+    Payment.find({ customer: customer._id }).sort({ receivedAt: -1 }).populate('invoice', 'reference amount kind vehicle'),
     Complaint.find({ customer: customer._id }).sort({ createdAt: -1 }).limit(20),
     InvoiceAdjustment.find({ customer: customer._id }).sort({ issuedAt: -1 }),
     Certificate.find({ customer: customer._id }).sort({ issuedAt: -1 }),
