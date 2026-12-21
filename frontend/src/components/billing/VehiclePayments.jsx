@@ -68,7 +68,11 @@ export default function VehiclePayments({ rows }) {
                 <td data-due={(row.left ?? 1) > 0}>{row.left === null ? '—' : formatMoney(row.left)}</td>
                 <td><span className="pill" style={{ color: row.state === 'paid' ? 'var(--ok, #1a7f37)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{LABEL[row.state]}</span></td>
                 <td>{row.extraCount ? `${formatMoney(row.extraBilled)}${row.extraLeft > 0 ? ` · ${formatMoney(row.extraLeft)} left` : ' · paid'}` : '—'}</td>
-                <td>{row.amcPaid ? `${formatMoney(row.amcPaid)} received` : 'No AMC payment'}{amc.label === 'Unknown' ? '' : <div className="ledger__sub" style={{ color: amc.color === 'red' ? 'var(--danger, #c62828)' : undefined }}>{amc.label === 'Expired' ? `Expired ${new Date(row.amcExpiry).toLocaleDateString('en-GB')}, not renewed` : `Until ${new Date(row.amcExpiry).toLocaleDateString('en-GB')}`}</div>}</td>
+                <td>
+                  <span className="pill" style={{ color: row.amcPaid ? 'var(--ok, #1a7f37)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{row.amcPaid ? 'AMC paid' : 'AMC unpaid'}</span>
+                  {row.amcPaid ? <div className="ledger__sub">{formatMoney(row.amcPaid)} received</div> : null}
+                  {amc.label === 'Unknown' ? <div className="ledger__sub">No expiry on the portal</div> : <div className="ledger__sub">Portal expiry {new Date(row.amcExpiry).toLocaleDateString('en-GB')}{amc.label === 'Expired' ? ' (expired)' : ''}</div>}
+                </td>
               </tr>
             );
           })}
