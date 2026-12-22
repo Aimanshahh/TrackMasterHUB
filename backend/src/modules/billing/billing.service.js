@@ -419,7 +419,7 @@ async function customerPaymentRows(customerId) {
         billed,
         paid,
         left: billed === null ? null : round2(Math.max(0, billed - paid)),
-        state: paid <= 0 ? 'unpaid' : billed !== null && billed - paid > 0 ? 'partial' : 'paid',
+        state: paid <= 0 ? (billed === null ? 'untracked' : 'unpaid') : billed !== null && billed - paid > 0 ? 'partial' : 'paid',
       };
     });
 }
