@@ -722,6 +722,11 @@ export function getCustomerPortalDevice(imei) {
 }
 
 /** How many customer-portal devices each portal login can see; an account that sees a great many is shared, not a customer. */
+/** Every device the portals returned at the last sync (one entry per device). */
+export function getTrackedDevices() {
+  return [...new Set(state.devices.values())];
+}
+
 export function getPortalLoginCounts() {
   const counts = new Map();
   for (const device of new Set(state.devices.values())) {
