@@ -35,7 +35,7 @@ export function vehiclePaymentRows(jobs, invoices, payments) {
         billed,
         paid,
         left,
-        state: paid <= 0 ? 'unpaid' : left > 0 ? 'partial' : 'paid',
+        state: paid <= 0 ? (billed === null ? 'untracked' : 'unpaid') : left > 0 ? 'partial' : 'paid',
         extraBilled,
         extraLeft: round(Math.max(0, extraBilled - extraPaid)),
         extraCount: other.length,
@@ -45,12 +45,13 @@ export function vehiclePaymentRows(jobs, invoices, payments) {
     });
 }
 
-const LABEL = { paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid' };
+const LABEL = { paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid', untracked: 'Not recorded' };
 
 export default function VehiclePayments({ rows }) {
   if (!rows.length) return <p className="panel__note">No finished installation yet.</p>;
   const totalLeft = rows.reduce((total, row) => total + (row.left ?? 0) + row.extraLeft, 0);
   const unpaid = rows.filter((row) => row.state === 'unpaid' || (row.left ?? 0) > 0).length;
+  const untracked = rows.filter((row) => row.state === 'untracked').length;
   return (
     <div className="table-wrap">
       <table className="ledger">
@@ -66,7 +67,7 @@ export default function VehiclePayments({ rows }) {
                 <td>{row.billed === null ? 'No price' : formatMoney(row.billed)}</td>
                 <td>{formatMoney(row.paid)}</td>
                 <td data-due={(row.left ?? 1) > 0}>{row.left === null ? '—' : formatMoney(row.left)}</td>
-                <td><span className="pill" style={{ color: row.state === 'paid' ? 'var(--ok, #1a7f37)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{LABEL[row.state]}</span></td>
+                <td><span className="pill" style={{ color: row.state === 'paid' ? 'var(--ok, #1a7f37)' : row.state === 'untracked' ? 'var(--muted, #6b7280)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{LABEL[row.state]}</span>{row.state === 'untracked' ? <div className="ledger__sub">No installation price or payment in the Hub</div> : null}</td>
                 <td>{row.extraCount ? `${formatMoney(row.extraBilled)}${row.extraLeft > 0 ? ` · ${formatMoney(row.extraLeft)} left` : ' · paid'}` : '—'}</td>
                 <td>
                   <span className="pill" style={{ color: row.amcPaid ? 'var(--ok, #1a7f37)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{row.amcPaid ? 'AMC paid' : 'AMC unpaid'}</span>
@@ -77,7 +78,7 @@ export default function VehiclePayments({ rows }) {
             );
           })}
         </tbody>
-        <tfoot><tr><td colSpan={7}><strong>{unpaid > 0 ? `${unpaid} vehicle${unpaid === 1 ? '' : 's'} not fully paid${totalLeft > 0 ? ` · still to collect ${formatMoney(totalLeft)}` : ' · no price or invoice recorded yet'}` : 'Everything is collected.'}</strong></td></tr></tfoot>
+        <tfoot><tr><td colSpan={7}><strong>{unpaid > 0 ? `${unpaid} vehicle${unpaid === 1 ? '' : 's'} not fully paid${totalLeft > 0 ? ` · still to collect ${formatMoney(totalLeft)}` : ''}` : untracked > 0 ? `${untracked} vehicle${untracked === 1 ? '' : 's'} with no installation price or payment in the Hub (older customer)` : 'Everything is collected.'}</strong></td></tr></tfoot>
       </table>
     </div>
   );

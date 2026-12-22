@@ -176,7 +176,7 @@ export default function SalespersonCustomerDetailPage() {
                     <td>{row.billed === null ? 'No price' : formatMoney(row.billed)}</td>
                     <td>{formatMoney(row.paid)}</td>
                     <td>{row.left === null ? '—' : formatMoney(row.left)}</td>
-                    <td style={{ color: row.state === 'paid' ? 'var(--ok, #1a7f37)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{{ paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid' }[row.state]}</td>
+                    <td style={{ color: row.state === 'paid' ? 'var(--ok, #1a7f37)' : row.state === 'untracked' ? 'var(--muted, #6b7280)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{{ paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid', untracked: 'Not recorded' }[row.state]}</td>
                     <td>{row.amcPaid ? `${formatMoney(row.amcPaid)} received` : 'No AMC payment'}{row.amcExpiry ? <div className="ledger__sub">Until {new Date(row.amcExpiry).toLocaleDateString('en-GB')}</div> : null}</td>
                   </tr>
                 ))}
