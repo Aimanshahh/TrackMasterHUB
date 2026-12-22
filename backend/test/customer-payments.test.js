@@ -51,7 +51,8 @@ test('an AMC payment can be recorded for a vehicle whose AMC has not expired', {
   await Job.updateOne({ _id: job._id }, { $set: { amcExpiryDate: new Date(Date.now() + 100 * 86400000) } });
   const out = await billing.recordAmcPayment(String(job.customer), { jobId: String(job._id), amount: 4000, amcExpiryDate: future.toISOString().slice(0, 10) }, ctx.actor);
   assert.equal(out.invoice.kind === 'amc' || out.payment.type === 'amc', true);
-  assert.equal(new Date((await Job.findById(job._id)).amcExpiryDate).toISOString().slice(0, 10), future.toISOString().slice(0, 10));
+  /* the expiry date belongs to the portal; a payment never moves it */
+  assert.equal(new Date((await Job.findById(job._id)).amcExpiryDate).getTime() < future.getTime(), true);
 });
 
 test('a payment above what is due is refused until it is confirmed, and nothing is saved meanwhile', { skip }, async () => {
@@ -118,13 +119,13 @@ test('a bad screenshot is refused before anything is created', { skip }, async (
   assert.equal(await Invoice.countDocuments({ job: job._id }), 0);
 });
 
-test('deleting an AMC invoice puts the vehicle AMC date back', { skip }, async () => {
+test('recording and deleting an AMC payment leaves the portal AMC date alone', { skip }, async () => {
   const { default: Job } = await import('../src/models/Job.js');
   const { default: Invoice } = await import('../src/models/Invoice.js');
   const job = await makeCompletedJob(ctx, { price: 20000 });
   const before = (await Job.findById(job._id)).amcExpiryDate ?? null;
-  const out = await billing.recordAmcPayment(String(job.customer), { jobId: String(job._id), amount: 3000, amcExpiryDate: '2099-06-30' }, ctx.actor);
-  assert.equal((await Job.findById(job._id)).amcExpiryDate.getUTCFullYear(), 2099);
+  await billing.recordAmcPayment(String(job.customer), { jobId: String(job._id), amount: 3000 }, ctx.actor);
+  assert.equal((await Job.findById(job._id)).amcExpiryDate?.getTime() ?? null, before ? new Date(before).getTime() : null);
   const inv = await Invoice.findOne({ job: job._id, kind: 'amc' });
   await billing.deleteInvoice(String(inv._id), {}, ctx.actor);
   assert.equal((await Job.findById(job._id)).amcExpiryDate?.getTime() ?? null, before ? new Date(before).getTime() : null);

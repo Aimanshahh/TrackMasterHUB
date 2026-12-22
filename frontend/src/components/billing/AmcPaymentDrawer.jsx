@@ -3,12 +3,6 @@ import ProofField from './ProofField.jsx';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-const oneYearFromToday = () => {
-  const date = new Date();
-  date.setFullYear(date.getFullYear() + 1);
-  return date.toISOString().slice(0, 10);
-};
-
 export default function AmcPaymentDrawer({ customer, jobs, open, onClose, onSubmit }) {
   const expiredJobs = jobs.filter((job) => job.status === 'completed' && job.requestType !== 'removal');
   const [form, setForm] = useState({
@@ -16,7 +10,7 @@ export default function AmcPaymentDrawer({ customer, jobs, open, onClose, onSubm
     amount: '',
     method: 'bank_transfer',
     receivedAt: today(),
-    amcExpiryDate: oneYearFromToday(),
+    amcExpiryDate: '',
     transactionRef: '',
     note: '',
     proof: null,
@@ -55,7 +49,7 @@ export default function AmcPaymentDrawer({ customer, jobs, open, onClose, onSubm
           <div>
             <p className="drawer__eyebrow">AMC renewal · {customer.name}</p>
             <h2 className="drawer__title" id="amc-payment-title">Record AMC payment</h2>
-            <p className="drawer__subtitle">Record an AMC payment for any vehicle, new or past. The AMC expiry date moves forward if this one runs later.</p>
+            <p className="drawer__subtitle">Record an AMC payment for any vehicle, new or past. The vehicle's expiry date comes from the portal and is not changed here.</p>
           </div>
           <button type="button" className="drawer__close" onClick={onClose} aria-label="Close">×</button>
         </header>
@@ -95,8 +89,8 @@ export default function AmcPaymentDrawer({ customer, jobs, open, onClose, onSubm
               <input className="input" type="date" value={form.receivedAt} max={today()} onChange={update('receivedAt')} required />
             </label>
             <label className="field">
-              <span className="field__label">AMC runs until <i>Required</i></span>
-              <input className="input" type="date" value={form.amcExpiryDate} onChange={update('amcExpiryDate')} required />
+              <span className="field__label">Covers until (note only) <i>Optional</i></span>
+              <input className="input" type="date" value={form.amcExpiryDate} onChange={update('amcExpiryDate')} />
             </label>
             <label className="field field--full">
               <span className="field__label">Transaction reference</span>

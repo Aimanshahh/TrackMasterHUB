@@ -56,7 +56,7 @@ export default function CustomerDetailPage() {
   async function recordAmc(customerId, input) {
     const payload = await recordAmcPayment(customerId, input);
     await profile.refresh();
-    setNotice(`AMC payment recorded. ${payload.data.job.vehicle.registration || payload.data.job.reference} is renewed until ${new Date(payload.data.payment.amcExpiryDate).toLocaleDateString('en-GB')}.`);
+    setNotice(`AMC payment recorded. ${payload.data.job.vehicle.registration || payload.data.job.reference} is now marked AMC paid.`);
   }
 
   return (

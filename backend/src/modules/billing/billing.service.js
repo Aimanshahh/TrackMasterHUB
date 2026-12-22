@@ -264,19 +264,6 @@ async function cancelInvoice(id, input, actor) {
  * Permanently removes an invoice together with the payments, credit notes and refund requests recorded
  * against it. The removal itself is written to the activity log with the figures, so the trail survives.
  */
-/** Deleting an AMC payment puts the vehicle's AMC date back to what it was, so a wrong-vehicle entry leaves no trace. */
-async function undoAmcExpiry(deletedPayments) {
-  for (const gone of deletedPayments.filter((row) => row.type === 'amc' && row.amcJob)) {
-    const job = await Job.findById(gone.amcJob);
-    if (!job || !gone.amcExpiryDate) continue;
-    if (!job.amcExpiryDate || new Date(job.amcExpiryDate).getTime() !== new Date(gone.amcExpiryDate).getTime()) continue;
-    const others = await Payment.find({ type: 'amc', amcJob: job._id, amcExpiryDate: { $ne: null } }).sort({ amcExpiryDate: -1 }).limit(1).lean();
-    const restored = others[0]?.amcExpiryDate ?? gone.previousAmcExpiry ?? null;
-    job.amcExpiryDate = restored ?? undefined;
-    await job.save();
-  }
-}
-
 async function deleteInvoice(id, input, actor) {
   const invoice = await Invoice.findById(id);
   if (!invoice) throw makeError(errorCodes.NOT_FOUND, 'No invoice matches that id.');
@@ -288,7 +275,6 @@ async function deleteInvoice(id, input, actor) {
     refunds: (await RefundRequest.deleteMany({ invoice: invoice._id })).deletedCount ?? 0,
   };
   await Payment.deleteMany({ invoice: invoice._id });
-  await undoAmcExpiry(payments);
   await Invoice.deleteOne({ _id: invoice._id });
 
   const received = round2(payments.reduce((sum, row) => sum + (row.amount ?? 0), 0));
@@ -433,7 +419,7 @@ async function customerPaymentRows(customerId) {
         billed,
         paid,
         left: billed === null ? null : round2(Math.max(0, billed - paid)),
-        state: paid <= 0 ? 'unpaid' : billed !== null && billed - paid > 0 ? 'partial' : 'paid',
+        state: paid <= 0 ? (billed === null ? 'untracked' : 'unpaid') : billed !== null && billed - paid > 0 ? 'partial' : 'paid',
       };
     });
 }
@@ -511,10 +497,8 @@ async function recordAmcPayment(customerId, input, actor) {
     throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the AMC amount the customer paid.');
   }
 
-  const newExpiry = input.amcExpiryDate ? new Date(input.amcExpiryDate) : null;
-  if (!newExpiry || Number.isNaN(newExpiry.getTime())) {
-    throw makeError(errorCodes.VALIDATION_ERROR, 'Enter the date this AMC payment runs until.');
-  }
+  const parsedExpiry = input.amcExpiryDate ? new Date(input.amcExpiryDate) : null;
+  const newExpiry = parsedExpiry && !Number.isNaN(parsedExpiry.getTime()) ? parsedExpiry : null;
 
   const method = PAYMENT_METHODS.includes(input.method) ? input.method : 'cash';
   const receivedAt = input.receivedAt ? new Date(input.receivedAt) : new Date();
@@ -541,7 +525,7 @@ async function recordAmcPayment(customerId, input, actor) {
     issuedAt: receivedAt,
     issuedBy: actor.id,
     dueDate: receivedAt,
-    notes: `AMC renewal payment · new expiry ${newExpiry.toISOString().slice(0, 10)}${input.note ? ` · ${String(input.note).trim().slice(0, 1000)}` : ''}`,
+    notes: `AMC payment${newExpiry ? ` · covers until ${newExpiry.toISOString().slice(0, 10)}` : ''}${input.note ? ` · ${String(input.note).trim().slice(0, 1000)}` : ''}`,
   });
 
   const payment = await Payment.create({
@@ -561,15 +545,13 @@ async function recordAmcPayment(customerId, input, actor) {
     recordedBy: actor.id,
   });
 
-  /* An older AMC being recorded late never pulls the expiry date back. */
-  if (!oldExpiry || newExpiry.getTime() > oldExpiry.getTime()) job.amcExpiryDate = newExpiry;
-  await job.save();
+  /* The vehicle's AMC expiry date belongs to the portal and is refreshed from it; recording a payment (often a late one) never changes it. */
 
   await Activity.create({
     actor: actor.id,
     type: 'payment.recorded',
     label: `${money(amount)} AMC payment received from ${customer.name}`,
-    description: `${paymentMethodLabels[method]} · AMC renewed until ${newExpiry.toLocaleDateString('en-GB')} · ${invoice.reference}`,
+    description: `${paymentMethodLabels[method]} · AMC payment${newExpiry ? ` (covers until ${newExpiry.toLocaleDateString('en-GB')})` : ''} · ${invoice.reference}`,
   });
 
   const refreshed = await Invoice.findById(invoice._id).populate('customer', 'name phone').populate('job', 'reference status');
