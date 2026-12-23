@@ -141,7 +141,7 @@ export default function CustomerHistoryReportPage() {
               <thead><tr><th>When</th><th>Result</th><th>Duration</th><th>Keypress</th><th>Alert</th></tr></thead>
               <tbody>
                 {data.calls.rows.map((c) => (
-                  <tr key={c.id}><td>{dayTime(c.calledAt)}</td><td>{c.statusLabel}</td><td>{c.durationSeconds}s</td><td>{c.dtmf || '—'}</td><td>{c.alertType || '—'}{c.alertId ? <span className="rep-sub">#{c.alertId}</span> : null}</td></tr>
+                  <tr key={c.id}><td>{dayTime(c.calledAt)}</td><td>{c.statusLabel}</td><td>{c.durationSeconds}s</td><td>{c.dtmf || '—'}</td><td>{c.alertType || 'Unknown'}{c.alertId ? <span className="rep-sub">#{c.alertId}</span> : null}</td></tr>
                 ))}
               </tbody>
             </table>

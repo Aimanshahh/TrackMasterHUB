@@ -40,7 +40,7 @@ export default function CustomerCalls({ customerId }) {
                   <td>{row.calledNumber || '—'}</td>
                   <td style={{ color: TONES[row.status], fontWeight: 600 }}>{row.statusLabel}</td>
                   <td>{row.durationSeconds ? `${row.durationSeconds}s` : '—'}</td>
-                  <td>{row.alertType || row.alertId || '—'}</td>
+                  <td>{row.alertType || 'Unknown'}</td>
                   <td>{row.dtmf || '—'}</td>
                 </tr>
               ))}

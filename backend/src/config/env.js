@@ -95,6 +95,9 @@ export const env = {
   mailBusinessName: (process.env.MAIL_BUSINESS_NAME ?? 'TrackMaster').trim(),
   mailRetrySeconds: Math.max(5, Number(process.env.MAIL_RETRY_SWEEP_SECONDS ?? 60) || 60),
   // Shared secret the robocall provider must send. Empty = webhook closed.
+  // Where the Hub fetches call results from (the L8 server) and the token that address expects. Empty = fetching is off.
+  robocallFeedUrl: (process.env.ROBOCALL_FEED_URL ?? '').trim(),
+  robocallFeedToken: (process.env.ROBOCALL_FEED_TOKEN ?? '').trim(),
   robocallWebhookSecret: (process.env.ROBOCALL_WEBHOOK_SECRET ?? '').trim(),
   whatsappGatewayUrl: (process.env.WHATSAPP_GATEWAY_URL ?? '').trim(),
   whatsappGatewayApiKey: (process.env.WHATSAPP_GATEWAY_API_KEY ?? '').trim(),

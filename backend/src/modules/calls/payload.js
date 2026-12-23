@@ -38,14 +38,39 @@ function parseAmount(value) {
   return Number.isFinite(n) ? n : null;
 }
 
+/* The voice IDs agreed with the call provider: 32 geofence, 33 battery disconnect, 34 NR status, 35 feedback call. */
+const VOICE_TYPES = { 32: 'Geofence', 33: 'Battery disconnect', 34: 'NR status', 35: 'Feedback call' };
+
+const titleCase = (text) => String(text).toLowerCase().replace(/(^|[\s-])([a-z])/g, (m, gap, letter) => gap + letter.toUpperCase());
+
+/**
+ * What the call was about. The alert name recorded by the server that placed the call wins; otherwise the provider's
+ * voice id is used, and a call that carries a city (order_number) is a geofence call for that city.
+ * Anything else is left empty so it shows as Unknown instead of a guess.
+ */
+export function alertTypeOf(body) {
+  const explicit = pick(body, ['alert_type', 'alerttype']);
+  if (explicit !== undefined) return String(explicit);
+  const named = pick(body, ['alert_name']);
+  if (named !== undefined) {
+    const text = String(named).trim();
+    return text === text.toUpperCase() ? text.charAt(0) + text.slice(1).toLowerCase() : text;
+  }
+  const voice = pick(body, ['voice_id', 'rc_voice_id', 'order_id']);
+  if (voice !== undefined && VOICE_TYPES[Number(voice)]) return VOICE_TYPES[Number(voice)];
+  const city = pick(body, ['order_number', 'city']);
+  if (city !== undefined) return `Geofence · ${titleCase(city)}`;
+  return '';
+}
+
 /** Returns the mapped record, or null when the payload carries no call id and no number (nothing to store). */
 export function parseCallPayload(body) {
   const calledNumber = pick(body, ['call_to', 'to', 'number', 'phone', 'destination', 'callee', 'msisdn']);
   const providerCallId = pick(body, ['call_id', 'id', 'uuid', 'call_uuid', 'callsid', 'sid']);
   if (providerCallId === undefined && calledNumber === undefined) return null;
 
-  const providerStatus = pick(body, ['status', 'call_status', 'state', 'result']);
-  const calledAt = parseTime(pick(body, ['time', 'timestamp', 'called_at', 'created_at', 'date', 'start_time']));
+  const providerStatus = pick(body, ['status', 'call_status', 'state', 'result', 'event']);
+  const calledAt = parseTime(pick(body, ['time', 'timestamp', 'called_at', 'received_at_iso', 'created_at', 'date', 'start_time']));
 
   return {
     // Without a provider id, the number plus the call time still identifies a delivery.
@@ -56,7 +81,7 @@ export function parseCallPayload(body) {
     durationSeconds: Math.max(0, Math.round(Number(String(pick(body, ['duration', 'call_duration', 'billsec', 'seconds']) ?? 0).replace(/[^0-9.]/g, '')) || 0)),
     dtmf: String(pick(body, ['dtmf', 'digits', 'key_pressed', 'keypress', 'input']) ?? ''),
     alertId: String(pick(body, ['alert_id', 'alertid']) ?? ''),
-    alertType: String(pick(body, ['alert_type', 'alerttype', 'city']) ?? ''),
+    alertType: alertTypeOf(body),
     amount: parseAmount(pick(body, ['amount', 'cost', 'price', 'charge'])),
     calledAt,
   };
