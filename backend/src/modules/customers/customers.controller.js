@@ -1,4 +1,5 @@
 import { customerYears, checkDuplicateCustomers, buildFilter, listCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer } from './customers.service.js';
+import { mergeCustomers } from './merge.service.js';
 import { getCustomerHistory } from './history.service.js';
 import { makeError } from '../../middleware/errors.js';
 import { errorCodes } from '../../config/errorCodes.js';
@@ -81,4 +82,12 @@ async function deleteCustomerRecord(req, res, next) {
   } catch (error) { next(error); }
 }
 
-export { getCustomerYears, checkDuplicates, getCustomerHistoryReport, getCustomers, getCustomer, createCustomerRecord, patchCustomerRecord, deleteCustomerRecord };
+async function postMerge(req, res, next) {
+  try {
+    const into = String(req.body?.intoId ?? '');
+    if (!into) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the customer to merge into.');
+    return res.json({ data: await mergeCustomers(req.params.id, into, req.user) });
+  } catch (error) { next(error); }
+}
+
+export { postMerge, getCustomerYears, checkDuplicates, getCustomerHistoryReport, getCustomers, getCustomer, createCustomerRecord, patchCustomerRecord, deleteCustomerRecord };
