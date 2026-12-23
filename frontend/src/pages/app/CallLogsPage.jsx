@@ -114,7 +114,7 @@ export default function CallLogsPage() {
                     </td>
                     <td>{call.durationSeconds}s</td>
                     <td>{call.dtmf || '—'}</td>
-                    <td>{call.alertType || '—'}{call.alertId ? <span className="ledger__sub">#{call.alertId}</span> : null}</td>
+                    <td>{call.alertType || 'Unknown'}{call.alertId ? <span className="ledger__sub">#{call.alertId}</span> : null}</td>
                   </tr>
                 ))}
               </tbody>
