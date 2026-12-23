@@ -1037,3 +1037,11 @@ export function approveRefundRequest(id, input) {
 export function rejectRefundRequest(id, input) {
   return sendJson(`/api/refunds/${encodeURIComponent(id)}/reject`, 'POST', input);
 }
+
+export function mergeCustomer(id, intoId) {
+  return apiRequest(`/api/customers/${encodeURIComponent(id)}/merge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ intoId }),
+  });
+}

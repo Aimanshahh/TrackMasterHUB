@@ -46,6 +46,7 @@ export default function CustomerAccountView({
   onVehicleSaved,
   onSaveCustomer,
   onDeleteCustomer,
+  onMergeCustomer,
   busyInvoiceId = null,
   moneyLink,
   onRecordAmcPayment,
@@ -127,6 +128,9 @@ export default function CustomerAccountView({
         ) : null}
         {onRecordAmcPayment ? (
           <button type="button" className="btn btn--outline btn--small customer-amc-payment" onClick={onRecordAmcPayment}>AMC record</button>
+        ) : null}
+        {onMergeCustomer ? (
+          <button type="button" className="btn btn--outline btn--small" onClick={onMergeCustomer}>Merge into another customer</button>
         ) : null}
         {onDeleteCustomer ? (
           <button type="button" className="btn btn--outline btn--small customer-delete" onClick={onDeleteCustomer}>Delete customer</button>
