@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import {
-  assignMicrophone,
+  assignMicrophoneFromDevice,
   createMicrophone,
   fetchMicrophoneTasks,
   fetchMicrophones,
@@ -18,10 +18,10 @@ export default function OperationsMicrophonesPage() {
   const [tasks, setTasks] = useState({ status: 'loading', rows: [], error: null });
   const [number, setNumber] = useState('');
   const [label, setLabel] = useState('');
-  const [picks, setPicks] = useState({});
   const [busy, setBusy] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [welcome, setWelcome] = useState(null);
+  const [contacts, setContacts] = useState({});
 
   const load = useCallback(async (signal) => {
     try {
@@ -44,7 +44,24 @@ export default function OperationsMicrophonesPage() {
     return () => controller.abort();
   }, [load]);
 
-  const available = inventory.rows.filter((row) => row.status === 'available');
+  /* The number is never typed: the server reads it from the SIM bound to this vehicle's GPS device. */
+  async function assignFromDevice(row, send) {
+    setBusy(`sim-${row.id}`);
+    setFeedback(null);
+    try {
+      const out = await assignMicrophoneFromDevice(row.id, { contact: send ? contacts[row.id] ?? 'primary' : undefined });
+      const data = out.data ?? out;
+      const failed = data.send?.results?.filter((item) => item.status !== 'sent') ?? [];
+      await load();
+      setFeedback(failed.length
+        ? { tone: 'error', text: `SIM number ${data.number} saved, but the WhatsApp message to ${failed.map((item) => item.to).join(', ')} was not sent: ${failed[0].error || failed[0].status}. Use Send again from the customer's messages.` }
+        : { tone: 'ok', text: `SIM number ${data.number} saved${send ? ' and sent on WhatsApp.' : '.'}` });
+    } catch (error) {
+      setFeedback({ tone: 'error', text: error.message });
+    } finally {
+      setBusy('');
+    }
+  }
 
   async function addNumber(event) {
     event.preventDefault();
@@ -56,27 +73,6 @@ export default function OperationsMicrophonesPage() {
       setLabel('');
       await load();
       setFeedback({ tone: 'ok', text: 'Number added to the inventory.' });
-    } catch (error) {
-      setFeedback({ tone: 'error', text: error.message });
-    } finally {
-      setBusy('');
-    }
-  }
-
-  async function assign(row) {
-    const selected = picks[row.id];
-    if (!selected) {
-      setFeedback({ tone: 'error', text: 'Choose an available number first.' });
-      return;
-    }
-    setBusy(`assign-${row.id}`);
-    setFeedback(null);
-    try {
-      const result = await assignMicrophone(selected, { jobId: row.id });
-      setPicks((previous) => ({ ...previous, [row.id]: '' }));
-      await load();
-      setFeedback({ tone: 'ok', text: `Number assigned to ${row.customerName}.` });
-      await openWelcome(result?.data?.welcome, row.customerName);
     } catch (error) {
       setFeedback({ tone: 'error', text: error.message });
     } finally {
@@ -190,15 +186,19 @@ export default function OperationsMicrophonesPage() {
                   </div>
                   <div className="field-tasks__action">
                     <select
-                      aria-label={`Microphone number for ${row.customerName}`}
-                      value={picks[row.id] ?? ''}
-                      onChange={(event) => setPicks((previous) => ({ ...previous, [row.id]: event.target.value }))}
+                      aria-label={`Send the SIM number to, for ${row.customerName}`}
+                      value={contacts[row.id] ?? 'primary'}
+                      onChange={(event) => setContacts((previous) => ({ ...previous, [row.id]: event.target.value }))}
                     >
-                      <option value="">Choose a number…</option>
-                      {available.map((option) => <option key={option.id} value={option.id}>{option.number}</option>)}
+                      <option value="primary">Primary {row.customerPhone ? `· ${row.customerPhone}` : '(none)'}</option>
+                      <option value="secondary" disabled={!row.customerSecondaryPhone}>Secondary {row.customerSecondaryPhone ? `· ${row.customerSecondaryPhone}` : '(none)'}</option>
+                      <option value="both" disabled={!row.customerSecondaryPhone || !row.customerPhone}>Both numbers</option>
                     </select>
-                    <button type="button" className="btn btn--outline btn--small" disabled={busy === `assign-${row.id}`} onClick={() => assign(row)}>
-                      {busy === `assign-${row.id}` ? 'Assigning…' : 'Assign'}
+                    <button type="button" className="btn btn--primary btn--small" disabled={busy === `sim-${row.id}`} onClick={() => assignFromDevice(row, true)}>
+                      {busy === `sim-${row.id}` ? 'Working…' : 'Take SIM from device & send'}
+                    </button>
+                    <button type="button" className="btn btn--outline btn--small" disabled={busy === `sim-${row.id}`} onClick={() => assignFromDevice(row, false)}>
+                      Take SIM only
                     </button>
                   </div>
                 </li>

@@ -69,3 +69,14 @@ test('vehicle rows show each vehicle share billed and paid', { skip }, async () 
   assert.ok(row.billed >= 6000);
   assert.ok(row.history.some((h) => h.shared && h.amount === 6000));
 });
+
+test('a discount lowers the total and is shared by each vehicle part', { skip }, async () => {
+  const made = await billing.createConsolidatedInvoice({ customerId: String(ctx.customer._id), vehicles: vehicles(), discount: 2000, discountReason: 'Agent commission' }, ctx.actor);
+  assert.equal(made.invoice.amount, 18000);
+  assert.equal(made.invoice.discount, 2000);
+  assert.equal(made.invoice.subtotal, 20000);
+  const out = await billing.recordPayment(made.invoice.id, { amount: 18000, method: 'cash' }, ctx.actor);
+  assert.equal(out.invoice.paymentState, 'paid');
+  assert.equal(out.payment.allocations.reduce((a, r) => a + r.amount, 0), 18000);
+  await assert.rejects(billing.createConsolidatedInvoice({ customerId: String(ctx.customer._id), vehicles: vehicles(), discount: 20000 }, ctx.actor));
+});

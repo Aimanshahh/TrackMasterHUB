@@ -27,7 +27,7 @@ test('assigning a microphone number hands back the welcome message, filled in wi
   await Customer.updateOne({ _id: ctx.customer._id }, { $set: { phone: '03001234567', name: 'Basheer Ahmed' } });
   const job = await Job.create({
     customer: ctx.customer._id, customerName: 'Basheer Ahmed', phone: '03001234567', requestType: 'new_installation',
-    vehicle: { label: 'Hilux', registration: 'MIC 100', station: 'Rawalpindi' }, status: 'completed', packageKey: 'standard',
+    vehicle: { label: 'Hilux', registration: 'MIC 100', station: 'Rawalpindi' }, status: 'completed', packageKey: 'standard', packageChecklist: { confirmed: ['one_way_voice'] },
     createdBy: ctx.sales._id, quotedPrice: 20000,
   });
   const number = await MicrophoneNumber.create({ number: '03451110000' });

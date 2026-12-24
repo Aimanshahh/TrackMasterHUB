@@ -22,7 +22,7 @@ export function vehiclePaymentRows(jobs, invoices, payments) {
       const install = mine.filter((invoice) => !isAmc(invoice) && (!invoice.kind || invoice.kind === 'installation'));
       /* Charges and money from multi-vehicle invoices: this vehicle's own lines and its share of each payment. */
       const shared = invoices.filter((invoice) => invoice.consolidated && invoice.status !== 'cancelled');
-      const sharedBilled = round(shared.reduce((total, invoice) => total + invoice.lines.filter((line) => line.jobId === job.id).reduce((x, line) => x + line.amount, 0), 0));
+      const sharedBilled = round(shared.reduce((total, invoice) => total + invoice.lines.filter((line) => line.jobId === job.id).reduce((x, line) => x + line.amount, 0) * (invoice.amount / ((invoice.amount + (invoice.discount ?? 0)) || 1)), 0));
       const sharedPaid = round(payments.reduce((total, pay) => total + ((shared.some((invoice) => invoice.id === pay.invoice?.id) ? pay.allocations : null) ?? []).filter((part) => part.jobId === job.id).reduce((x, part) => x + part.amount, 0), 0));
       const sharedRefs = shared.filter((invoice) => invoice.lines.some((line) => line.jobId === job.id)).map((invoice) => invoice.reference);
       const installed = install.length > 0 || sharedBilled > 0;

@@ -29,6 +29,8 @@ import {
   patchSchedule,
   patchTechnicianRates,
   postAssignMicrophone,
+  postAssignMicrophoneSim,
+  postSendMicrophoneSim,
   postMicrophone,
   postReleaseMicrophone,
   postRefreshReview,
@@ -103,6 +105,8 @@ operationsRouter.get('/microphones', deskOnly, getMicrophones);
 operationsRouter.post('/microphones', deskOnly, postMicrophone);
 operationsRouter.post('/microphones/:id/assign', deskOnly, postAssignMicrophone);
 operationsRouter.post('/microphones/:id/release', deskOnly, postReleaseMicrophone);
+operationsRouter.post('/microphone-tasks/:jobId/assign-sim', deskOnly, postAssignMicrophoneSim);
+operationsRouter.post('/microphone-tasks/:jobId/send-sim', deskOnly, postSendMicrophoneSim);
 operationsRouter.get('/microphone-tasks', deskOnly, getMicrophoneTasks);
 
 operationsRouter.get('/devices', deskOnly, getDevices);

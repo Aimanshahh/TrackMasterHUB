@@ -344,7 +344,12 @@ async function createConsolidatedInvoice(input, actor) {
     if (Number.isNaN(dueDate.getTime())) throw makeError(errorCodes.VALIDATION_ERROR, 'Enter a valid due date.');
   }
 
-  const total = round2(lines.reduce((sum, line) => sum + line.amount, 0));
+  const gross = round2(lines.reduce((sum, line) => sum + line.amount, 0));
+  /* A discount (for example the agent's commission) lowers what the customer is billed; it is shared across the vehicles by their parts. */
+  const discount = input.discount === undefined || input.discount === '' || input.discount === null ? 0 : round2(input.discount);
+  if (!Number.isFinite(discount) || discount < 0) throw makeError(errorCodes.VALIDATION_ERROR, 'The discount must be zero or more.');
+  if (discount >= gross) throw makeError(errorCodes.VALIDATION_ERROR, 'The discount must be less than the total of the charges.');
+  const total = round2(gross - discount);
   const invoice = await Invoice.create({
     customer: customer._id,
     customerName: customer.name,
@@ -352,6 +357,8 @@ async function createConsolidatedInvoice(input, actor) {
     consolidated: true,
     lines,
     amount: total,
+    discount,
+    discountReason: String(input.discountReason ?? '').trim().slice(0, 200),
     dueDate,
     notes: String(input.notes ?? '').trim().slice(0, 1000),
     status: 'draft',
@@ -533,7 +540,7 @@ async function customerPaymentRows(customerId) {
     .map((job) => {
       const mine = invoices.filter((invoice) => (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration)) && (!invoice.kind || invoice.kind === 'installation'));
       /* Charges and money from multi-vehicle invoices that include this vehicle. */
-      const multiBilled = round2(multi.reduce((total, invoice) => total + (invoice.lines ?? []).filter((line) => String(line.job) === String(job._id)).reduce((sum, line) => sum + line.amount, 0), 0));
+      const multiBilled = round2(multi.reduce((total, invoice) => total + (invoice.lines ?? []).filter((line) => String(line.job) === String(job._id)).reduce((sum, line) => sum + line.amount, 0) * (invoice.amount / ((invoice.amount + (invoice.discount ?? 0)) || 1)), 0));
       const multiPayments = paymentRows.filter((row) => multi.some((invoice) => String(invoice._id) === String(row.invoice)));
       const multiPaid = round2(multiPayments.reduce((total, row) => total + (row.allocations ?? []).filter((part) => String(part.job) === String(job._id)).reduce((sum, part) => sum + part.amount, 0), 0));
       const ownBilled = mine.length ? round2(mine.reduce((total, invoice) => total + invoiceFigures(invoice).netAmount, 0)) : null;

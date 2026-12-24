@@ -68,3 +68,13 @@ export function engineKillNeeded(packageKey, confirmed) {
   return ENGINE_KILL_PACKAGES.includes(packageKey)
     && Array.isArray(confirmed) && confirmed.map(String).includes(ENGINE_KILL_ITEM);
 }
+
+/**
+ * Only Premium vehicles, or Standard vehicles sold with one-way communication, get a microphone number.
+ * Basic, Customize and Personal never do.
+ */
+export function microphoneEligible(packageKey, confirmed) {
+  if (packageKey === 'premium') return true;
+  if (packageKey === 'standard') return (Array.isArray(confirmed) ? confirmed.map(String) : []).includes('one_way_voice');
+  return false;
+}

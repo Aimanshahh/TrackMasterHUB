@@ -82,6 +82,7 @@ const invoiceSchema = new mongoose.Schema(
     },
     /** Discount given off the price billed; `amount` is what remains payable after it. */
     discount: { type: Number, default: 0, min: 0 },
+    discountReason: { type: String, trim: true, maxlength: 200, default: '' },
     amount: {
       type: Number,
       required: true,
@@ -193,6 +194,7 @@ invoiceSchema.methods.toApiJson = function () {
     listPrice: this.listPrice ?? null,
     amount: this.amount,
     discount: this.discount ?? 0,
+    discountReason: this.discountReason ?? '',
     subtotal: Math.round((this.amount + (this.discount ?? 0)) * 100) / 100,
     paidAmount: Math.round(this.paidAmount * 100) / 100,
     creditedAmount: figures.credited,

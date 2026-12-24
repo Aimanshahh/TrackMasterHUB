@@ -6,7 +6,7 @@ import User from '../../models/User.js';
 import mongoose from 'mongoose';
 import { getMonthlyProgress } from '../sales/sales.service.js';
 import { getPackagePricing } from '../pricing/pricing.service.js';
-import { checklistFor } from '../../utils/packageChecklist.js';
+import { checklistFor, microphoneEligible } from '../../utils/packageChecklist.js';
 import { createApprovalForJob } from '../approvals/approvals.service.js';
 
 const OPEN_JOB_STATUSES = ['unassigned', 'assigned', 'scheduled', 'in_progress'];
@@ -118,8 +118,7 @@ async function updateJobPackage(userId, jobId, newPackageKey, newQuotedPrice, op
     confirmedAt: new Date(),
     confirmedByName: String(actor?.name ?? actor?.email ?? '').trim(),
   };
-  const micItem = { standard: 'one_way_voice', premium: 'voice_two_way' }[pricing.key];
-  job.set('microphone.required', Boolean(micItem) && confirmedInput.includes(micItem));
+  job.set('microphone.required', microphoneEligible(pricing.key, confirmedInput));
   if (changed) job.approvalStatus = needsApproval ? 'pending' : 'not_required';
 
   job.history.push({

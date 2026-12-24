@@ -17,7 +17,7 @@ import { env } from '../../config/env.js';
 import { getCustomerPortalDevice, getDeviceTelemetry, getPortalLoginCounts } from '../tracking/tracking.service.js';
 import { suggestCustomerLogin } from '../../utils/customerLogin.js';
 import { customerLoginsOf } from './portalLogins.service.js';
-import { engineKillNeeded } from '../../utils/packageChecklist.js';
+import { engineKillNeeded, microphoneEligible } from '../../utils/packageChecklist.js';
 import { refreshPortals } from '../technician/portalCheck.js';
 
 /** Packages that include the one-way microphone facility. */
@@ -223,7 +223,7 @@ async function reviewInstallation(id, input, actor) {
   job.installation.checklist.devicePoweredOn = true;
   job.installation.checklist.immobilizationTested = true;
   job.installation.checklistUpdatedAt = now;
-  job.microphone.required = MICROPHONE_PACKAGES.includes(job.packageKey);
+  job.microphone.required = microphoneEligible(job.packageKey, job.packageChecklist?.confirmed);
 
   job.history.push({
     status: 'completed',
@@ -444,8 +444,8 @@ async function createMicrophone(input, actor) {
 async function assignMicrophone(id, input, actor) {
   const job = await Job.findById(input?.jobId);
   if (!job) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the customer installation this number belongs to.');
-  if (!MICROPHONE_PACKAGES.includes(job.packageKey)) {
-    throw makeError(errorCodes.VALIDATION_ERROR, 'Microphone numbers are only for the Standard and Premium packages.');
+  if (!microphoneEligible(job.packageKey, job.packageChecklist?.confirmed)) {
+    throw makeError(errorCodes.VALIDATION_ERROR, 'Microphone numbers are only for Premium vehicles, or Standard vehicles sold with one-way communication.');
   }
   if (job.microphone?.number) {
     throw makeError(errorCodes.CONFLICT, 'This vehicle already has a microphone number. Change it instead of assigning a second one.', 409);
@@ -521,7 +521,14 @@ async function microphoneTasks() {
     'microphone.number': '',
   }).sort({ completedAt: -1 }).populate('technician', 'name station').populate('createdBy', 'name role');
 
-  return { data: jobs.map(reviewRow), meta: { pending: jobs.length } };
+  const customers = await Customer.find({ _id: { $in: jobs.map((job) => job.customer) } }).select('phone secondaryPhone');
+  const phones = new Map(customers.map((customer) => [String(customer._id), customer]));
+  const rows = jobs.map((job) => ({
+    ...reviewRow(job),
+    customerPhone: phones.get(String(job.customer))?.phone ?? '',
+    customerSecondaryPhone: phones.get(String(job.customer))?.secondaryPhone ?? '',
+  }));
+  return { data: rows, meta: { pending: jobs.length } };
 }
 
 /* ------------------------------------------------------- technician rates */

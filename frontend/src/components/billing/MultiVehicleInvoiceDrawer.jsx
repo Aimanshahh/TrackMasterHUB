@@ -28,6 +28,8 @@ export default function MultiVehicleInvoiceDrawer({ customer, jobs, open, onClos
   const [picked, setPicked] = useState({});
   const [dueDate, setDueDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [discount, setDiscount] = useState('');
+  const [discountReason, setDiscountReason] = useState('');
   const [paid, setPaid] = useState(false);
   const [pay, setPay] = useState({ amount: '', method: 'cash', receivedAt: today(), transactionRef: '', note: '', proof: null });
   const [saving, setSaving] = useState(false);
@@ -41,6 +43,8 @@ export default function MultiVehicleInvoiceDrawer({ customer, jobs, open, onClos
     setPicked(start);
     setDueDate('');
     setNotes('');
+    setDiscount('');
+    setDiscountReason('');
     setPaid(false);
     setPay({ amount: '', method: 'cash', receivedAt: today(), transactionRef: '', note: '', proof: null });
     setError(null);
@@ -52,7 +56,9 @@ export default function MultiVehicleInvoiceDrawer({ customer, jobs, open, onClos
 
   const chosen = vehicles.filter((job) => picked[job.id]?.on);
   const vehicleTotal = (id) => round((picked[id]?.lines ?? []).reduce((sum, line) => sum + (Number(line.amount) || 0), 0));
-  const grand = round(chosen.reduce((sum, job) => sum + vehicleTotal(job.id), 0));
+  const gross = round(chosen.reduce((sum, job) => sum + vehicleTotal(job.id), 0));
+  const off = Number(discount) > 0 ? round(Number(discount)) : 0;
+  const grand = round(gross - off);
 
   const setVehicle = (id, patch) => setPicked((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
   const setLine = (id, index, patch) => setVehicle(id, { lines: picked[id].lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
@@ -69,6 +75,7 @@ export default function MultiVehicleInvoiceDrawer({ customer, jobs, open, onClos
       if (!lines.length) return setError(`Add a charge for ${job.vehicle?.registration}.`);
       if (lines.some((line) => !(Number(line.amount) > 0))) return setError(`Enter an amount above zero for every charge on ${job.vehicle?.registration}.`);
     }
+    if (off >= gross && off > 0) return setError('The discount must be less than the total of the charges.');
     const received = paid ? Number(pay.amount) : 0;
     if (paid && !(received > 0)) return setError('Enter the amount received, or untick "Payment received now".');
     if (paid && received > grand) return setError(`That is more than the invoice total of ${formatMoney(grand)}.`);
@@ -79,6 +86,8 @@ export default function MultiVehicleInvoiceDrawer({ customer, jobs, open, onClos
         customerId: customer.id,
         dueDate: dueDate || undefined,
         notes,
+        discount: off || undefined,
+        discountReason,
         vehicles: chosen.map((job) => ({
           jobId: job.id,
           lines: picked[job.id].lines.map((line) => ({ type: line.type, description: line.description, amount: Number(line.amount) })),
@@ -137,6 +146,17 @@ export default function MultiVehicleInvoiceDrawer({ customer, jobs, open, onClos
             );
           })}
 
+          <div className="field-grid">
+            <label className="field">
+              <span className="field__label">Discount / deduction (optional)</span>
+              <input className="input" type="number" min="0" step="1" value={discount} onChange={(event) => setDiscount(event.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field__label">Reason (e.g. agent commission)</span>
+              <input className="input" maxLength={200} value={discountReason} onChange={(event) => setDiscountReason(event.target.value)} />
+            </label>
+          </div>
+          {off > 0 ? <p className="field__hint">Charges {formatMoney(gross)} − discount {formatMoney(off)}. The discount is shared across the vehicles by their parts.</p> : null}
           <p style={{ fontSize: 18, fontWeight: 700 }}>Grand total: {formatMoney(grand)}</p>
 
           <div className="field-grid">
