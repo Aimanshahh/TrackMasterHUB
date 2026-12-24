@@ -5,6 +5,7 @@ import DirectMessage from '../../models/DirectMessage.js';
 import MessageTemplate from '../../models/MessageTemplate.js';
 import TimelineEvent from '../../models/TimelineEvent.js';
 import User from '../../models/User.js';
+import { ensureTrackingLoaded, statusFor } from '../tracking/tracking.service.js';
 import { env } from '../../config/env.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
@@ -55,9 +56,15 @@ export async function createTemplate(input, actor) {
 /** What a template can read about this customer. The microphone number is the one on the vehicle in question, or every number assigned to the customer. */
 async function messageContext(customer, jobId) {
   let microphoneNumber = '';
+  let vehicleNumber = '';
+  let expiry = null;
   if (jobId) {
-    const job = await Job.findById(jobId).select('customer microphone.number').catch(() => null);
-    if (job && String(job.customer) === String(customer._id)) microphoneNumber = job.microphone?.number ?? '';
+    const job = await Job.findById(jobId).select('customer microphone.number vehicle.registration deviceImei amcExpiryDate').catch(() => null);
+    if (job && String(job.customer) === String(customer._id)) {
+      microphoneNumber = job.microphone?.number ?? '';
+      vehicleNumber = job.vehicle?.registration ?? '';
+      expiry = await amcExpiryOf(job);
+    }
   }
   if (!microphoneNumber) {
     const rows = await MicrophoneNumber.find({ customer: customer._id, status: 'assigned' }).sort({ assignedAt: 1 }).select('number');
@@ -69,7 +76,40 @@ async function messageContext(customer, jobId) {
     appLogin: customer.appLogin,
     appPassword: customer.appPassword,
     microphoneNumber,
+    vehicleNumber,
+    amcExpiryDate: expiry ? expiry.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi' }) : '',
   };
+}
+
+/** The same expiry date the vehicle screen shows: the saved one, otherwise the tracking portal's. */
+async function amcExpiryOf(job) {
+  let value = job.amcExpiryDate;
+  if (!value) {
+    await ensureTrackingLoaded();
+    value = statusFor(job.vehicle?.registration, job.deviceImei, Date.now(), { amcExpiryDate: null }).amcExpiryDate;
+  }
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+/** Every number saved for the customer, one per entry, so the sender can pick who gets the message. */
+function phonesOf(customer) {
+  return [customer.phone, customer.secondaryPhone]
+    .flatMap((value) => String(value ?? '').split(/[/,;|]/))
+    .map((value) => value.trim())
+    .filter((value) => value.replace(/\D/g, '').length >= 10);
+}
+
+/** For an AMC reminder the server picks the wording from the vehicle's own expiry date. */
+async function amcTemplateId(jobId) {
+  await ensureDefaultTemplates();
+  const job = await Job.findById(jobId).select('vehicle.registration deviceImei amcExpiryDate').catch(() => null);
+  const expiry = job ? await amcExpiryOf(job) : null;
+  if (!expiry) throw makeError(errorCodes.VALIDATION_ERROR, 'This vehicle has no AMC expiry date.');
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const template = await MessageTemplate.findOne({ key: expiry < startOfToday ? 'amc-expired' : 'amc-expiring' }).select('_id');
+  return template?._id;
 }
 
 async function loadPair(templateId, customerId) {
@@ -84,13 +124,15 @@ async function loadPair(templateId, customerId) {
 }
 
 /** What the message will say for this customer, and anything that is still missing. */
-export async function previewMessage({ templateId, customerId, jobId }) {
-  const { template, customer } = await loadPair(templateId, customerId);
+export async function previewMessage({ templateId, customerId, jobId, amcReminder }) {
+  const { template, customer } = await loadPair(amcReminder ? await amcTemplateId(jobId) : templateId, customerId);
+  const phones = phonesOf(customer);
   const { text, missing } = renderTemplate(template.body, await messageContext(customer, jobId));
   return {
     text,
     template: { id: template._id.toString(), name: template.name },
     customer: { id: customer._id.toString(), name: customer.name, phone: customer.phone ?? '' },
+    phones,
     missing: missing.map((name) => ({ name, hint: MISSING_HINTS[name] ?? 'a value is missing' })),
     canSend: missing.length === 0 && Boolean(String(customer.phone ?? '').trim()),
   };
@@ -102,9 +144,11 @@ export async function previewMessage({ templateId, customerId, jobId }) {
  * the browser. A successful send adds "WhatsApp Sent: <template>" to the
  * customer's history. The saved copy of the message hides any password.
  */
-export async function sendTemplateMessage({ templateId, customerId, jobId }, actor) {
-  const { template, customer } = await loadPair(templateId, customerId);
-  const phone = String(customer.phone ?? '').trim();
+export async function sendTemplateMessage({ templateId, customerId, jobId, amcReminder, phone: chosen }, actor) {
+  const { template, customer } = await loadPair(amcReminder ? await amcTemplateId(jobId) : templateId, customerId);
+  const phones = phonesOf(customer);
+  if (chosen && !phones.includes(chosen)) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose one of the numbers saved for this customer.');
+  const phone = String(chosen || (amcReminder ? phones[0] : customer.phone) || '').trim();
   if (!phone) throw makeError(errorCodes.VALIDATION_ERROR, 'This customer has no phone number.');
 
   const { text, logText, missing } = renderTemplate(template.body, await messageContext(customer, jobId));

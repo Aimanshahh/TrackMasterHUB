@@ -11,11 +11,15 @@ export const TEMPLATE_VARIABLES = [
   { name: 'Login Email', secret: false, read: (customer) => customer.appLogin },
   { name: 'Password', secret: true, read: (customer) => customer.appPassword },
   { name: 'Microphone Number', secret: false, read: (customer) => customer.microphoneNumber },
+  { name: 'Vehicle Number', secret: false, read: (customer) => customer.vehicleNumber },
+  { name: 'AMC Expiry Date', secret: false, read: (customer) => customer.amcExpiryDate },
 ];
 
 /** Shown on the screen when a value is missing, so staff know what to fix. */
 export const MISSING_HINTS = {
   'Customer Name': 'the customer has no name',
+  'Vehicle Number': 'this message needs a vehicle with a number',
+  'AMC Expiry Date': 'this vehicle has no AMC expiry date',
   'Customer Phone': 'the customer has no phone number',
   'Helpline Number': 'the helpline number is not set on the server (HELPLINE_NUMBER)',
   'Login Email': 'this customer has no app login saved',
@@ -24,6 +28,8 @@ export const MISSING_HINTS = {
 };
 
 export const DEFAULT_TEMPLATES = [
+  { key: 'amc-expiring', name: 'AMC Expiring Soon', body: 'Hi [Customer Name], the AMC of your vehicle [Vehicle Number] will expire on [AMC Expiry Date]. Please contact TrackMaster to renew it and keep your services active.' },
+  { key: 'amc-expired', name: 'AMC Expired', body: 'Hi [Customer Name], the AMC of your vehicle [Vehicle Number] expired on [AMC Expiry Date]. Please contact TrackMaster to renew it and continue your services.' },
   { key: 'helpline-numbers', name: 'Helpline Numbers', body: 'Hi [Customer Name], for support call [Helpline Number].' },
   { key: 'login-details', name: 'Login Details', body: 'Hi [Customer Name], your app login is [Login Email] and password is [Password].' },
   {
