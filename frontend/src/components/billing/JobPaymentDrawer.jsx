@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { PAYMENT_METHOD_OPTIONS } from '../../app/billing.js';
 import { formatMoney } from '../../lib/format.js';
+import ProofField from './ProofField.jsx';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -13,6 +14,7 @@ export default function JobPaymentDrawer({ job, onClose, onSubmit }) {
   const price = job.quotedPrice ?? '';
   const [form, setForm] = useState({ invoiceAmount: String(price), discount: '', amount: String(price), method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
   const [saving, setSaving] = useState(false);
+  const [proof, setProof] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export default function JobPaymentDrawer({ job, onClose, onSubmit }) {
     if (amount > payable) return setError('The amount received cannot be more than the price after discount.');
     setSaving(true);
     try {
-      await onSubmit(job.id, { invoiceAmount, discount, amount, method: form.method, receivedAt: form.receivedAt, transactionRef: form.transactionRef, note: form.note });
+      await onSubmit(job.id, { invoiceAmount, discount, amount, method: form.method, receivedAt: form.receivedAt, transactionRef: form.transactionRef, note: form.note, proof });
       onClose();
     } catch (error_) {
       setError(error_.message || 'The payment could not be recorded.');
@@ -91,6 +93,7 @@ export default function JobPaymentDrawer({ job, onClose, onSubmit }) {
               <span className="field__label">Reference</span>
               <input className="input" maxLength={120} placeholder="Cheque number, bank reference or transaction id" value={form.transactionRef} onChange={update('transactionRef')} />
             </label>
+            <ProofField value={proof} onChange={setProof} />
           </div>
           <p className="pay-outcome" data-state={remaining === 0 ? 'settled' : 'open'} role="status">
             {remaining === 0 ? 'This settles the installation in full.' : `${formatMoney(remaining)} will remain to be collected on this invoice.`}

@@ -12,6 +12,7 @@ import { packageCatalog } from '../../models/Package.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+import { queuePaymentEmail } from '../notifications/paymentEmail.service.js';
 
 export const CURRENCY = 'PKR';
 
@@ -416,7 +417,7 @@ export function allocatePayment(invoice, amount) {
   });
 }
 
-async function recordPayment(invoiceId, input, actor) {
+async function recordPayment(invoiceId, input, actor, { notify = true } = {}) {
   const invoice = await Invoice.findById(invoiceId);
   if (!invoice) throw makeError(errorCodes.NOT_FOUND, 'No invoice matches that id.');
 
@@ -496,6 +497,8 @@ async function recordPayment(invoiceId, input, actor) {
   invoice.paidAmount = round2(totals?.paid ?? amount);
   invoice.paidAt = invoiceFigures(invoice).balance === 0 ? receivedAt : null;
   await invoice.save();
+
+  if (notify) await queuePaymentEmail(payment._id);
 
   await Activity.create({
     actor: actor.id,
@@ -695,6 +698,8 @@ async function recordAmcPayment(customerId, input, actor) {
     proof,
     recordedBy: actor.id,
   });
+
+  await queuePaymentEmail(payment._id);
 
   /* The vehicle's AMC expiry date belongs to the portal and is refreshed from it; recording a payment (often a late one) never changes it. */
 
@@ -1055,11 +1060,12 @@ async function listAwaitingPayment() {
 
 /** Bills a finished installation and records what the customer paid, in one step. */
 async function receiveJobPayment(jobId, input, actor) {
+  readProof(input.proof); // refuse a bad screenshot before an invoice is created
   const created = await createInvoice({ jobId, amount: input.invoiceAmount, discount: input.discount, notes: input.note }, actor);
   const issued = await issueInvoice(created.id, actor);
   const amount = input.amount === undefined || input.amount === '' || input.amount === null ? issued.amount : input.amount;
   const paid = Number(amount) > 0
-    ? await recordPayment(issued.id, { amount, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note }, actor)
+    ? await recordPayment(issued.id, { amount, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note, proof: input.proof }, actor)
     : null;
   return { invoice: paid?.invoice ?? issued, payment: paid?.payment ?? null };
 }

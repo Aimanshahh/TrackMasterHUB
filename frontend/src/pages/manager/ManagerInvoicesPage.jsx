@@ -57,7 +57,7 @@ export default function ManagerInvoicesPage() {
     setNotice(null);
     const created = await createInvoiceRecord(input);
     const issued = await issueInvoiceRecord(created.data.invoice.id);
-    if (paid) await recordInvoicePayment(issued.data.invoice.id, { amount: issued.data.invoice.amount, method: paid.method, receivedAt: paid.receivedAt || undefined });
+    if (paid) await recordInvoicePayment(issued.data.invoice.id, { amount: issued.data.invoice.amount, method: paid.method, receivedAt: paid.receivedAt || undefined, proof: paid.proof });
     await Promise.all([invoices.refresh(), summary.refresh()]);
     setPrintId(issued.data.invoice.id);
     setNotice(`Invoice ${issued.data.invoice.reference} created for ${formatMoney(issued.data.invoice.amount)}${paid ? ' and marked as paid' : ''}.`);
