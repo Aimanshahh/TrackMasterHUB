@@ -94,7 +94,7 @@ export default function VehicleRecordsPage() {
   const [complaintVehicle, setComplaintVehicle] = useState(null);
   const [inspectionVehicle, setInspectionVehicle] = useState(null);
   const [reminderVehicle, setReminderVehicle] = useState(null);
-  const canRemind = user?.role === 'admin' || user?.role === 'operations';
+  const canRemind = ['admin', 'operations', 'manager'].includes(user?.role);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const vehicles = useVehicles({ q: search, status: filter });

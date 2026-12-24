@@ -29,13 +29,21 @@ test('templates fill known placeholders, hide the password in the saved copy and
 test('routes: the desk screens are for admin and operations only', async () => {
   const { operationsRouter } = await import('../src/modules/operations/operations.routes.js');
   const run = (guard, role) => new Promise((resolve) => guard({ user: { role } }, {}, (err) => resolve(err ?? null)));
-  const paths = [['get', '/customers'], ['get', '/customers/:id'], ['get', '/message-templates'], ['post', '/message-templates'], ['post', '/whatsapp/preview'], ['post', '/whatsapp/send']];
+  const paths = [['get', '/customers'], ['get', '/customers/:id'], ['get', '/message-templates'], ['post', '/message-templates']];
   for (const [method, path] of paths) {
     const layer = operationsRouter.stack.find((l) => l.route?.path === path && l.route.methods[method]);
     assert.ok(layer, `${method} ${path} exists`);
     const guard = layer.route.stack[0].handle;
     for (const role of ['admin', 'operations']) assert.equal(await run(guard, role), null, `${role} may use ${path}`);
     for (const role of ['manager', 'salesperson']) assert.ok(await run(guard, role), `${role} is blocked from ${path}`);
+  }
+  for (const path of ['/whatsapp/preview', '/whatsapp/send']) {
+    const [role_, amcOnly] = operationsRouter.stack.find((l) => l.route?.path === path).route.stack.map((l) => l.handle);
+    for (const role of ['admin', 'operations', 'manager']) assert.equal(await run(role_, role), null);
+    assert.ok(await run(role_, 'salesperson'));
+    const manager = (body) => new Promise((resolve) => amcOnly({ user: { role: 'manager' }, body }, {}, (err) => resolve(err ?? null)));
+    assert.equal(await manager({ amcReminder: true }), null, `manager may send an AMC reminder through ${path}`);
+    assert.ok(await manager({ templateId: 'x' }), `manager cannot use other templates through ${path}`);
   }
 });
 
