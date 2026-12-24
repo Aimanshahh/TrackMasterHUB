@@ -445,7 +445,7 @@ async function assignMicrophone(id, input, actor) {
   const job = await Job.findById(input?.jobId);
   if (!job) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the customer installation this number belongs to.');
   if (!microphoneEligible(job.packageKey, job.packageChecklist?.confirmed)) {
-    throw makeError(errorCodes.VALIDATION_ERROR, 'Microphone numbers are only for Premium vehicles, or Standard vehicles sold with one-way communication.');
+    throw makeError(errorCodes.VALIDATION_ERROR, 'Microphone numbers are only for vehicles whose package has the microphone ticked.');
   }
   if (job.microphone?.number) {
     throw makeError(errorCodes.CONFLICT, 'This vehicle already has a microphone number. Change it instead of assigning a second one.', 409);
@@ -512,23 +512,55 @@ async function releaseMicrophone(id, input, actor) {
   return row.toApiJson();
 }
 
-/** Installations that still owe a microphone number. */
+/** The customer's two contact numbers: the primary phone and the secondary user from the security briefing. */
+async function contactNumbers(jobs) {
+  const customers = await Customer.find({ _id: { $in: jobs.map((job) => job.customer) } }).select('phone secondaryPhone briefing.secondaryPhone');
+  return new Map(customers.map((customer) => [String(customer._id), { phone: customer.phone ?? '', secondary: customer.briefing?.secondaryPhone || customer.secondaryPhone || '' }]));
+}
+
+/**
+ * Installations that still owe a microphone number. Whether a vehicle qualifies is worked out from its package
+ * ticks right now (Standard with one-way communication, Premium with two-way voice), never from an old saved flag.
+ */
 async function microphoneTasks() {
-  const jobs = await Job.find({
+  const candidates = await Job.find({
     requestType: 'new_installation',
     status: 'completed',
-    'microphone.required': true,
+    packageKey: { $in: MICROPHONE_PACKAGES },
     'microphone.number': '',
   }).sort({ completedAt: -1 }).populate('technician', 'name station').populate('createdBy', 'name role');
+  const jobs = candidates.filter((job) => microphoneEligible(job.packageKey, job.packageChecklist?.confirmed));
 
-  const customers = await Customer.find({ _id: { $in: jobs.map((job) => job.customer) } }).select('phone secondaryPhone');
-  const phones = new Map(customers.map((customer) => [String(customer._id), customer]));
+  const phones = await contactNumbers(jobs);
   const rows = jobs.map((job) => ({
     ...reviewRow(job),
     customerPhone: phones.get(String(job.customer))?.phone ?? '',
-    customerSecondaryPhone: phones.get(String(job.customer))?.secondaryPhone ?? '',
+    customerSecondaryPhone: phones.get(String(job.customer))?.secondary ?? '',
   }));
   return { data: rows, meta: { pending: jobs.length } };
+}
+
+/** Vehicles that already have a microphone number, with when it was saved and whether it was sent. */
+async function microphoneAssigned() {
+  const jobs = await Job.find({ requestType: 'new_installation', 'microphone.number': { $ne: '' } })
+    .sort({ 'microphone.assignedAt': -1 }).limit(500);
+  const phones = await contactNumbers(jobs);
+  const rows = jobs.map((job) => ({
+    id: job._id.toString(),
+    customerId: job.customer?.toString() ?? null,
+    customerName: job.customerName ?? '',
+    registration: job.vehicle?.registration ?? '',
+    packageName: job.packageKey ? packageName(job.packageKey) : '',
+    number: job.microphone?.number ?? '',
+    source: job.microphone?.source || 'inventory',
+    assignedAt: job.microphone?.assignedAt?.toISOString?.() ?? null,
+    assignedByName: job.microphone?.assignedByName ?? '',
+    sentAt: job.microphone?.sentAt?.toISOString?.() ?? null,
+    sentTo: job.microphone?.sentTo ?? '',
+    customerPhone: phones.get(String(job.customer))?.phone ?? '',
+    customerSecondaryPhone: phones.get(String(job.customer))?.secondary ?? '',
+  }));
+  return { data: rows, meta: { total: rows.length } };
 }
 
 /* ------------------------------------------------------- technician rates */
@@ -578,5 +610,6 @@ export {
   assignMicrophone,
   releaseMicrophone,
   microphoneTasks,
+  microphoneAssigned,
   updateTechnicianRates,
 };

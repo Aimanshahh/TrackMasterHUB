@@ -53,7 +53,7 @@ test('assigning a microphone number hands back the welcome message, filled in wi
 test('a customer with two vehicles gets the number of the vehicle in question', { skip }, async () => {
   const second = await Job.create({
     customer: ctx.customer._id, customerName: 'Basheer Ahmed', phone: '03001234567', requestType: 'new_installation',
-    vehicle: { label: 'Corolla', registration: 'MIC 200', station: 'Rawalpindi' }, status: 'completed', packageKey: 'premium',
+    vehicle: { label: 'Corolla', registration: 'MIC 200', station: 'Rawalpindi' }, status: 'completed', packageKey: 'premium', packageChecklist: { confirmed: ['voice_two_way'] },
     createdBy: ctx.sales._id, quotedPrice: 30000,
   });
   const number = await MicrophoneNumber.create({ number: '03452220000' });

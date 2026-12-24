@@ -926,6 +926,10 @@ export function releaseMicrophone(id, input = {}) {
   return sendJson(`/api/operations/microphones/${encodeURIComponent(id)}/release`, 'POST', input);
 }
 
+export function fetchMicrophoneAssigned({ signal } = {}) {
+  return apiRequest('/api/operations/microphone-assigned', { signal });
+}
+
 export function assignMicrophoneFromDevice(jobId, input) {
   return sendJson(`/api/operations/microphone-tasks/${encodeURIComponent(jobId)}/assign-sim`, 'POST', input);
 }

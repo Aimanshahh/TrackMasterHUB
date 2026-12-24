@@ -24,6 +24,7 @@ import {
 } from './operations.controller.js';
 import {
   getMicrophoneTasks,
+  getMicrophoneAssigned,
   getMicrophones,
   getReviews,
   patchSchedule,
@@ -108,6 +109,7 @@ operationsRouter.post('/microphones/:id/release', deskOnly, postReleaseMicrophon
 operationsRouter.post('/microphone-tasks/:jobId/assign-sim', deskOnly, postAssignMicrophoneSim);
 operationsRouter.post('/microphone-tasks/:jobId/send-sim', deskOnly, postSendMicrophoneSim);
 operationsRouter.get('/microphone-tasks', deskOnly, getMicrophoneTasks);
+operationsRouter.get('/microphone-assigned', deskOnly, getMicrophoneAssigned);
 
 operationsRouter.get('/devices', deskOnly, getDevices);
 operationsRouter.post('/devices', deskOnly, postDevice);
