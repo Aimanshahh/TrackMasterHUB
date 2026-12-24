@@ -94,6 +94,14 @@ export const env = {
   mailFrom: (process.env.MAIL_FROM ?? '').trim(),
   mailBusinessName: (process.env.MAIL_BUSINESS_NAME ?? 'TrackMaster').trim(),
   mailRetrySeconds: Math.max(5, Number(process.env.MAIL_RETRY_SWEEP_SECONDS ?? 60) || 60),
+  // Internal payment alerts use their own mailbox, separate from the SMTP_* settings above.
+  alertSmtpHost: (process.env.ALERT_SMTP_HOST ?? '').trim(),
+  alertSmtpPort: Number(process.env.ALERT_SMTP_PORT ?? 465) || 465,
+  alertSmtpSecure: String(process.env.ALERT_SMTP_SECURE ?? 'true').toLowerCase() === 'true',
+  alertSmtpUser: (process.env.ALERT_SMTP_USER ?? '').trim(),
+  alertSmtpPass: process.env.ALERT_SMTP_PASS ?? '',
+  alertMailFrom: (process.env.ALERT_MAIL_FROM ?? '').trim(),
+  paymentAlertEmails: (process.env.PAYMENT_ALERT_EMAILS ?? '').split(',').map((v) => v.trim()).filter(Boolean),
   // Shared secret the robocall provider must send. Empty = webhook closed.
   // Where the Hub fetches call results from (the L8 server) and the token that address expects. Empty = fetching is off.
   robocallFeedUrl: (process.env.ROBOCALL_FEED_URL ?? '').trim(),

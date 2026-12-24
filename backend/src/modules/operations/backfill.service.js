@@ -263,7 +263,7 @@ async function commitVehicle(p, input, actor, shared, customer) {
     invoice = await issueInvoice(draft.id, actor);
     const amountPaid = Number(inv.paidAmount);
     if (Number.isFinite(amountPaid) && amountPaid > 0) {
-      paid = await recordPayment(draft.id, { amount: amountPaid, method: inv.paymentMethod || 'cash', receivedAt: inv.paidOn || doneAt, proof: inv.proof }, actor);
+      paid = await recordPayment(draft.id, { amount: amountPaid, method: inv.paymentMethod || 'cash', receivedAt: inv.paidOn || doneAt, proof: inv.proof }, actor, { notify: false }); // old money: no email alert
     }
   }
 
