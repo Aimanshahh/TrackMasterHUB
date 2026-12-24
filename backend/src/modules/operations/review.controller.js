@@ -5,6 +5,7 @@ import {
   listMicrophones,
   listTestingQueue,
   microphoneTasks,
+  microphoneAssigned,
   refreshReview,
   releaseMicrophone,
   reviewInstallation,
@@ -78,6 +79,12 @@ async function getMicrophoneTasks(req, res, next) {
   } catch (error) { next(error); }
 }
 
+async function getMicrophoneAssigned(req, res, next) {
+  try {
+    return res.json(await microphoneAssigned());
+  } catch (error) { next(error); }
+}
+
 async function patchTechnicianRates(req, res, next) {
   try {
     return res.json({ data: { technician: await updateTechnicianRates(req.params.id, req.body ?? {}, req.user) } });
@@ -96,5 +103,6 @@ export {
   postSendMicrophoneSim,
   postReleaseMicrophone,
   getMicrophoneTasks,
+  getMicrophoneAssigned,
   patchTechnicianRates,
 };

@@ -187,7 +187,6 @@ async function createCustomer(input, ownerId, viewer) {
     name: input.name.trim(),
     email: input.email?.trim() ?? '',
     phone: input.phone?.trim(),
-    secondaryPhone: String(input.secondaryPhone ?? '').trim().slice(0, 60),
     company: input.company?.trim(),
     category: input.category,
     priority: input.priority,
@@ -230,7 +229,6 @@ async function updateCustomer(id, input, viewer) {
     }
     customer.phone = phone;
   }
-  if (input.secondaryPhone !== undefined) customer.secondaryPhone = String(input.secondaryPhone).trim().slice(0, 60);
   if (input.email !== undefined) customer.email = String(input.email).trim();
   if (input.company !== undefined) customer.company = String(input.company).trim();
   if (input.address !== undefined) customer.address = String(input.address).trim();
