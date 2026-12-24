@@ -540,6 +540,10 @@ export function createInvoiceRecord(input) {
   return sendJson('/api/billing/invoices', 'POST', input);
 }
 
+export function createConsolidatedInvoiceRecord(input) {
+  return sendJson('/api/billing/invoices/consolidated', 'POST', input);
+}
+
 export function issueInvoiceRecord(id) {
   return apiRequest(`/api/billing/invoices/${encodeURIComponent(id)}/issue`, { method: 'POST' });
 }
@@ -922,6 +926,14 @@ export function releaseMicrophone(id, input = {}) {
   return sendJson(`/api/operations/microphones/${encodeURIComponent(id)}/release`, 'POST', input);
 }
 
+export function assignMicrophoneFromDevice(jobId, input) {
+  return sendJson(`/api/operations/microphone-tasks/${encodeURIComponent(jobId)}/assign-sim`, 'POST', input);
+}
+
+export function sendMicrophoneSimMessage(jobId, contact) {
+  return sendJson(`/api/operations/microphone-tasks/${encodeURIComponent(jobId)}/send-sim`, 'POST', { contact });
+}
+
 export function fetchMicrophoneTasks({ signal } = {}) {
   return apiRequest('/api/operations/microphone-tasks', { signal });
 }
@@ -1036,6 +1048,10 @@ export function approveRefundRequest(id, input) {
 }
 export function rejectRefundRequest(id, input) {
   return sendJson(`/api/refunds/${encodeURIComponent(id)}/reject`, 'POST', input);
+}
+
+export function fetchMergePreview(id, intoId) {
+  return apiRequest(`/api/customers/${encodeURIComponent(id)}/merge-preview?into=${encodeURIComponent(intoId)}`);
 }
 
 export function mergeCustomer(id, intoId) {

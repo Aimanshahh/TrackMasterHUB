@@ -58,3 +58,27 @@ export async function mergeCustomers(fromId, intoId, actor) {
   await Activity.create({ actor: actor?.id, type: 'customer.updated', label: `Merged customers: ${from.name} → ${into.name}`, description: `Everything moved to ${into.name}.`, recordId: into._id }).catch(() => {});
   return { merged: true, intoId: String(into._id), moved };
 }
+
+/** What a customer has on record, so the person merging can see what will move before confirming. */
+export async function customerCounts(id) {
+  const customer = await Customer.findById(id);
+  if (!customer) throw makeError(errorCodes.NOT_FOUND, 'No customer matches that id.');
+  const count = async (name, field = 'customer') => {
+    const Model = mongoose.models[name] ?? (await import(`../../models/${name}.js`)).default;
+    return Model.countDocuments({ [field]: customer._id });
+  };
+  const jobs = await count('Job');
+  return {
+    id: customer._id.toString(),
+    name: customer.name,
+    phone: customer.phone ?? '',
+    vehicles: jobs,
+    invoices: await count('Invoice'),
+    payments: await count('Payment'),
+    calls: await count('CallLog'),
+  };
+}
+
+export async function mergePreview(fromId, intoId) {
+  return { from: await customerCounts(fromId), into: await customerCounts(intoId) };
+}

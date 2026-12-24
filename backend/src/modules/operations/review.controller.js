@@ -1,3 +1,4 @@
+import { assignMicrophoneFromDevice, sendMicrophoneSim } from './microphoneSim.service.js';
 import {
   assignMicrophone,
   createMicrophone,
@@ -53,6 +54,18 @@ async function postAssignMicrophone(req, res, next) {
   } catch (error) { next(error); }
 }
 
+async function postAssignMicrophoneSim(req, res, next) {
+  try {
+    return res.json({ data: await assignMicrophoneFromDevice(req.params.jobId, req.body ?? {}, req.user) });
+  } catch (error) { next(error); }
+}
+
+async function postSendMicrophoneSim(req, res, next) {
+  try {
+    return res.json({ data: await sendMicrophoneSim(req.params.jobId, String(req.body?.contact ?? 'primary'), req.user) });
+  } catch (error) { next(error); }
+}
+
 async function postReleaseMicrophone(req, res, next) {
   try {
     return res.json({ data: { microphone: await releaseMicrophone(req.params.id, req.body ?? {}, req.user) } });
@@ -79,6 +92,8 @@ export {
   getMicrophones,
   postMicrophone,
   postAssignMicrophone,
+  postAssignMicrophoneSim,
+  postSendMicrophoneSim,
   postReleaseMicrophone,
   getMicrophoneTasks,
   patchTechnicianRates,

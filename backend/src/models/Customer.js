@@ -41,6 +41,8 @@ const customerSchema = new mongoose.Schema(
       trim: true,
       maxlength: 60,
     },
+    /** A second contact number (for example the driver). Its own field, so the primary phone and duplicate checks stay as they are. */
+    secondaryPhone: { type: String, trim: true, maxlength: 60, default: '' },
     company: {
       type: String,
       trim: true,
@@ -187,6 +189,7 @@ customerSchema.methods.toApiJson = function ({ includeFinancials = true } = {}) 
     name: this.name,
     email: this.email ?? '',
     phone: this.phone,
+    secondaryPhone: this.secondaryPhone ?? '',
     company: this.company,
     category: CUSTOMER_CATEGORIES.includes(this.category) ? this.category : '',
     priority: this.priority,

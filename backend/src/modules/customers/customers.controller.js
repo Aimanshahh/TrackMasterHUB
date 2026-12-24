@@ -1,5 +1,5 @@
 import { customerYears, checkDuplicateCustomers, buildFilter, listCustomers, getCustomerById, createCustomer, updateCustomer, deleteCustomer } from './customers.service.js';
-import { mergeCustomers } from './merge.service.js';
+import { mergeCustomers, mergePreview } from './merge.service.js';
 import { getCustomerHistory } from './history.service.js';
 import { makeError } from '../../middleware/errors.js';
 import { errorCodes } from '../../config/errorCodes.js';
@@ -9,7 +9,9 @@ const allowedSorts = new Set(['createdAt', 'updatedAt', 'name', 'priority', 'fol
 async function getCustomers(req, res, next) {
   try {
     const { q, category, priority, followUp, year, month, sort = 'createdAt', direction = 'desc', page = '1', limit = '20' } = req.query;
-    const owner = req.user.role === 'admin' ? undefined : req.user.id;
+    /* Finding a duplicate to merge into must see every customer, not only the ones this person owns. */
+    const seeAll = req.query.scope === 'all' && ['admin', 'manager', 'operations'].includes(req.user.role);
+    const owner = req.user.role === 'admin' || seeAll ? undefined : req.user.id;
     const filter = await buildFilter({ q, category, priority, followUp, owner, year, month });
     const safeSort = allowedSorts.has(sort) ? sort : 'createdAt';
     const safeDirection = direction === 'asc' ? 'asc' : 'desc';
@@ -82,6 +84,14 @@ async function deleteCustomerRecord(req, res, next) {
   } catch (error) { next(error); }
 }
 
+async function getMergePreview(req, res, next) {
+  try {
+    const into = String(req.query?.into ?? '');
+    if (!into) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the customer to merge into.');
+    return res.json({ data: await mergePreview(req.params.id, into) });
+  } catch (error) { next(error); }
+}
+
 async function postMerge(req, res, next) {
   try {
     const into = String(req.body?.intoId ?? '');
@@ -90,4 +100,4 @@ async function postMerge(req, res, next) {
   } catch (error) { next(error); }
 }
 
-export { postMerge, getCustomerYears, checkDuplicates, getCustomerHistoryReport, getCustomers, getCustomer, createCustomerRecord, patchCustomerRecord, deleteCustomerRecord };
+export { getMergePreview, postMerge, getCustomerYears, checkDuplicates, getCustomerHistoryReport, getCustomers, getCustomer, createCustomerRecord, patchCustomerRecord, deleteCustomerRecord };

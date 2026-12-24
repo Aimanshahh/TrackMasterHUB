@@ -63,7 +63,19 @@ export default function InvoicePrintPage() {
   const { invoice, payments, adjustments } = state;
   const stamp = stampFor(invoice);
   const vehicle = [invoice.vehicle?.label, invoice.vehicle?.registration].filter(Boolean).join(' · ');
-  const description = [invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking installation', vehicle].filter(Boolean);
+  /* What the money is for comes from the invoice kind, so an AMC receipt never reads "installation". */
+  const kind = invoice.kind ?? 'installation';
+  const KIND_TEXT = {
+    amc: 'Annual maintenance contract (AMC)',
+    removal: 'Device removal / transfer',
+    redo: 'Redo / re-installation',
+    other: invoice.notes ? 'Other charges' : 'Other charges',
+  };
+  const heading = kind === 'amc' ? 'AMC invoice' : kind === 'removal' ? 'Removal invoice' : kind === 'redo' ? 'Redo invoice' : kind === 'other' ? 'Invoice · other charges' : 'Invoice';
+  const description = [
+    kind === 'installation' ? (invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking installation') : KIND_TEXT[kind] ?? invoice.kindLabel,
+    vehicle,
+  ].filter(Boolean);
 
   return (
     <div className="inv-shell">
@@ -97,7 +109,7 @@ export default function InvoicePrintPage() {
             </div>
           </div>
           <div className="inv-title">
-            <h1>Invoice</h1>
+            <h1>{heading}</h1>
             <p className="inv-ref">{invoice.reference}</p>
             <span className="inv-stamp" data-tone={stamp.tone}>{stamp.label}</span>
           </div>
@@ -116,12 +128,18 @@ export default function InvoicePrintPage() {
           </dl>
         </section>
 
-        {invoice.vehicle?.registration || invoice.vehicle?.label ? (
+        {!invoice.consolidated && (invoice.vehicle?.registration || invoice.vehicle?.label) ? (
           <section className="inv-facts" aria-label="Vehicle and package">
             <div><span>Vehicle</span><strong>{invoice.vehicle?.label || '—'}</strong></div>
             <div><span>Registration no.</span><strong>{invoice.vehicle?.registration || '—'}</strong></div>
-            <div><span>Package</span><strong>{invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking'}</strong></div>
-            <div><span>Device</span><strong>Rental</strong></div>
+            {kind === 'installation' ? (
+              <>
+                <div><span>Package</span><strong>{invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking'}</strong></div>
+                <div><span>Device</span><strong>Rental</strong></div>
+              </>
+            ) : (
+              <div><span>Charge for</span><strong>{invoice.kindLabel || KIND_TEXT[kind]}</strong></div>
+            )}
           </section>
         ) : null}
 
@@ -134,21 +152,34 @@ export default function InvoicePrintPage() {
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>
-                <span className="inv-strong">{description[0]}</span>
-                {description[1] ? <span className="inv-sub">{description[1]}</span> : null}
-              </td>
-              <td className="inv-num">1</td>
-              <td className="inv-num">{formatMoney(invoice.discount > 0 ? invoice.subtotal : invoice.amount, invoice.currency)}</td>
-            </tr>
+            {invoice.consolidated ? (
+              invoice.lines.map((line, index) => (
+                <tr key={`${line.jobId}-${index}`}>
+                  <td>
+                    <span className="inv-strong">{line.registration || 'Vehicle'}{line.vehicleLabel ? ` · ${line.vehicleLabel}` : ''}</span>
+                    <span className="inv-sub">{line.typeLabel}{line.description ? ` — ${line.description}` : ''}</span>
+                  </td>
+                  <td className="inv-num">1</td>
+                  <td className="inv-num">{formatMoney(line.amount, invoice.currency)}</td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td>
+                  <span className="inv-strong">{description[0]}</span>
+                  {description[1] ? <span className="inv-sub">{description[1]}</span> : null}
+                </td>
+                <td className="inv-num">1</td>
+                <td className="inv-num">{formatMoney(invoice.discount > 0 ? invoice.subtotal : invoice.amount, invoice.currency)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
 
         <section className="inv-totals">
           <dl>
             {invoice.discount > 0 ? <div><dt>Subtotal</dt><dd>{formatMoney(invoice.subtotal, invoice.currency)}</dd></div> : null}
-            {invoice.discount > 0 ? <div><dt>Discount</dt><dd>− {formatMoney(invoice.discount, invoice.currency)}</dd></div> : null}
+            {invoice.discount > 0 ? <div><dt>Discount{invoice.discountReason ? ` (${invoice.discountReason})` : ""}</dt><dd>− {formatMoney(invoice.discount, invoice.currency)}</dd></div> : null}
             <div><dt>Total</dt><dd>{formatMoney(invoice.amount, invoice.currency)}</dd></div>
             {invoice.creditedAmount > 0 ? (
               <>

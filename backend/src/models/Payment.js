@@ -88,6 +88,17 @@ const paymentSchema = new mongoose.Schema(
     previousAmcExpiry: {
       type: Date,
     },
+    /** Client-generated id so a double-clicked or retried submit is recorded once. */
+    requestId: { type: String, trim: true, maxlength: 80, index: true },
+    /** For a multi-vehicle invoice: how this one payment is split across the vehicles. */
+    allocations: [
+      {
+        _id: false,
+        job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
+        registration: { type: String, trim: true, maxlength: 60 },
+        amount: { type: Number },
+      },
+    ],
     proof: {
       name: { type: String, trim: true, maxlength: 200 },
       mimeType: { type: String, trim: true, maxlength: 50 },
@@ -110,14 +121,17 @@ paymentSchema.methods.toApiJson = function () {
   const populated = (value) => Boolean(value && typeof value === 'object' && value._id);
   const invoice = this.invoice;
 
-  const kindLabels = { installation: 'Installation', redo: 'Redo', removal: 'Removal', amc: 'AMC', other: 'Other' };
+  const kindLabels = { installation: 'Installation', redo: 'Redo', removal: 'Removal', amc: 'AMC', other: 'Other', consolidated: 'Multi-vehicle' };
   const kind = this.type === 'amc' ? 'amc' : (populated(invoice) ? (invoice.kind || 'installation') : '');
 
   return {
     id: this._id.toString(),
     reference: this.reference,
     paidFor: kindLabels[kind] ?? '',
-    vehicleRegistration: populated(invoice) ? (invoice.vehicle?.registration ?? '') : '',
+    vehicleRegistration: populated(invoice)
+      ? (invoice.consolidated ? (this.allocations ?? []).map((row) => row.registration).filter(Boolean).join(', ') : (invoice.vehicle?.registration ?? ''))
+      : '',
+    allocations: (this.allocations ?? []).map((row) => ({ jobId: row.job?.toString() ?? '', registration: row.registration ?? '', amount: row.amount })),
     invoice: populated(invoice)
       ? { id: invoice._id.toString(), reference: invoice.reference, amount: invoice.amount }
       : { id: invoice?.toString() ?? '', reference: '', amount: null },

@@ -6,10 +6,10 @@ function customerLabel(customer) {
   return [customer.name, customer.phone, customer.email].filter(Boolean).join(' · ');
 }
 
-export default function CustomerPicker({ value, onChange, required = false }) {
+export default function CustomerPicker({ value, onChange, required = false, scope = '', excludeId = '' }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
-  const customers = useCustomers({ search: query, limit: 20 });
+  const customers = useCustomers({ search: query, limit: 20, scope });
 
   function handleSearch(event) {
     setQuery(event.target.value);
@@ -44,8 +44,8 @@ export default function CustomerPicker({ value, onChange, required = false }) {
             <p className="customer-picker__status">Searching customers…</p>
           ) : customers.status === 'error' ? (
             <p className="customer-picker__status customer-picker__status--error">{customers.error}</p>
-          ) : customers.rows.length > 0 ? (
-            customers.rows.map((customer) => (
+          ) : customers.rows.filter((row) => row.id !== excludeId).length > 0 ? (
+            customers.rows.filter((row) => row.id !== excludeId).map((customer) => (
               <button
                 type="button"
                 className={`customer-picker__option${customer.id === value ? ' is-selected' : ''}`}

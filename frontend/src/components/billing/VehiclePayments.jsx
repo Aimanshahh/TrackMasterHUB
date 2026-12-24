@@ -20,9 +20,14 @@ export function vehiclePaymentRows(jobs, invoices, payments) {
       const amc = mine.filter(isAmc);
       const other = mine.filter((invoice) => !isAmc(invoice) && invoice.kind && invoice.kind !== 'installation');
       const install = mine.filter((invoice) => !isAmc(invoice) && (!invoice.kind || invoice.kind === 'installation'));
-      const installed = install.length > 0;
-      const billed = installed ? round(sum(install, (i) => i.netAmount)) : (job.quotedPrice ?? null);
-      const paid = round(sum(install, (i) => i.netReceived));
+      /* Charges and money from multi-vehicle invoices: this vehicle's own lines and its share of each payment. */
+      const shared = invoices.filter((invoice) => invoice.consolidated && invoice.status !== 'cancelled');
+      const sharedBilled = round(shared.reduce((total, invoice) => total + invoice.lines.filter((line) => line.jobId === job.id).reduce((x, line) => x + line.amount, 0) * (invoice.amount / ((invoice.amount + (invoice.discount ?? 0)) || 1)), 0));
+      const sharedPaid = round(payments.reduce((total, pay) => total + ((shared.some((invoice) => invoice.id === pay.invoice?.id) ? pay.allocations : null) ?? []).filter((part) => part.jobId === job.id).reduce((x, part) => x + part.amount, 0), 0));
+      const sharedRefs = shared.filter((invoice) => invoice.lines.some((line) => line.jobId === job.id)).map((invoice) => invoice.reference);
+      const installed = install.length > 0 || sharedBilled > 0;
+      const billed = installed ? round(sum(install, (i) => i.netAmount) + sharedBilled) : (job.quotedPrice ?? null);
+      const paid = round(sum(install, (i) => i.netReceived) + sharedPaid);
       const left = billed === null ? null : round(Math.max(0, billed - paid));
       const extraBilled = round(sum(other, (i) => i.netAmount));
       const extraPaid = round(sum(other, (i) => i.netReceived));
@@ -41,6 +46,7 @@ export function vehiclePaymentRows(jobs, invoices, payments) {
         extraCount: other.length,
         amcPaid: round(sum(amc, (i) => i.netReceived)),
         amcExpiry: job.amcExpiryDate ?? null,
+        sharedRefs,
       };
     });
 }
@@ -63,7 +69,7 @@ export default function VehiclePayments({ rows }) {
             const amc = getAmcStatus(row.amcExpiry);
             return (
               <tr key={row.jobId}>
-                <td><strong>{row.registration || row.reference}</strong><div className="ledger__sub">{row.label}</div></td>
+                <td><strong>{row.registration || row.reference}</strong><div className="ledger__sub">{row.label}</div>{row.sharedRefs?.length ? <div className="ledger__sub">On invoice {row.sharedRefs.join(', ')}</div> : null}</td>
                 <td>{row.billed === null ? 'No price' : formatMoney(row.billed)}</td>
                 <td>{formatMoney(row.paid)}</td>
                 <td data-due={(row.left ?? 1) > 0}>{row.left === null ? '—' : formatMoney(row.left)}</td>

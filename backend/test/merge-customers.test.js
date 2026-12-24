@@ -36,3 +36,13 @@ test('a customer cannot be merged into itself', { skip }, async () => {
   const a = await makeCompletedJob(ctx, { price: 1000 });
   await assert.rejects(mergeCustomers(a.customer, a.customer, ctx.actor));
 });
+
+test('merge preview counts what each customer has', { skip }, async () => {
+  const { mergePreview } = await import('../src/modules/customers/merge.service.js');
+  const job = await makeCompletedJob(ctx, { price: 1000 });
+  const keep = await Customer.create({ name: 'Preview Keep', phone: '0300-5550199', owner: ctx.sales._id });
+  const out = await mergePreview(job.customer, keep._id);
+  assert.ok(out.from.vehicles >= 1);
+  assert.equal(out.into.id, String(keep._id));
+  assert.equal(out.into.vehicles, 0);
+});

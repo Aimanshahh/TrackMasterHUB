@@ -224,6 +224,11 @@ const jobSchema = new mongoose.Schema(
       assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       assignedByName: { type: String, trim: true, maxlength: 120, default: '' },
       note: { type: String, trim: true, maxlength: 500, default: '' },
+      /** 'device_sim' = the number came from the SIM bound to this vehicle's GPS device; 'inventory' = an older assigned number. */
+      source: { type: String, enum: ['', 'inventory', 'device_sim'], default: '' },
+      deviceImei: { type: String, trim: true, maxlength: 20, default: '' },
+      sentAt: { type: Date },
+      sentTo: { type: String, trim: true, maxlength: 120, default: '' },
     },
     /** Append-only record of every engine-kill status change, newest last. */
     engineKillHistory: {
@@ -617,6 +622,10 @@ jobSchema.methods.toApiJson = function ({ includeFinancials = true } = {}) {
       assignedAt: this.microphone?.assignedAt?.toISOString?.() ?? null,
       assignedByName: this.microphone?.assignedByName ?? '',
       note: this.microphone?.note ?? '',
+      source: this.microphone?.source ?? '',
+      deviceImei: this.microphone?.deviceImei ?? '',
+      sentAt: this.microphone?.sentAt?.toISOString?.() ?? null,
+      sentTo: this.microphone?.sentTo ?? '',
     },
     engineKill: engineKillJson(this),
     engineKillHistory: (this.engineKillHistory ?? []).map((entry) => ({

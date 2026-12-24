@@ -4,6 +4,7 @@ import {
   receiveJobPayment,
   cancelInvoice,
   createInvoice,
+  createConsolidatedInvoice,
   getAdjustmentDetail,
   getBillingSummary,
   getInvoiceDetail,
@@ -44,6 +45,13 @@ async function postInvoice(req, res, next) {
   try {
     const invoice = await createInvoice(req.body ?? {}, req.user);
     return res.status(201).json({ data: { invoice } });
+  } catch (error) { next(error); }
+}
+
+async function postConsolidatedInvoice(req, res, next) {
+  try {
+    const result = await createConsolidatedInvoice(req.body ?? {}, req.user);
+    return res.status(201).json({ data: result });
   } catch (error) { next(error); }
 }
 
@@ -138,6 +146,7 @@ export {
   getInvoices,
   getInvoice,
   postInvoice,
+  postConsolidatedInvoice,
   postIssueInvoice,
   postCancelInvoice,
   getPayments,

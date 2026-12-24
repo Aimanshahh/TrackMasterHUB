@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { PAYMENT_METHOD_OPTIONS } from '../../app/billing.js';
 import { formatMoney } from '../../lib/format.js';
@@ -16,9 +16,11 @@ export default function PaymentDrawer({ invoice, open, onClose, onSubmit, partia
   const [proof, setProof] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const requestId = useRef('');
 
   useEffect(() => {
     if (!open || !invoice) return;
+    requestId.current = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
     setForm({ amount: partial ? '' : String(invoice.balance), method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
     setError(null);
     setProof(null);
@@ -57,6 +59,7 @@ export default function PaymentDrawer({ invoice, open, onClose, onSubmit, partia
         transactionRef: form.transactionRef,
         note: form.note,
         proof,
+        requestId: requestId.current,
       });
       onClose();
     } catch (error_) {
