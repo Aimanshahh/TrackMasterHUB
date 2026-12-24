@@ -8,6 +8,10 @@ export const COMPLAINT_STATUSES = [
   'waiting_customer',
   'resolved',
   'closed',
+  'pending_redo',
+  'redo_scheduled',
+  'redo_in_progress',
+  'redo_review',
 ];
 
 export const complaintStatusLabels = {
@@ -17,7 +21,18 @@ export const complaintStatusLabels = {
   waiting_customer: 'Waiting for customer',
   resolved: 'Resolved',
   closed: 'Closed',
+  pending_redo: 'Pending REDO scheduling',
+  redo_scheduled: 'REDO scheduled',
+  redo_in_progress: 'REDO in progress',
+  redo_review: 'REDO report to review',
 };
+
+/** The ways Operations can fix a complaint without visiting the vehicle. */
+export const RESOLUTION_METHODS = [
+  'Device Restart', 'Device Reset', 'SIM Balance Recharge', 'SIM Package Renewal', 'SIM Reactivation', 'APN Configuration',
+  'Server Reconnection', 'Device Configuration', 'GPS Tracking Platform Correction', 'Alert Configuration',
+  'Remote Troubleshooting', 'Wiring Guidance', 'Other',
+];
 
 const historySchema = new mongoose.Schema(
   {
@@ -25,6 +40,7 @@ const historySchema = new mongoose.Schema(
     note: { type: String, trim: true, maxlength: 1000 },
     at: { type: Date, default: Date.now },
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    byName: { type: String, trim: true, maxlength: 120 },
   },
   { _id: false },
 );
@@ -49,6 +65,24 @@ const complaintSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: 60,
+    },
+    /** The vehicle (installation job) this complaint is about. */
+    job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', index: true },
+    vehicleRegistration: { type: String, trim: true, maxlength: 60 },
+    vehicleLabel: { type: String, trim: true, maxlength: 120 },
+    createdByName: { type: String, trim: true, maxlength: 120 },
+    resolutionMethod: { type: String, enum: [...RESOLUTION_METHODS, 'REDO / Physical Inspection', ''], default: '' },
+    resolutionRemarks: { type: String, trim: true, maxlength: 2000 },
+    resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    resolvedByName: { type: String, trim: true, maxlength: 120 },
+    resolvedAt: { type: Date },
+    /** Set when Operations pushed this complaint for a physical visit. */
+    redo: {
+      job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
+      reason: { type: String, trim: true, maxlength: 500 },
+      pushedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      pushedByName: { type: String, trim: true, maxlength: 120 },
+      pushedAt: { type: Date },
     },
     title: {
       type: String,
@@ -124,10 +158,22 @@ complaintSchema.methods.toApiJson = function () {
       ? { id: this.createdBy._id.toString(), name: this.createdBy.name }
       : this.createdBy?.toString() ?? null,
     resolution: this.resolution ?? '',
+    jobId: this.job?.toString() ?? null,
+    vehicleRegistration: this.vehicleRegistration ?? '',
+    vehicleLabel: this.vehicleLabel ?? '',
+    createdByName: this.createdByName ?? '',
+    resolutionMethod: this.resolutionMethod ?? '',
+    resolutionRemarks: this.resolutionRemarks ?? '',
+    resolvedByName: this.resolvedByName ?? '',
+    resolvedAt: this.resolvedAt?.toISOString() ?? null,
+    redo: this.redo?.job ? {
+      jobId: this.redo.job.toString(), reason: this.redo.reason ?? '', pushedByName: this.redo.pushedByName ?? '', pushedAt: this.redo.pushedAt?.toISOString() ?? null,
+    } : null,
     history: (this.history ?? []).map((entry) => ({
       status: entry.status,
       statusLabel: complaintStatusLabels[entry.status] ?? entry.status,
       note: entry.note ?? '',
+      byName: entry.byName ?? '',
       at: entry.at?.toISOString(),
     })),
     createdAt: this.createdAt.toISOString(),

@@ -61,6 +61,20 @@ const simSchema = new mongoose.Schema(
     installedAt: {
       type: Date,
     },
+    /** Append-only record of where this item has been: fitted, replaced, returned. Never edited. */
+    history: {
+      type: [new mongoose.Schema({
+        at: { type: Date, default: Date.now },
+        action: { type: String, trim: true, maxlength: 40 },
+        job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
+        registration: { type: String, trim: true, maxlength: 60 },
+        customerName: { type: String, trim: true, maxlength: 200 },
+        other: { type: String, trim: true, maxlength: 60 },
+        note: { type: String, trim: true, maxlength: 500 },
+        byName: { type: String, trim: true, maxlength: 120 },
+      }, { _id: false })],
+      default: [],
+    },
     notes: {
       type: String,
       trim: true,
