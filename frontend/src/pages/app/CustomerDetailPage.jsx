@@ -3,9 +3,10 @@ import { useState } from 'react';
 
 import CustomerAccountView from '../../components/customers/CustomerAccountView.jsx';
 import AmcPaymentDrawer from '../../components/billing/AmcPaymentDrawer.jsx';
+import MultiVehicleInvoiceDrawer from '../../components/billing/MultiVehicleInvoiceDrawer.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useManagerCustomer } from '../../hooks/useManager.js';
-import { deleteCustomerRecord, updateCustomer, recordAmcPayment, recordCustomerPayment } from '../../lib/api.js';
+import { deleteCustomerRecord, updateCustomer, recordAmcPayment, recordCustomerPayment, createConsolidatedInvoiceRecord } from '../../lib/api.js';
 
 /**
  * The admin's view of one customer. It reads the same profile endpoint as the
@@ -19,6 +20,7 @@ export default function CustomerDetailPage() {
   const profile = useManagerCustomer(customerId);
   const customer = profile.data?.customer;
   const [amcPaymentOpen, setAmcPaymentOpen] = useState(false);
+  const [multiOpen, setMultiOpen] = useState(false);
   const [notice, setNotice] = useState(null);
 
   useDocumentTitle(customer?.name ? `${customer.name} · Customer` : 'Customer record');
@@ -74,7 +76,16 @@ export default function CustomerDetailPage() {
         onDeleteCustomer={deleteCustomer}
         onRecordCustomerPayment={async (input) => { await recordCustomerPayment(customerId, input); await profile.refresh(); }}
         onRecordAmcPayment={() => setAmcPaymentOpen(true)}
+        onMultiVehicleInvoice={() => setMultiOpen(true)}
       />
+      <MultiVehicleInvoiceDrawer
+        customer={customer}
+        jobs={profile.data?.jobs ?? []}
+        open={multiOpen}
+        onClose={() => setMultiOpen(false)}
+        onSubmit={async (input) => { await createConsolidatedInvoiceRecord(input); await profile.refresh(); }}
+      />
+
       <AmcPaymentDrawer
         customer={customer}
         jobs={profile.data?.jobs ?? []}

@@ -49,6 +49,7 @@ export default function CustomerAccountView({
   busyInvoiceId = null,
   moneyLink,
   onRecordAmcPayment,
+  onMultiVehicleInvoice,
   onRecordCustomerPayment,
   variant = 'full',
 }) {
@@ -127,6 +128,9 @@ export default function CustomerAccountView({
         ) : null}
         {onRecordAmcPayment ? (
           <button type="button" className="btn btn--outline btn--small customer-amc-payment" onClick={onRecordAmcPayment}>AMC record</button>
+        ) : null}
+        {onMultiVehicleInvoice && installations.length > 1 ? (
+          <button type="button" className="btn btn--outline btn--small customer-amc-payment" onClick={onMultiVehicleInvoice}>Multi-vehicle invoice</button>
         ) : null}
         {onDeleteCustomer ? (
           <button type="button" className="btn btn--outline btn--small customer-delete" onClick={onDeleteCustomer}>Delete customer</button>

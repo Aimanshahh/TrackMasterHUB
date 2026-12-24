@@ -540,6 +540,10 @@ export function createInvoiceRecord(input) {
   return sendJson('/api/billing/invoices', 'POST', input);
 }
 
+export function createConsolidatedInvoiceRecord(input) {
+  return sendJson('/api/billing/invoices/consolidated', 'POST', input);
+}
+
 export function issueInvoiceRecord(id) {
   return apiRequest(`/api/billing/invoices/${encodeURIComponent(id)}/issue`, { method: 'POST' });
 }

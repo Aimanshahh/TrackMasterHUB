@@ -100,7 +100,7 @@ export default function InvoiceTable({
                     <span className="ledger__strong">{invoice.customer?.name || 'Customer'}</span>
                   )}
                   <span className="ledger__sub">
-                    {[invoice.vehicle?.label, invoice.vehicle?.registration].filter(Boolean).join(' · ')
+                    {(invoice.consolidated ? [...new Set(invoice.lines.map((line) => line.registration))].join(', ') : [invoice.vehicle?.label, invoice.vehicle?.registration].filter(Boolean).join(' · '))
                       || invoice.job?.reference
                       || 'No vehicle recorded'}
                   </span>

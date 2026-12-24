@@ -4,10 +4,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import AdjustmentDrawer from '../../components/billing/AdjustmentDrawer.jsx';
 import PaymentDrawer from '../../components/billing/PaymentDrawer.jsx';
 import AmcPaymentDrawer from '../../components/billing/AmcPaymentDrawer.jsx';
+import MultiVehicleInvoiceDrawer from '../../components/billing/MultiVehicleInvoiceDrawer.jsx';
 import CustomerAccountView from '../../components/customers/CustomerAccountView.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useManagerCustomer } from '../../hooks/useManager.js';
-import { updateCustomer, deleteCustomerRecord, deleteInvoiceRecord, issueInvoiceRecord, recordInvoicePayment, recordAmcPayment, recordCustomerPayment } from '../../lib/api.js';
+import { updateCustomer, deleteCustomerRecord, deleteInvoiceRecord, issueInvoiceRecord, recordInvoicePayment, recordAmcPayment, recordCustomerPayment, createConsolidatedInvoiceRecord } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
 
 export default function ManagerCustomerDetailPage() {
@@ -16,6 +17,7 @@ export default function ManagerCustomerDetailPage() {
   const profile = useManagerCustomer(customerId);
   const [payingInvoice, setPayingInvoice] = useState(null);
   const [amcPaymentOpen, setAmcPaymentOpen] = useState(false);
+  const [multiOpen, setMultiOpen] = useState(false);
   const [adjusting, setAdjusting] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState(null);
@@ -119,6 +121,7 @@ export default function ManagerCustomerDetailPage() {
         onPayInvoice={(invoice) => setPayingInvoice(invoice)}
         onRecordCustomerPayment={async (input) => { await recordCustomerPayment(customerId, input); await profile.refresh(); }}
         onRecordAmcPayment={() => setAmcPaymentOpen(true)}
+        onMultiVehicleInvoice={() => setMultiOpen(true)}
         onCreditInvoice={(invoice) => setAdjusting({ invoice, kind: 'credit_note' })}
         onRefundInvoice={(invoice) => setAdjusting({ invoice, kind: 'refund' })}
         busyInvoiceId={busyId}
@@ -133,6 +136,14 @@ export default function ManagerCustomerDetailPage() {
         open={Boolean(payingInvoice)}
         onClose={() => setPayingInvoice(null)}
         onSubmit={recordPayment}
+      />
+
+      <MultiVehicleInvoiceDrawer
+        customer={customer}
+        jobs={profile.data?.jobs ?? []}
+        open={multiOpen}
+        onClose={() => setMultiOpen(false)}
+        onSubmit={async (input) => { await createConsolidatedInvoiceRecord(input); await profile.refresh(); }}
       />
 
       <AmcPaymentDrawer

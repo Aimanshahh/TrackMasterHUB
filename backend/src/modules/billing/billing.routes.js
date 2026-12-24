@@ -14,6 +14,7 @@ import {
   removeInvoice,
   postCreditNote,
   postInvoice,
+  postConsolidatedInvoice,
   postIssueInvoice,
   postAmcPayment,
   postCustomerPayment,
@@ -36,6 +37,7 @@ billingRouter.get('/awaiting-payment', billingDesk, getAwaitingPayment);
 billingRouter.post('/jobs/:jobId/payment', billingDesk, postJobPayment);
 billingRouter.get('/invoices', billingDesk, getInvoices);
 billingRouter.post('/invoices', billingDesk, postInvoice);
+billingRouter.post('/invoices/consolidated', billingDesk, postConsolidatedInvoice);
 billingRouter.get('/invoices/:id', billingDesk, getInvoice);
 billingRouter.post('/invoices/:id/issue', billingDesk, postIssueInvoice);
 billingRouter.delete('/invoices/:id', billingDesk, removeInvoice);

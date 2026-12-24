@@ -116,7 +116,7 @@ export default function InvoicePrintPage() {
           </dl>
         </section>
 
-        {invoice.vehicle?.registration || invoice.vehicle?.label ? (
+        {!invoice.consolidated && (invoice.vehicle?.registration || invoice.vehicle?.label) ? (
           <section className="inv-facts" aria-label="Vehicle and package">
             <div><span>Vehicle</span><strong>{invoice.vehicle?.label || '—'}</strong></div>
             <div><span>Registration no.</span><strong>{invoice.vehicle?.registration || '—'}</strong></div>
@@ -134,14 +134,27 @@ export default function InvoicePrintPage() {
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>
-                <span className="inv-strong">{description[0]}</span>
-                {description[1] ? <span className="inv-sub">{description[1]}</span> : null}
-              </td>
-              <td className="inv-num">1</td>
-              <td className="inv-num">{formatMoney(invoice.discount > 0 ? invoice.subtotal : invoice.amount, invoice.currency)}</td>
-            </tr>
+            {invoice.consolidated ? (
+              invoice.lines.map((line, index) => (
+                <tr key={`${line.jobId}-${index}`}>
+                  <td>
+                    <span className="inv-strong">{line.registration || 'Vehicle'}{line.vehicleLabel ? ` · ${line.vehicleLabel}` : ''}</span>
+                    <span className="inv-sub">{line.typeLabel}{line.description ? ` — ${line.description}` : ''}</span>
+                  </td>
+                  <td className="inv-num">1</td>
+                  <td className="inv-num">{formatMoney(line.amount, invoice.currency)}</td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td>
+                  <span className="inv-strong">{description[0]}</span>
+                  {description[1] ? <span className="inv-sub">{description[1]}</span> : null}
+                </td>
+                <td className="inv-num">1</td>
+                <td className="inv-num">{formatMoney(invoice.discount > 0 ? invoice.subtotal : invoice.amount, invoice.currency)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
 

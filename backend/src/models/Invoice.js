@@ -4,8 +4,10 @@ import { PACKAGE_KEYS, packageCatalog } from './Package.js';
 import { invoiceFigures, paymentStateOf } from '../utils/invoiceMath.js';
 
 export const INVOICE_STATUSES = ['draft', 'issued', 'cancelled'];
-export const INVOICE_KINDS = ['installation', 'redo', 'removal', 'amc', 'other'];
-export const invoiceKindLabels = { installation: 'Installation', redo: 'Redo', removal: 'Removal', amc: 'AMC', other: 'Other' };
+export const INVOICE_KINDS = ['installation', 'redo', 'removal', 'amc', 'other', 'consolidated'];
+export const invoiceKindLabels = { installation: 'Installation', redo: 'Redo', removal: 'Removal', amc: 'AMC', other: 'Other', consolidated: 'Multi-vehicle' };
+export const LINE_TYPES = ['installation', 'package', 'equipment', 'microphone', 'amc', 'other'];
+export const lineTypeLabels = { installation: 'Installation', package: 'Package', equipment: 'Extra equipment', microphone: 'Microphone', amc: 'AMC', other: 'Other' };
 export const PAYMENT_STATES = ['unpaid', 'partial', 'paid', 'overdue'];
 
 /**
@@ -34,6 +36,22 @@ const invoiceSchema = new mongoose.Schema(
     },
     /** What the invoice bills for. Installation by default. */
     kind: { type: String, enum: INVOICE_KINDS, default: 'installation', index: true },
+    /**
+     * A consolidated invoice bills several vehicles of one customer under one number.
+     * Each charge line names its vehicle; `amount` is the sum of every line.
+     */
+    consolidated: { type: Boolean, default: false, index: true },
+    lines: [
+      {
+        _id: false,
+        job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
+        registration: { type: String, trim: true, maxlength: 60 },
+        vehicleLabel: { type: String, trim: true, maxlength: 120 },
+        type: { type: String, enum: LINE_TYPES, default: 'other' },
+        description: { type: String, trim: true, maxlength: 200 },
+        amount: { type: Number, min: 0.01 },
+      },
+    ],
     /** An invoice belongs to the installation it bills. */
     job: {
       type: mongoose.Schema.Types.ObjectId,
@@ -147,6 +165,16 @@ invoiceSchema.methods.toApiJson = function () {
   return {
     id: this._id.toString(),
     reference: this.reference,
+    consolidated: Boolean(this.consolidated),
+    lines: (this.lines ?? []).map((line) => ({
+      jobId: line.job?.toString() ?? '',
+      registration: line.registration ?? '',
+      vehicleLabel: line.vehicleLabel ?? '',
+      type: line.type,
+      typeLabel: lineTypeLabels[line.type] ?? line.type,
+      description: line.description ?? '',
+      amount: line.amount,
+    })),
     kind: this.kind ?? 'installation',
     kindLabel: invoiceKindLabels[this.kind ?? 'installation'],
     customer: populated(this.customer)
