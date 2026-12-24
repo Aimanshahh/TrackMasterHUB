@@ -63,7 +63,19 @@ export default function InvoicePrintPage() {
   const { invoice, payments, adjustments } = state;
   const stamp = stampFor(invoice);
   const vehicle = [invoice.vehicle?.label, invoice.vehicle?.registration].filter(Boolean).join(' · ');
-  const description = [invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking installation', vehicle].filter(Boolean);
+  /* What the money is for comes from the invoice kind, so an AMC receipt never reads "installation". */
+  const kind = invoice.kind ?? 'installation';
+  const KIND_TEXT = {
+    amc: 'Annual maintenance contract (AMC)',
+    removal: 'Device removal / transfer',
+    redo: 'Redo / re-installation',
+    other: invoice.notes ? 'Other charges' : 'Other charges',
+  };
+  const heading = kind === 'amc' ? 'AMC invoice' : kind === 'removal' ? 'Removal invoice' : kind === 'redo' ? 'Redo invoice' : kind === 'other' ? 'Invoice · other charges' : 'Invoice';
+  const description = [
+    kind === 'installation' ? (invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking installation') : KIND_TEXT[kind] ?? invoice.kindLabel,
+    vehicle,
+  ].filter(Boolean);
 
   return (
     <div className="inv-shell">
@@ -97,7 +109,7 @@ export default function InvoicePrintPage() {
             </div>
           </div>
           <div className="inv-title">
-            <h1>Invoice</h1>
+            <h1>{heading}</h1>
             <p className="inv-ref">{invoice.reference}</p>
             <span className="inv-stamp" data-tone={stamp.tone}>{stamp.label}</span>
           </div>
@@ -120,8 +132,14 @@ export default function InvoicePrintPage() {
           <section className="inv-facts" aria-label="Vehicle and package">
             <div><span>Vehicle</span><strong>{invoice.vehicle?.label || '—'}</strong></div>
             <div><span>Registration no.</span><strong>{invoice.vehicle?.registration || '—'}</strong></div>
-            <div><span>Package</span><strong>{invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking'}</strong></div>
-            <div><span>Device</span><strong>Rental</strong></div>
+            {kind === 'installation' ? (
+              <>
+                <div><span>Package</span><strong>{invoice.packageName ? (invoice.manual ? invoice.packageName : `${invoice.packageName} package`) : 'GPS tracking'}</strong></div>
+                <div><span>Device</span><strong>Rental</strong></div>
+              </>
+            ) : (
+              <div><span>Charge for</span><strong>{invoice.kindLabel || KIND_TEXT[kind]}</strong></div>
+            )}
           </section>
         ) : null}
 

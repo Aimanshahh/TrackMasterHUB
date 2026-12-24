@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import AdjustmentDrawer from '../../components/billing/AdjustmentDrawer.jsx';
 import PaymentDrawer from '../../components/billing/PaymentDrawer.jsx';
+import MergeCustomerDrawer from '../../components/customers/MergeCustomerDrawer.jsx';
 import AmcPaymentDrawer from '../../components/billing/AmcPaymentDrawer.jsx';
 import MultiVehicleInvoiceDrawer from '../../components/billing/MultiVehicleInvoiceDrawer.jsx';
 import CustomerAccountView from '../../components/customers/CustomerAccountView.jsx';
@@ -22,6 +23,7 @@ export default function ManagerCustomerDetailPage() {
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [mergeOpen, setMergeOpen] = useState(false);
 
   const customer = profile.data?.customer;
   useDocumentTitle(customer?.name ? `${customer.name} · Account` : 'Customer account');
@@ -117,6 +119,7 @@ export default function ManagerCustomerDetailPage() {
         onSaveCustomer={async (input) => { await updateCustomer(customerId, input); await profile.refresh(); }}
         onIssueInvoice={issue}
         onDeleteInvoice={removeInvoice}
+        onMergeCustomer={() => setMergeOpen(true)}
         onDeleteCustomer={removeCustomer}
         onPayInvoice={(invoice) => setPayingInvoice(invoice)}
         onRecordCustomerPayment={async (input) => { await recordCustomerPayment(customerId, input); await profile.refresh(); }}
@@ -146,6 +149,7 @@ export default function ManagerCustomerDetailPage() {
         onSubmit={async (input) => { await createConsolidatedInvoiceRecord(input); await profile.refresh(); }}
       />
 
+      <MergeCustomerDrawer customer={customer} open={mergeOpen} onClose={() => setMergeOpen(false)} onMerged={(id) => { setMergeOpen(false); navigate(`/manager/customers/${id}`); }} />
       <AmcPaymentDrawer
         customer={customer}
         jobs={profile.data?.jobs ?? []}
