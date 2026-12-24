@@ -128,6 +128,7 @@ export async function confirmRedo(user, jobId, input, technician) {
   const job = await Job.findById(jobId);
   if (!job || job.requestType !== 'redo') throw makeError(errorCodes.NOT_FOUND, 'No redo matches that id.', 404);
   if (job.technician?.toString() !== technician._id.toString()) throw makeError(errorCodes.FORBIDDEN, 'That redo is not assigned to you.', 403);
+  if (job.redo?.complaint) throw makeError(errorCodes.CONFLICT, 'This REDO comes from a complaint. Submit the full inspection report instead.', 409);
   if (job.status === 'completed') throw makeError(errorCodes.CONFLICT, 'This redo is already confirmed.', 409);
   if (job.status === 'cancelled') throw makeError(errorCodes.CONFLICT, 'This redo was cancelled.', 409);
 

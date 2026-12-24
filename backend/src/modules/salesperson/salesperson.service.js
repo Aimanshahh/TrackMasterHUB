@@ -10,7 +10,7 @@ import { checklistFor, microphoneEligible } from '../../utils/packageChecklist.j
 import { createApprovalForJob } from '../approvals/approvals.service.js';
 
 const OPEN_JOB_STATUSES = ['unassigned', 'assigned', 'scheduled', 'in_progress'];
-const OPEN_COMPLAINT_STATUSES = ['open', 'assigned', 'in_progress', 'waiting_customer'];
+const OPEN_COMPLAINT_STATUSES = ['open', 'assigned', 'in_progress', 'waiting_customer', 'pending_redo', 'redo_scheduled', 'redo_in_progress', 'redo_review'];
 
 const startOfToday = () => {
   const now = new Date();

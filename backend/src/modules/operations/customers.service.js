@@ -6,7 +6,7 @@ import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { coreVrn } from '../../utils/vrn.js';
 
-const OPEN_COMPLAINT_STATUSES = ['open', 'assigned', 'in_progress', 'waiting_customer'];
+const OPEN_COMPLAINT_STATUSES = ['open', 'assigned', 'in_progress', 'waiting_customer', 'pending_redo', 'redo_scheduled', 'redo_in_progress', 'redo_review'];
 const MAX_RESULTS = 25;
 const MIN_SEARCH_LENGTH = 2;
 

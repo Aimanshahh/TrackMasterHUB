@@ -2,7 +2,7 @@ import { listMessagesForComplaint, markMessageManual, retryMessage } from '../me
 import Complaint from '../../models/Complaint.js';
 import { makeError } from '../../middleware/errors.js';
 import { errorCodes } from '../../config/errorCodes.js';
-import { listComplaints, createComplaint, updateComplaint } from './complaints.service.js';
+import { listComplaints, createComplaint, updateComplaint, resolveComplaintOnline } from './complaints.service.js';
 
 /** Salespeople only see tickets they logged; admin and operations see the queue. */
 function scopeFor(user) {
@@ -31,6 +31,13 @@ async function patchComplaint(req, res, next) {
   } catch (error) { next(error); }
 }
 
+async function postResolveComplaint(req, res, next) {
+  try {
+    const complaint = await resolveComplaintOnline(req.params.id, req.body ?? {}, req.user);
+    return res.json({ data: { complaint } });
+  } catch (error) { next(error); }
+}
+
 async function getComplaintMessages(req, res, next) {
   try {
     const complaint = await Complaint.findById(req.params.id);
@@ -50,4 +57,4 @@ async function postMessageManual(req, res, next) {
   try { return res.json({ data: { message: await markMessageManual(req.params.messageId, req.body?.note) } }); } catch (error) { next(error); }
 }
 
-export { getComplaintMessages, postMessageRetry, postMessageManual, getComplaints, postComplaint, patchComplaint };
+export { postResolveComplaint, getComplaintMessages, postMessageRetry, postMessageManual, getComplaints, postComplaint, patchComplaint };

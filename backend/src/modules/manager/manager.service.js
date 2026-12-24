@@ -15,7 +15,7 @@ const round2 = (value) => Math.round(Number(value ?? 0) * 100) / 100;
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const OPEN_COMPLAINT_STATUSES = ['open', 'assigned', 'in_progress', 'waiting_customer'];
+const OPEN_COMPLAINT_STATUSES = ['open', 'assigned', 'in_progress', 'waiting_customer', 'pending_redo', 'redo_scheduled', 'redo_in_progress', 'redo_review'];
 
 function startOfMonth() {
   const now = new Date();
