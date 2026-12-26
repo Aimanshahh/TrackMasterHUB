@@ -148,7 +148,7 @@ export default function TechnicianSelfInstallPage() {
           <ul className="tech-self-list">
             {mine.map((row) => (
               <li key={row.id}>
-                <Link to={`/technician/installations/${row.id}`}><strong>{row.registration}</strong> · {row.customerName}</Link>
+                <Link to={`/technician/installations/${row.id}`}><strong>{row.registration}</strong></Link>
                 <small>{row.reference} · submitted {formatDateTime(row.submittedAt)} · {row.status === 'completed' ? 'Completed' : row.reviewStatus === 'pending' ? 'In progress' : `Review: ${row.reviewStatus}`}</small>
               </li>
             ))}

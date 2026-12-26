@@ -75,7 +75,7 @@ export default function TechnicianJobsPage() {
                     {job.requestType === 'removal' || job.requestType === 'redo' ? job.statusLabel : job.reviewStatus === 'approved' ? 'Approved' : job.submittedAt ? 'Awaiting approval' : job.statusLabel}
                   </span>
                 </div>
-                <p className="tech-job__customer">{job.customerName}</p>
+                <p className="tech-job__customer">{job.customerName || (job.privacyRestricted ? "Customer details hidden" : "")}</p>
                 <p className="tech-job__meta">
                   {job.vehicle?.label || 'Vehicle'} · {job.vehicle?.registration || 'no registration'}
                 </p>

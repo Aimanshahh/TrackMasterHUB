@@ -292,7 +292,7 @@ export default function TechnicianJobPage() {
           <span className="tj-head__ref">{job.reference}</span>
           <span className="tj-chip">{job.statusLabel}</span>
         </div>
-        <h1>{job.customerName}</h1>
+        <h1>{job.customerName || job.vehicle?.registration || "Job"}</h1>
         <p className="tj-head__vehicle">{job.vehicle?.label || 'Vehicle'} · {job.vehicle?.registration || 'no registration'}</p>
         <dl className="tj-facts">
           <div><dt>Schedule</dt><dd>{formatDateTime(job.scheduledAt)}</dd></div>

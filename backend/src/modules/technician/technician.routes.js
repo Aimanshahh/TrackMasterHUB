@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { technicianPrivacy } from '../../utils/technicianPrivacy.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import {
   earnings,
@@ -31,6 +32,7 @@ import {
 export const technicianRouter = Router();
 
 technicianRouter.use(requireAuth, requireRole('technician'));
+technicianRouter.use(technicianPrivacy);
 
 technicianRouter.get('/summary', summary);
 technicianRouter.get('/jobs', jobs);

@@ -31,6 +31,14 @@ export function requireRole(...allowedRoles) {
   };
 }
 
+/** Keeps a role out of a whole area (a technician has no business in the customer register). */
+export function denyRoles(...blocked) {
+  return (req, _res, next) => {
+    if (req.user && blocked.includes(req.user.role)) return next(makeError(errorCodes.FORBIDDEN, 'You are not allowed to open this screen.', 403));
+    return next();
+  };
+}
+
 export function decorateRole(req, _res, next) {
   if (req.user) req.roleLabel = roleLabels[req.user.role] ?? req.user.role;
   next();

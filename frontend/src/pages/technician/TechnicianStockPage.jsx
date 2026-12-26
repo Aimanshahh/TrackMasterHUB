@@ -95,7 +95,7 @@ export default function TechnicianStockPage() {
                 <div>
                   <p className="tech-stock__id">{row.registration}</p>
                   <p className="tech-stock__meta">IMEI {row.imei}{row.simNumber ? ` · SIM ${row.simNumber}` : ''}</p>
-                  <p className="tech-stock__meta">{row.customerName}</p>
+                  <p className="tech-stock__meta">{row.customerName || row.registration}</p>
                 </div>
                 <div className="tech-stock__right">
                   {row.removed ? <span className="tech-pill tech-pill--plain">Removed</span> : <span className={`tech-pill tech-pill--${tone}`}>{label}</span>}
@@ -116,7 +116,7 @@ export default function TechnicianStockPage() {
               <div>
                 <p className="tech-stock__id">{row.registration}</p>
                 <p className="tech-stock__meta">IMEI {row.imei}{row.simNumber ? ` · SIM ${row.simNumber}` : ''}</p>
-                <p className="tech-stock__meta">{row.customerName}</p>
+                <p className="tech-stock__meta">{row.customerName || row.registration}</p>
               </div>
               <div className="tech-stock__right">
                 <span className="tech-pill tech-pill--ok">{row.statusLabel}</span>

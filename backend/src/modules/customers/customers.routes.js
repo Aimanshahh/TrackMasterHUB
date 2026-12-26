@@ -1,11 +1,12 @@
 import express from 'express';
-import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { denyRoles, requireAuth, requireRole } from '../../middleware/auth.js';
 import { getMergePreview, postMerge, getCustomerYears, checkDuplicates, getCustomerHistoryReport, getCustomers, getCustomer, createCustomerRecord, patchCustomerRecord, deleteCustomerRecord } from './customers.controller.js';
 import { deleteHotLead, getHotLeads, postHotLead } from './hotLeads.controller.js';
 
 const router = express.Router();
 
 router.use(requireAuth);
+router.use(denyRoles('technician'));
 
 router.get('/', getCustomers);
 router.get('/years', getCustomerYears);
