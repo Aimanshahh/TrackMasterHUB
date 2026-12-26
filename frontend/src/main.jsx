@@ -12,6 +12,7 @@ import './styles/app-shell.css';
 import './styles/workspace-polish.css';
 import './styles/operations.css';
 import './styles/salesperson.css';
+import './styles/redo.css';
 import './styles/commercial.css';
 import './styles/technician.css';
 import './styles/technician-job.css';

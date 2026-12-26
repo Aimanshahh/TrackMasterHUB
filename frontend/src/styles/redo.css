@@ -1,0 +1,4 @@
+.redo-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 10px; }
+.redo-photo { margin: 0; font-size: 12px; }
+.redo-photo img, .redo-photo__blank { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: rgba(128, 128, 128, 0.15); display: grid; place-items: center; }
+.redo-photo figcaption { margin-top: 4px; }

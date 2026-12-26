@@ -16,7 +16,14 @@ export const COMPLAINT_STATUS_OPTIONS = [
   { value: 'waiting_customer', label: 'Waiting for customer' },
   { value: 'resolved', label: 'Resolved' },
   { value: 'closed', label: 'Closed' },
+  { value: 'pending_redo', label: 'Pending REDO scheduling' },
+  { value: 'redo_scheduled', label: 'REDO scheduled' },
+  { value: 'redo_in_progress', label: 'REDO in progress' },
+  { value: 'redo_review', label: 'REDO report to review' },
 ];
+
+/** The statuses Operations may set by hand; resolving and REDO have their own buttons. */
+export const COMPLAINT_MANUAL_STATUSES = COMPLAINT_STATUS_OPTIONS.filter((option) => ['open', 'assigned', 'in_progress', 'waiting_customer', 'closed'].includes(option.value));
 
 export const PRIORITY_OPTIONS = [
   { value: 'low', label: 'Low' },
@@ -35,9 +42,9 @@ export const STOCK_STATUS_OPTIONS = [
 
 export function statusTone(status) {
   if (['completed', 'resolved', 'closed'].includes(status)) return 'done';
-  if (['in_progress', 'scheduled', 'waiting_customer'].includes(status)) return 'active';
+  if (['in_progress', 'scheduled', 'waiting_customer', 'redo_scheduled', 'redo_in_progress', 'pending_scheduling'].includes(status)) return 'active';
   if (['cancelled', 'out_of_service'].includes(status)) return 'muted';
-  if (status === 'assigned') return 'info';
+  if (['assigned', 'pending_redo', 'redo_review'].includes(status)) return 'info';
   return 'idle';
 }
 

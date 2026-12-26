@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 
-import { COMPLAINT_CATEGORIES, COMPLAINT_STATUS_OPTIONS, PRIORITY_OPTIONS, formatDayTime } from '../../app/operations.js';
+import { Link } from 'react-router-dom';
+
+import { COMPLAINT_CATEGORIES, COMPLAINT_MANUAL_STATUSES, COMPLAINT_STATUS_OPTIONS, PRIORITY_OPTIONS, formatDayTime } from '../../app/operations.js';
 import CustomerPicker from '../customers/CustomerPicker.jsx';
+import ComplaintVehicleSelect from '../customers/ComplaintVehicleSelect.jsx';
 import { useAuth } from '../../context/auth.js';
 import { useComplaints } from '../../hooks/useOperations.js';
-import { createComplaintRecord, fetchComplaintMessages, markMessageManualRecord, retryMessageRecord, updateComplaintRecord } from '../../lib/api.js';
+import { createComplaintRecord, fetchComplaintMessages, markMessageManualRecord, pushComplaintForRedo, resolveComplaintOnline, retryMessageRecord, updateComplaintRecord } from '../../lib/api.js';
 import { PriorityTag, StatusPill } from './OpsStatus.jsx';
 
 function CreateComplaintDrawer({ onClose, onCreated }) {
-  const [form, setForm] = useState({ customerId: '', title: '', category: 'Installation', priority: 'normal', description: '' });
+  const [form, setForm] = useState({ customerId: '', jobId: '', title: '', category: 'Installation', priority: 'normal', description: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -18,6 +21,10 @@ function CreateComplaintDrawer({ onClose, onCreated }) {
     event.preventDefault();
     if (!form.customerId) {
       setError('Select a customer from the search results.');
+      return;
+    }
+    if (!form.jobId) {
+      setError('Choose the vehicle this complaint is about.');
       return;
     }
     setSaving(true);
@@ -56,6 +63,8 @@ function CreateComplaintDrawer({ onClose, onCreated }) {
               required
             />
           </label>
+
+          <ComplaintVehicleSelect customerId={form.customerId} value={form.jobId} onChange={(jobId) => setForm((current) => ({ ...current, jobId }))} />
 
           <label className="field">
             <span className="field__label">Short title <i>Required</i></span>
@@ -153,32 +162,64 @@ function MessagesBlock({ complaintId, canManage }) {
   );
 }
 
+const RESOLUTION_METHODS = [
+  'Device Restart', 'Device Reset', 'SIM Balance Recharge', 'SIM Package Renewal', 'SIM Reactivation', 'APN Configuration',
+  'Server Reconnection', 'Device Configuration', 'GPS Tracking Platform Correction', 'Alert Configuration',
+  'Remote Troubleshooting', 'Wiring Guidance', 'Other',
+];
+
+const REDO_STATUSES = ['pending_redo', 'redo_scheduled', 'redo_in_progress', 'redo_review'];
+
 function ComplaintDrawer({ complaint, canManage, onClose, onSaved }) {
-  const [form, setForm] = useState({ status: complaint.status, assignToSelf: Boolean(complaint.assignedTo), resolution: complaint.resolution ?? '', note: '' });
+  const [form, setForm] = useState({ status: COMPLAINT_MANUAL_STATUSES.some((o) => o.value === complaint.status) ? complaint.status : '', assignToSelf: Boolean(complaint.assignedTo), note: '' });
+  const [action, setAction] = useState('');
+  const [resolve, setResolve] = useState({ method: '', remarks: '', otherText: '' });
+  const [redo, setRedo] = useState({ reason: '', fault: 'company', charge: '', jobId: complaint.jobId ?? '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const inRedo = REDO_STATUSES.includes(complaint.status);
+  const finished = complaint.status === 'resolved' || complaint.status === 'closed';
+  const canAct = canManage && !inRedo && complaint.status !== 'resolved';
 
-  async function submit(event) {
-    event.preventDefault();
+  async function run(work, failure) {
     setSaving(true);
     setError(null);
     try {
-      await updateComplaintRecord(complaint.id, {
-        status: form.status,
-        assignToSelf: form.assignToSelf,
-        resolution: form.resolution,
-        note: form.note,
-      });
+      await work();
       onSaved();
       onClose();
     } catch (error_) {
-      setError(error_.message ?? 'The ticket could not be updated.');
+      setError(error_.message ?? failure);
     } finally {
       setSaving(false);
     }
   }
+
+  const submit = (event) => {
+    event.preventDefault();
+    return run(() => updateComplaintRecord(complaint.id, {
+      ...(form.status && form.status !== complaint.status ? { status: form.status } : {}),
+      assignToSelf: form.assignToSelf,
+      note: form.note,
+    }), 'The ticket could not be updated.');
+  };
+
+  const submitResolve = (event) => {
+    event.preventDefault();
+    return run(() => resolveComplaintOnline(complaint.id, resolve), 'The complaint could not be resolved.');
+  };
+
+  const submitRedo = (event) => {
+    event.preventDefault();
+    return run(() => pushComplaintForRedo(complaint.id, {
+      reason: redo.reason,
+      fault: redo.fault,
+      charge: redo.fault === 'customer' ? Number(redo.charge) : undefined,
+      jobId: redo.jobId || undefined,
+    }), 'The complaint could not be pushed for REDO.');
+  };
 
   return (
     <div className="drawer-root" role="presentation">
@@ -193,23 +234,102 @@ function ComplaintDrawer({ complaint, canManage, onClose, onSaved }) {
           <button type="button" className="drawer__close" onClick={onClose} aria-label="Close">×</button>
         </header>
 
-        <form className="drawer__form" onSubmit={submit}>
+        <div className="drawer__form">
           <div className="ops-summary">
             <div><span>Status</span><StatusPill status={complaint.status} label={complaint.statusLabel} /></div>
             <div><span>Priority</span><PriorityTag priority={complaint.priority} /></div>
-            <div><span>Logged by</span><strong>{complaint.createdBy?.name || '—'}</strong></div>
+            <div><span>Vehicle</span><strong>{complaint.vehicleRegistration || '—'}{complaint.vehicleLabel ? ` · ${complaint.vehicleLabel}` : ''}</strong></div>
+            <div><span>Logged by</span><strong>{complaint.createdBy?.name || complaint.createdByName || '—'}</strong></div>
             <div><span>Owner</span><strong>{complaint.assignedTo?.name || 'Unassigned'}</strong></div>
           </div>
 
           {complaint.description ? <p className="ops-quote">{complaint.description}</p> : null}
 
-          {canManage ? (
+          {complaint.resolutionMethod ? (
+            <div className="ops-summary">
+              <div><span>Resolved by</span><strong>{complaint.resolutionMethod}</strong></div>
+              <div><span>Resolved on</span><strong>{complaint.resolvedAt ? formatDayTime(complaint.resolvedAt) : '—'}</strong></div>
+              <div><span>Resolved by user</span><strong>{complaint.resolvedByName || '—'}</strong></div>
+              <div className="field--full"><span>Remarks</span><strong>{complaint.resolutionRemarks || '—'}</strong></div>
+            </div>
+          ) : null}
+
+          {complaint.redo ? (
+            <div className="ops-summary">
+              <div className="field--full"><span>REDO / Physical Inspection</span><strong>{complaint.redo.reason}</strong></div>
+              <div><span>Pushed by</span><strong>{complaint.redo.pushedByName || '—'}</strong></div>
+              <div><span>Pushed on</span><strong>{complaint.redo.pushedAt ? formatDayTime(complaint.redo.pushedAt) : '—'}</strong></div>
+              <div><Link className="btn btn--outline btn--small" to={`/operations/redos?open=${complaint.redo.jobId}`}>Open REDO request</Link></div>
+            </div>
+          ) : null}
+
+          {canAct ? (
             <>
+              <div className="drawer__section-label">Decide how to handle this complaint</div>
+              <div className="customer-actions">
+                <button type="button" className={`btn btn--small ${action === 'resolve' ? 'btn--primary' : 'btn--outline'}`} onClick={() => setAction('resolve')}>Resolve online</button>
+                <button type="button" className={`btn btn--small ${action === 'redo' ? 'btn--primary' : 'btn--outline'}`} onClick={() => setAction('redo')}>Push for REDO</button>
+              </div>
+            </>
+          ) : null}
+
+          {canAct && action === 'resolve' ? (
+            <form onSubmit={submitResolve}>
+              <label className="field">
+                <span className="field__label">Resolution method <i>Required</i></span>
+                <select className="input" required value={resolve.method} onChange={(e) => setResolve((c) => ({ ...c, method: e.target.value }))}>
+                  <option value="">Select the method</option>
+                  {RESOLUTION_METHODS.map((method) => <option key={method} value={method}>{method}</option>)}
+                </select>
+              </label>
+              {resolve.method === 'Other' ? (
+                <label className="field">
+                  <span className="field__label">Explain the method <i>Required</i></span>
+                  <input className="input" required minLength={5} maxLength={300} value={resolve.otherText} onChange={(e) => setResolve((c) => ({ ...c, otherText: e.target.value }))} />
+                </label>
+              ) : null}
+              <label className="field">
+                <span className="field__label">Resolution remarks <i>Required</i></span>
+                <textarea className="input input--area" required minLength={10} rows={3} maxLength={2000} value={resolve.remarks} onChange={(e) => setResolve((c) => ({ ...c, remarks: e.target.value }))} placeholder="What was done to fix it (at least 10 characters)." />
+              </label>
+              <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? 'Saving…' : 'Mark resolved and tell the customer'}</button>
+            </form>
+          ) : null}
+
+          {canAct && action === 'redo' ? (
+            <form onSubmit={submitRedo}>
+              {!complaint.jobId ? (
+                <p className="form-alert" role="alert">This complaint has no vehicle. It cannot be pushed for REDO until a vehicle is chosen.</p>
+              ) : null}
+              <label className="field">
+                <span className="field__label">Why does the vehicle need a physical inspection? <i>Required</i></span>
+                <textarea className="input input--area" required minLength={5} rows={3} maxLength={500} value={redo.reason} onChange={(e) => setRedo((c) => ({ ...c, reason: e.target.value }))} />
+              </label>
+              <label className="field">
+                <span className="field__label">Whose fault?</span>
+                <select className="input" value={redo.fault} onChange={(e) => setRedo((c) => ({ ...c, fault: e.target.value }))}>
+                  <option value="company">Ours — free for the customer</option>
+                  <option value="customer">Customer’s — charged</option>
+                </select>
+              </label>
+              {redo.fault === 'customer' ? (
+                <label className="field">
+                  <span className="field__label">Amount to charge <i>Required</i></span>
+                  <input className="input" type="number" min="1" step="any" required value={redo.charge} onChange={(e) => setRedo((c) => ({ ...c, charge: e.target.value }))} />
+                </label>
+              ) : null}
+              <button type="submit" className="btn btn--primary" disabled={saving || !complaint.jobId}>{saving ? 'Saving…' : 'Push for REDO'}</button>
+            </form>
+          ) : null}
+
+          {canManage && !inRedo && !finished ? (
+            <form onSubmit={submit}>
               <div className="drawer__section-label">Progress</div>
               <label className="field">
                 <span className="field__label">Status</span>
                 <select className="input" value={form.status} onChange={update('status')}>
-                  {COMPLAINT_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  {!form.status ? <option value="">Keep current</option> : null}
+                  {COMPLAINT_MANUAL_STATUSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
 
@@ -219,15 +339,11 @@ function ComplaintDrawer({ complaint, canManage, onClose, onSaved }) {
               </label>
 
               <label className="field">
-                <span className="field__label">Resolution</span>
-                <textarea className="input input--area" rows={3} maxLength={2000} value={form.resolution} onChange={update('resolution')} placeholder="How the issue was resolved." />
-              </label>
-
-              <label className="field">
                 <span className="field__label">Internal update</span>
                 <textarea className="input input--area" rows={2} maxLength={1000} value={form.note} onChange={update('note')} placeholder="Added to the ticket history. The customer does not see internal notes." />
               </label>
-            </>
+              <button type="submit" className="btn btn--outline" disabled={saving}>{saving ? 'Saving…' : 'Save ticket'}</button>
+            </form>
           ) : null}
 
           {complaint.history?.length ? (
@@ -240,6 +356,7 @@ function ComplaintDrawer({ complaint, canManage, onClose, onSaved }) {
                     <div>
                       <strong>{entry.statusLabel || entry.status}</strong>
                       {entry.note ? <p>{entry.note}</p> : null}
+                      {entry.byName ? <p>{entry.byName}</p> : null}
                     </div>
                     <time>{formatDayTime(entry.at)}</time>
                   </li>
@@ -253,10 +370,9 @@ function ComplaintDrawer({ complaint, canManage, onClose, onSaved }) {
           {error ? <p className="form-alert" role="alert">{error}</p> : null}
 
           <footer className="drawer__foot">
-            <button type="button" className="btn btn--outline" onClick={onClose} disabled={saving}>{canManage ? 'Cancel' : 'Close'}</button>
-            {canManage ? <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? 'Saving…' : 'Save ticket'}</button> : null}
+            <button type="button" className="btn btn--outline" onClick={onClose} disabled={saving}>Close</button>
           </footer>
-        </form>
+        </div>
       </section>
     </div>
   );

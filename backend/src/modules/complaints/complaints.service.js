@@ -204,4 +204,13 @@ async function resolveComplaintOnline(id, input, actor) {
   return (await Complaint.findById(complaint._id).populate('assignedTo', 'name').populate('createdBy', 'name')).toApiJson();
 }
 
-export { listComplaints, createComplaint, updateComplaint, resolveComplaintOnline };
+/** The installed vehicles a complaint can be about. A salesperson only sees their own customers' vehicles. */
+async function complaintVehicles(customerId, actor) {
+  const customer = await Customer.findById(customerId).select('owner');
+  if (!customer) throw makeError(errorCodes.NOT_FOUND, 'No customer matches that id.', 404);
+  if (actor.role === 'salesperson' && String(customer.owner ?? '') !== String(actor.id)) throw makeError(errorCodes.FORBIDDEN, 'That customer is not yours.', 403);
+  const jobs = await Job.find({ customer: customer._id, requestType: 'new_installation', status: 'completed' }).sort({ createdAt: -1 });
+  return jobs.map((job) => ({ id: job._id.toString(), registration: job.vehicle?.registration ?? '', label: job.vehicle?.label ?? '' }));
+}
+
+export { complaintVehicles, listComplaints, createComplaint, updateComplaint, resolveComplaintOnline };

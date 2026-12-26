@@ -456,6 +456,67 @@ export function fetchComplaints(params = {}, { signal } = {}) {
   return apiRequest(withQuery('/api/complaints', params), { signal });
 }
 
+export function fetchComplaintVehicles(customerId, { signal } = {}) {
+  return apiRequest(`/api/complaints/vehicles?customerId=${encodeURIComponent(customerId)}`, { signal });
+}
+
+export function resolveComplaintOnline(id, input) {
+  return sendJson(`/api/complaints/${encodeURIComponent(id)}/resolve`, 'POST', input);
+}
+
+export function pushComplaintForRedo(id, input) {
+  return sendJson(`/api/redo/complaints/${encodeURIComponent(id)}/push`, 'POST', input);
+}
+
+export function fetchRedoRequests(params = {}, { signal } = {}) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value)).toString();
+  return apiRequest(`/api/redo/requests${query ? `?${query}` : ''}`, { signal });
+}
+
+export function fetchRedoRequest(id, { signal } = {}) {
+  return apiRequest(`/api/redo/requests/${encodeURIComponent(id)}`, { signal });
+}
+
+export function scheduleRedoRequest(id, input) {
+  return sendJson(`/api/redo/requests/${encodeURIComponent(id)}/schedule`, 'POST', input);
+}
+
+export function cancelRedoRequest(id, input) {
+  return sendJson(`/api/redo/requests/${encodeURIComponent(id)}/cancel`, 'POST', input);
+}
+
+export function reviewRedoRequest(id, input) {
+  return sendJson(`/api/redo/requests/${encodeURIComponent(id)}/review`, 'POST', input);
+}
+
+export function fetchCustomerRedoReports(customerId, { signal } = {}) {
+  return apiRequest(`/api/redo/customers/${encodeURIComponent(customerId)}/reports`, { signal });
+}
+
+export function fetchMyRedo(id, { signal } = {}) {
+  return apiRequest(`/api/redo/mine/${encodeURIComponent(id)}`, { signal });
+}
+
+export function startMyRedo(id) {
+  return sendJson(`/api/redo/mine/${encodeURIComponent(id)}/start`, 'POST', {});
+}
+
+export function saveMyRedoDraft(id, input) {
+  return sendJson(`/api/redo/mine/${encodeURIComponent(id)}/draft`, 'PATCH', input);
+}
+
+export function addMyRedoPhoto(id, input) {
+  return sendJson(`/api/redo/mine/${encodeURIComponent(id)}/photos`, 'POST', input);
+}
+
+export function removeMyRedoPhoto(id, photoId) {
+  return sendJson(`/api/redo/mine/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}`, 'DELETE', {});
+}
+
+export function submitMyRedo(id, input) {
+  return sendJson(`/api/redo/mine/${encodeURIComponent(id)}/submit`, 'POST', input);
+}
+
 export function createComplaintRecord(input) {
   return sendJson('/api/complaints', 'POST', input);
 }
@@ -623,6 +684,10 @@ async function fetchBlob(path) {
     throw new ApiError(payload?.error?.message ?? `Request failed with status ${response.status}.`, { status: response.status });
   }
   return response.blob();
+}
+
+export function fetchRedoPhotoBlob(photoId) {
+  return fetchBlob(`/api/redo/photos/${encodeURIComponent(photoId)}`);
 }
 
 export function editCertificateRecord(id, input) {
