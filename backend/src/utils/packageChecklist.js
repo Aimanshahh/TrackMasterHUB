@@ -70,11 +70,10 @@ export function engineKillNeeded(packageKey, confirmed) {
 }
 
 /**
- * Only Premium vehicles, or Standard vehicles sold with one-way communication, get a microphone number.
- * Basic, Customize and Personal never do.
+ * A vehicle gets a microphone number only when its package has the voice item ticked: one-way communication on
+ * Standard, two-way voice on Premium. A package without it (or Basic, Customize, Personal) never does.
  */
 export function microphoneEligible(packageKey, confirmed) {
-  if (packageKey === 'premium') return true;
-  if (packageKey === 'standard') return (Array.isArray(confirmed) ? confirmed.map(String) : []).includes('one_way_voice');
-  return false;
+  const item = { standard: 'one_way_voice', premium: 'voice_two_way' }[packageKey];
+  return Boolean(item) && (Array.isArray(confirmed) ? confirmed.map(String) : []).includes(item);
 }

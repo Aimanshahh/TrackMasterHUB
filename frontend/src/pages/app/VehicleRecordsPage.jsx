@@ -8,6 +8,7 @@ import { formatDateTime } from '../../lib/format.js';
 import { exportPendingInspections } from '../../lib/api.js';
 import ComplaintDrawer from '../../components/salesperson/ComplaintDrawer.jsx';
 import VehicleInspectionModal from '../../components/vehicles/VehicleInspectionModal.jsx';
+import AmcReminderDrawer from '../../components/vehicles/AmcReminderDrawer.jsx';
 import { getAmcStatus } from '../../utils/amcStatus.js';
 
 const STATUS_TAGS = {
@@ -92,6 +93,8 @@ export default function VehicleRecordsPage() {
   const [pageSize, setPageSize] = useState(25);
   const [complaintVehicle, setComplaintVehicle] = useState(null);
   const [inspectionVehicle, setInspectionVehicle] = useState(null);
+  const [reminderVehicle, setReminderVehicle] = useState(null);
+  const canRemind = ['admin', 'operations', 'manager'].includes(user?.role);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const vehicles = useVehicles({ q: search, status: filter });
@@ -358,6 +361,14 @@ export default function VehicleRecordsPage() {
                       >
                         Log complaint
                       </button>
+                      {canRemind && row.customer.id && ['Expired', 'Expiring Soon'].includes(amc.label) ? (
+                        <>
+                          {' '}
+                          <button type="button" className="btn btn--primary btn--small" onClick={() => setReminderVehicle(row)}>
+                            AMC reminder
+                          </button>
+                        </>
+                      ) : null}
                     </td>
                   </tr>
                 );
@@ -386,6 +397,7 @@ export default function VehicleRecordsPage() {
           <button type="button" className="btn btn--outline btn--small" disabled={page >= totalPages} onClick={() => setPage((current) => current + 1)}>Next</button>
         </div>
       ) : null}
+      {reminderVehicle ? <AmcReminderDrawer vehicle={reminderVehicle} onClose={() => setReminderVehicle(null)} /> : null}
       <ComplaintDrawer
         open={Boolean(complaintVehicle)}
         defaultCustomerId={complaintVehicle?.customer.id ?? ''}

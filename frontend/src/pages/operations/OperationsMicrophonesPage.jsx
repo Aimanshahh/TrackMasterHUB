@@ -1,39 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
-import {
-  assignMicrophoneFromDevice,
-  createMicrophone,
-  fetchMicrophoneTasks,
-  fetchMicrophones,
-  previewTemplateMessage,
-  releaseMicrophone,
-  sendTemplateMessage,
-} from '../../lib/api.js';
+import { assignMicrophoneFromDevice, fetchMicrophoneAssigned, fetchMicrophoneTasks, sendMicrophoneSimMessage } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
 
 export default function OperationsMicrophonesPage() {
   useDocumentTitle('Microphones');
-  const [inventory, setInventory] = useState({ status: 'loading', rows: [], meta: null, error: null });
+  const [assigned, setAssigned] = useState({ status: 'loading', rows: [], error: null });
   const [tasks, setTasks] = useState({ status: 'loading', rows: [], error: null });
-  const [number, setNumber] = useState('');
-  const [label, setLabel] = useState('');
   const [busy, setBusy] = useState('');
   const [feedback, setFeedback] = useState(null);
-  const [welcome, setWelcome] = useState(null);
   const [contacts, setContacts] = useState({});
 
   const load = useCallback(async (signal) => {
     try {
-      const [inventoryPayload, taskPayload] = await Promise.all([
-        fetchMicrophones({ signal }),
-        fetchMicrophoneTasks({ signal }),
-      ]);
-      setInventory({ status: 'ready', rows: inventoryPayload.data ?? [], meta: inventoryPayload.meta ?? null, error: null });
+      const [assignedPayload, taskPayload] = await Promise.all([fetchMicrophoneAssigned({ signal }), fetchMicrophoneTasks({ signal })]);
+      setAssigned({ status: 'ready', rows: assignedPayload.data ?? [], error: null });
       setTasks({ status: 'ready', rows: taskPayload.data ?? [], error: null });
     } catch (error) {
       if (error.name === 'AbortError') return;
-      setInventory((previous) => ({ ...previous, status: 'error', error: error.message }));
+      setAssigned((previous) => ({ ...previous, status: 'error', error: error.message }));
       setTasks((previous) => ({ ...previous, status: 'error', error: error.message }));
     }
   }, []);
@@ -63,55 +49,18 @@ export default function OperationsMicrophonesPage() {
     }
   }
 
-  async function addNumber(event) {
-    event.preventDefault();
-    setBusy('add');
+  /* Sends (or sends again) an already saved number to the chosen contact. */
+  async function sendAgain(row) {
+    setBusy(`resend-${row.id}`);
     setFeedback(null);
     try {
-      await createMicrophone({ number, label });
-      setNumber('');
-      setLabel('');
+      const out = await sendMicrophoneSimMessage(row.id, contacts[row.id] ?? 'primary');
+      const data = out.data ?? out;
+      const failed = data.results?.filter((item) => item.status !== 'sent') ?? [];
       await load();
-      setFeedback({ tone: 'ok', text: 'Number added to the inventory.' });
-    } catch (error) {
-      setFeedback({ tone: 'error', text: error.message });
-    } finally {
-      setBusy('');
-    }
-  }
-
-  /* The welcome message is filled in and shown first, so Operations can check the phone number before it goes out. */
-  async function openWelcome(ids, customerName) {
-    if (!ids) return;
-    setWelcome({ ...ids, customerName, status: 'loading', preview: null, error: '' });
-    try {
-      const payload = await previewTemplateMessage(ids);
-      setWelcome((previous) => (previous ? { ...previous, status: 'ready', preview: payload.data } : previous));
-    } catch (error) {
-      setWelcome((previous) => (previous ? { ...previous, status: 'error', error: error.message } : previous));
-    }
-  }
-
-  async function sendWelcome() {
-    if (!welcome) return;
-    setWelcome((previous) => ({ ...previous, status: 'sending', error: '' }));
-    try {
-      const payload = await sendTemplateMessage({ templateId: welcome.templateId, customerId: welcome.customerId, jobId: welcome.jobId });
-      const outcome = payload?.data;
-      if (outcome?.sent) setWelcome((previous) => ({ ...previous, status: 'sent' }));
-      else setWelcome((previous) => ({ ...previous, status: 'ready', error: outcome?.error || 'The message could not be sent.' }));
-    } catch (error) {
-      setWelcome((previous) => ({ ...previous, status: 'ready', error: error.message }));
-    }
-  }
-
-  async function release(id) {
-    setBusy(`release-${id}`);
-    setFeedback(null);
-    try {
-      await releaseMicrophone(id);
-      await load();
-      setFeedback({ tone: 'ok', text: 'Number returned to the pool.' });
+      setFeedback(failed.length
+        ? { tone: 'error', text: `The WhatsApp message to ${failed.map((item) => item.to).join(', ')} was not sent: ${failed[0].error || failed[0].status}.` }
+        : { tone: 'ok', text: 'The SIM number was sent on WhatsApp.' });
     } catch (error) {
       setFeedback({ tone: 'error', text: error.message });
     } finally {
@@ -122,9 +71,8 @@ export default function OperationsMicrophonesPage() {
   return (
     <div className="field-page">
       <div className="field-strip">
-        <div><span>Available</span><strong>{inventory.meta?.available ?? 0}</strong></div>
-        <div><span>Assigned</span><strong>{inventory.meta?.assigned ?? 0}</strong></div>
         <div><span>Vehicles waiting</span><strong>{tasks.rows.length}</strong></div>
+        <div><span>Numbers assigned</span><strong>{assigned.rows.length}</strong></div>
       </div>
 
       {feedback ? (
@@ -133,42 +81,12 @@ export default function OperationsMicrophonesPage() {
         </div>
       ) : null}
 
-      {inventory.error ? <div className="field-alert" role="alert"><p>{inventory.error}</p></div> : null}
-
-      {welcome ? (
-        <section className="field-block mic-welcome" aria-live="polite">
-          <header className="field-block__head">
-            <h2>Send the welcome message</h2>
-            <p>To {welcome.customerName}. Check the message and the phone number, then send.</p>
-          </header>
-          {welcome.status === 'loading' ? <p className="data-state">Preparing the message…</p> : null}
-          {welcome.preview ? (
-            <>
-              <blockquote className="mic-welcome__text">{welcome.preview.text}</blockquote>
-              <p className="mic-welcome__to">WhatsApp number: <strong>{welcome.preview.customer.phone || 'none saved'}</strong></p>
-              {welcome.preview.missing.length ? (
-                <p className="field-note">Cannot be sent yet: {welcome.preview.missing.map((item) => item.hint).join('; ')}.</p>
-              ) : null}
-            </>
-          ) : null}
-          {welcome.error ? <div className="field-message field-message--error" role="alert">{welcome.error}</div> : null}
-          {welcome.status === 'sent' ? <div className="field-message field-message--ok" role="status">Welcome message sent.</div> : null}
-          <div className="mic-welcome__actions">
-            {welcome.status !== 'sent' ? (
-              <button type="button" className="btn btn--primary" disabled={!welcome.preview?.canSend || welcome.status === 'sending'} onClick={sendWelcome}>
-                {welcome.status === 'sending' ? 'Sending…' : 'Send welcome message'}
-              </button>
-            ) : null}
-            <button type="button" className="btn btn--outline" onClick={() => setWelcome(null)}>{welcome.status === 'sent' ? 'Done' : 'Not now'}</button>
-          </div>
-        </section>
-      ) : null}
-
+      {assigned.error ? <div className="field-alert" role="alert"><p>{assigned.error}</p></div> : null}
 
       <section className="field-block">
         <header className="field-block__head">
           <h2>Waiting for a number</h2>
-          <p>Standard and Premium installations generate this task as soon as operations approves them.</p>
+          <p>Only vehicles whose package has the microphone ticked appear here (one-way communication on Standard, two-way voice on Premium).</p>
         </header>
 
         {tasks.status === 'loading' ? <p className="data-state">Loading pending assignments…</p> : null}
@@ -207,7 +125,7 @@ export default function OperationsMicrophonesPage() {
           ) : (
             <div className="field-empty field-empty--tight">
               <p className="field-empty__title">No vehicle is waiting for a microphone number</p>
-              <p>Assignments appear here after a Standard or Premium installation is approved.</p>
+              <p>A vehicle appears here once it is installed and its package includes the microphone.</p>
             </div>
           )
         ) : null}
@@ -215,45 +133,34 @@ export default function OperationsMicrophonesPage() {
 
       <section className="field-block">
         <header className="field-block__head">
-          <h2>Number inventory</h2>
-          <p>A number can only be active on one vehicle. Releasing it returns it to the pool without erasing its history.</p>
+          <h2>Numbers assigned</h2>
+          <p>Every vehicle that has its microphone number, with when it was saved and whether the customer was sent it.</p>
         </header>
-
-        <form className="field-form" onSubmit={addNumber}>
-          <label className="field-field">
-            <span>Microphone number</span>
-            <input type="text" value={number} onChange={(event) => setNumber(event.target.value)} placeholder="e.g. 0300 000 0000" required />
-          </label>
-          <label className="field-field">
-            <span>Label</span>
-            <input type="text" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Optional note" />
-          </label>
-          <button type="submit" className="btn btn--outline btn--small" disabled={busy === 'add'}>
-            {busy === 'add' ? 'Adding…' : 'Add number'}
-          </button>
-        </form>
-
-        {inventory.rows.length ? (
+        {assigned.rows.length ? (
           <div className="field-table-wrap">
             <table className="field-table">
-              <thead><tr><th>Number</th><th>Status</th><th>Customer</th><th>Assigned</th><th /></tr></thead>
+              <thead><tr><th>Customer</th><th>Vehicle</th><th>Microphone number</th><th>Saved</th><th>Sent to customer</th><th /></tr></thead>
               <tbody>
-                {inventory.rows.map((row) => (
+                {assigned.rows.map((row) => (
                   <tr key={row.id}>
-                    <td><strong>{row.number}</strong>{row.label ? <span className="field-table__muted"> · {row.label}</span> : null}</td>
+                    <td>{row.customerName}</td>
+                    <td>{row.registration || '—'}</td>
+                    <td><strong>{row.number}</strong>{row.source === 'device_sim' ? <span className="field-table__muted"> · device SIM</span> : null}</td>
+                    <td className="field-table__muted">{row.assignedAt ? `${formatDateTime(row.assignedAt)}${row.assignedByName ? ` · ${row.assignedByName}` : ''}` : '—'}</td>
                     <td>
-                      <span className={`field-chip field-chip--${row.status === 'available' ? 'ok' : row.status === 'assigned' ? 'warn' : 'plain'}`}>
-                        {row.status}
-                      </span>
+                      {row.sentAt
+                        ? <span className="field-chip field-chip--ok">Sent {formatDateTime(row.sentAt)} · {row.sentTo}</span>
+                        : <span className="field-chip field-chip--warn">Not sent yet</span>}
                     </td>
-                    <td>{row.customer?.name ?? '—'}</td>
-                    <td className="field-table__muted">{row.assignedAt ? formatDateTime(row.assignedAt) : '—'}</td>
                     <td>
-                      {row.status === 'assigned' ? (
-                        <button type="button" className="field-link-button" disabled={busy === `release-${row.id}`} onClick={() => release(row.id)}>
-                          {busy === `release-${row.id}` ? 'Releasing…' : 'Release'}
-                        </button>
-                      ) : null}
+                      <select aria-label={`Send to, ${row.customerName}`} value={contacts[row.id] ?? 'primary'} onChange={(event) => setContacts((previous) => ({ ...previous, [row.id]: event.target.value }))}>
+                        <option value="primary">Primary {row.customerPhone ? `· ${row.customerPhone}` : '(none)'}</option>
+                        <option value="secondary" disabled={!row.customerSecondaryPhone}>Secondary {row.customerSecondaryPhone ? `· ${row.customerSecondaryPhone}` : '(none)'}</option>
+                        <option value="both" disabled={!row.customerSecondaryPhone || !row.customerPhone}>Both</option>
+                      </select>{' '}
+                      <button type="button" className="field-link-button" disabled={busy === `resend-${row.id}`} onClick={() => sendAgain(row)}>
+                        {busy === `resend-${row.id}` ? 'Sending…' : row.sentAt ? 'Send again' : 'Send'}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -262,8 +169,8 @@ export default function OperationsMicrophonesPage() {
           </div>
         ) : (
           <div className="field-empty field-empty--tight">
-            <p className="field-empty__title">The inventory is empty</p>
-            <p>Add the microphone numbers the business owns. Until a number exists, no Standard or Premium vehicle can be completed.</p>
+            <p className="field-empty__title">No number has been assigned yet</p>
+            <p>Saved numbers appear here with the customer and vehicle.</p>
           </div>
         )}
       </section>

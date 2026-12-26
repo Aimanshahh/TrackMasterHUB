@@ -1,3 +1,5 @@
+import { makeError } from '../../middleware/errors.js';
+import { errorCodes } from '../../config/errorCodes.js';
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import {
@@ -24,6 +26,7 @@ import {
 } from './operations.controller.js';
 import {
   getMicrophoneTasks,
+  getMicrophoneAssigned,
   getMicrophones,
   getReviews,
   patchSchedule,
@@ -73,6 +76,10 @@ export const operationsRouter = Router();
 operationsRouter.use(requireAuth);
 
 const deskOnly = requireRole('admin', 'operations');
+/* A manager may send AMC reminders only, not other templates (some of them carry app passwords). */
+const managerAmcOnly = (req, _res, next) => (req.user.role === 'manager' && req.body?.amcReminder !== true
+  ? next(makeError(errorCodes.FORBIDDEN, 'Managers can only send AMC reminders.', 403))
+  : next());
 
 operationsRouter.get('/summary', deskOnly, getSummary);
 operationsRouter.get('/stock-by-station', deskOnly, getStationStock);
@@ -108,6 +115,7 @@ operationsRouter.post('/microphones/:id/release', deskOnly, postReleaseMicrophon
 operationsRouter.post('/microphone-tasks/:jobId/assign-sim', deskOnly, postAssignMicrophoneSim);
 operationsRouter.post('/microphone-tasks/:jobId/send-sim', deskOnly, postSendMicrophoneSim);
 operationsRouter.get('/microphone-tasks', deskOnly, getMicrophoneTasks);
+operationsRouter.get('/microphone-assigned', deskOnly, getMicrophoneAssigned);
 
 operationsRouter.get('/devices', deskOnly, getDevices);
 operationsRouter.post('/devices', deskOnly, postDevice);
@@ -150,5 +158,5 @@ operationsRouter.get('/customers/:id', deskOnly, getDeskCustomer);
 // WhatsApp template sender (goes out through the WhatsApp gateway).
 operationsRouter.get('/message-templates', deskOnly, getMessageTemplates);
 operationsRouter.post('/message-templates', deskOnly, postMessageTemplate);
-operationsRouter.post('/whatsapp/preview', deskOnly, postMessagePreview);
-operationsRouter.post('/whatsapp/send', deskOnly, postWhatsAppSend);
+operationsRouter.post('/whatsapp/preview', requireRole('admin', 'operations', 'manager'), managerAmcOnly, postMessagePreview);
+operationsRouter.post('/whatsapp/send', requireRole('admin', 'operations', 'manager'), managerAmcOnly, postWhatsAppSend);

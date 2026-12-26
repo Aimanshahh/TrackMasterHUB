@@ -34,12 +34,12 @@ export const microphoneMessageText = (registration, simNumber) =>
 /** Which numbers a message goes to, from the customer's primary and secondary phone. */
 function contactsFor(customer, choice) {
   const primary = String(customer.phone ?? '').trim();
-  const secondary = String(customer.secondaryPhone ?? '').trim();
+  const secondary = String(customer.briefing?.secondaryPhone || customer.secondaryPhone || '').trim();
   const wants = choice === 'both' ? ['primary', 'secondary'] : [choice === 'secondary' ? 'secondary' : 'primary'];
   const list = [];
   for (const kind of wants) {
     const number = kind === 'primary' ? primary : secondary;
-    if (!number) throw makeError(errorCodes.VALIDATION_ERROR, kind === 'primary' ? 'This customer has no primary phone number.' : 'This customer has no secondary phone number. Add one on the customer record first.');
+    if (!number) throw makeError(errorCodes.VALIDATION_ERROR, kind === 'primary' ? 'This customer has no primary phone number.' : 'This customer has no secondary number. It comes from the security briefing, so add it there first.');
     list.push({ kind, number });
   }
   return list;
@@ -96,7 +96,7 @@ export async function assignMicrophoneFromDevice(jobId, input, actor) {
   const job = await Job.findById(jobId);
   if (!job) throw makeError(errorCodes.NOT_FOUND, 'No installation matches that id.');
   if (!microphoneEligible(job.packageKey, job.packageChecklist?.confirmed)) {
-    throw makeError(errorCodes.VALIDATION_ERROR, 'Only Premium vehicles, or Standard vehicles sold with one-way communication, get a microphone number.');
+    throw makeError(errorCodes.VALIDATION_ERROR, 'Only vehicles whose package has the microphone ticked (one-way communication on Standard, two-way voice on Premium) get a microphone number.');
   }
   const { imei, number } = await simForJob(job);
 

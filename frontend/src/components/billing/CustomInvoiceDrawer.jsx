@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { PAYMENT_METHOD_OPTIONS } from '../../app/billing.js';
+import ProofField from './ProofField.jsx';
 
 const EMPTY = { customerName: '', phone: '', registration: '', vehicleLabel: '', packageName: '', amount: '', dueDate: '', notes: '', paid: false, method: 'cash', receivedAt: '' };
 
@@ -12,11 +13,13 @@ const EMPTY = { customerName: '', phone: '', registration: '', vehicleLabel: '',
 export default function CustomInvoiceDrawer({ open, onClose, onSubmit }) {
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
+  const [proof, setProof] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     if (!open) return;
     setForm(EMPTY);
+    setProof(null);
     setError(null);
     setSaving(false);
   }, [open]);
@@ -55,7 +58,7 @@ export default function CustomInvoiceDrawer({ open, onClose, onSubmit }) {
         amount,
         dueDate: form.dueDate || undefined,
         notes: form.notes,
-      }, form.paid ? { method: form.method, receivedAt: form.receivedAt } : null);
+      }, form.paid ? { method: form.method, receivedAt: form.receivedAt, proof } : null);
       onClose();
     } catch (error_) {
       setError(error_.message || 'The invoice could not be created.');
@@ -137,6 +140,7 @@ export default function CustomInvoiceDrawer({ open, onClose, onSubmit }) {
                 <span className="field__label">Date received</span>
                 <input className="input" type="date" value={form.receivedAt} max={new Date().toISOString().slice(0, 10)} onChange={update('receivedAt')} />
               </label>
+              <ProofField value={proof} onChange={setProof} />
             </div>
           ) : null}
 

@@ -29,13 +29,21 @@ test('templates fill known placeholders, hide the password in the saved copy and
 test('routes: the desk screens are for admin and operations only', async () => {
   const { operationsRouter } = await import('../src/modules/operations/operations.routes.js');
   const run = (guard, role) => new Promise((resolve) => guard({ user: { role } }, {}, (err) => resolve(err ?? null)));
-  const paths = [['get', '/customers'], ['get', '/customers/:id'], ['get', '/message-templates'], ['post', '/message-templates'], ['post', '/whatsapp/preview'], ['post', '/whatsapp/send']];
+  const paths = [['get', '/customers'], ['get', '/customers/:id'], ['get', '/message-templates'], ['post', '/message-templates']];
   for (const [method, path] of paths) {
     const layer = operationsRouter.stack.find((l) => l.route?.path === path && l.route.methods[method]);
     assert.ok(layer, `${method} ${path} exists`);
     const guard = layer.route.stack[0].handle;
     for (const role of ['admin', 'operations']) assert.equal(await run(guard, role), null, `${role} may use ${path}`);
     for (const role of ['manager', 'salesperson']) assert.ok(await run(guard, role), `${role} is blocked from ${path}`);
+  }
+  for (const path of ['/whatsapp/preview', '/whatsapp/send']) {
+    const [role_, amcOnly] = operationsRouter.stack.find((l) => l.route?.path === path).route.stack.map((l) => l.handle);
+    for (const role of ['admin', 'operations', 'manager']) assert.equal(await run(role_, role), null);
+    assert.ok(await run(role_, 'salesperson'));
+    const manager = (body) => new Promise((resolve) => amcOnly({ user: { role: 'manager' }, body }, {}, (err) => resolve(err ?? null)));
+    assert.equal(await manager({ amcReminder: true }), null, `manager may send an AMC reminder through ${path}`);
+    assert.ok(await manager({ templateId: 'x' }), `manager cannot use other templates through ${path}`);
   }
 });
 
@@ -95,15 +103,15 @@ test('customer search returns nothing until there is a search, then finds by nam
   ctx.aliId = ali._id.toString();
 });
 
-test('three templates are seeded, new ones can be added and bad ones are refused', { skip }, async () => {
+test('the default templates are seeded, new ones can be added and bad ones are refused', { skip }, async () => {
   const svc = await import('../src/modules/operations/whatsapp.service.js');
   const first = await svc.listTemplates();
-  assert.deepEqual(first.data.map((t) => t.name).sort(), ['Helpline Numbers', 'Login Details', 'Welcome & Microphone Number']);
-  assert.equal((await svc.listTemplates()).data.length, 3, 'seeding twice adds nothing');
+  assert.deepEqual(first.data.map((t) => t.name).sort(), ['AMC Expired', 'AMC Expiring Soon', 'Helpline Numbers', 'Login Details', 'Welcome & Microphone Number']);
+  assert.equal((await svc.listTemplates()).data.length, 5, 'seeding twice adds nothing');
 
   const made = await svc.createTemplate({ name: 'AMC Reminder', body: 'Hi [Customer Name], your AMC is due. Call [Helpline Number].' }, { id: ctx.adminId });
   assert.equal(made.builtIn, false);
-  assert.equal((await svc.listTemplates()).data.length, 4);
+  assert.equal((await svc.listTemplates()).data.length, 6);
 
   await rejects(svc.createTemplate({ name: 'Bad', body: 'Hi [Customer Name], your [Balance] is due.' }, { id: ctx.adminId }), /\[Balance\] cannot be filled in/);
   await rejects(svc.createTemplate({ name: 'amc reminder', body: 'Hi [Customer Name], hello again.' }, { id: ctx.adminId }), /already exists/);

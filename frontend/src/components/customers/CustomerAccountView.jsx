@@ -69,7 +69,7 @@ export default function CustomerAccountView({
   const [categorySaving, setCategorySaving] = useState(false);
   const [categoryError, setCategoryError] = useState(null);
   const [editingContact, setEditingContact] = useState(false);
-  const [contact, setContact] = useState({ name: customer.name ?? '', email: customer.email ?? '', company: customer.company ?? '', notes: customer.notes ?? '', phone: customer.phone ?? '', secondaryPhone: customer.secondaryPhone ?? '', address: customer.address ?? '', appLogin: customer.appLogin ?? '', appPassword: customer.appPassword ?? '' });
+  const [contact, setContact] = useState({ name: customer.name ?? '', email: customer.email ?? '', company: customer.company ?? '', notes: customer.notes ?? '', phone: customer.phone ?? '', address: customer.address ?? '', appLogin: customer.appLogin ?? '', appPassword: customer.appPassword ?? '' });
   const [contactSaving, setContactSaving] = useState(false);
   const [contactError, setContactError] = useState(null);
   const [editingCommercial, setEditingCommercial] = useState(false);
@@ -87,7 +87,6 @@ export default function CustomerAccountView({
 
   const profileRows = [
     ['Phone', customer.phone],
-    ['Secondary phone', customer.secondaryPhone],
     ['Email', customer.email],
     ['Business name', customer.company],
     ['Category', customer.category],
@@ -199,10 +198,6 @@ export default function CustomerAccountView({
             <label className="field">
               <span className="field__label">Phone number</span>
               <input className="input" type="tel" maxLength={60} value={contact.phone} onChange={(event) => setContact((current) => ({ ...current, phone: event.target.value }))} />
-            </label>
-            <label className="field">
-              <span className="field__label">Secondary phone</span>
-              <input className="input" type="tel" maxLength={60} value={contact.secondaryPhone} onChange={(event) => setContact((current) => ({ ...current, secondaryPhone: event.target.value }))} />
             </label>
             <label className="field">
               <span className="field__label">App login</span>
