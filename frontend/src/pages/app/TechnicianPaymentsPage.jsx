@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import InstallationPaymentForm from '../../components/techpay/InstallationPaymentForm.jsx';
+import PaymentHistory from '../../components/techpay/PaymentHistory.jsx';
+import ProofPicker from '../../components/techpay/ProofPicker.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import {
   fetchTechnicianPaymentAccount,
@@ -26,6 +29,8 @@ export default function TechnicianPaymentsPage() {
   const [account, setAccount] = useState({ status: 'idle', data: null, error: null });
   const [payment, setPayment] = useState({ amount: '', paidAt: '', method: 'cash', referenceNumber: '', remarks: '' });
   const [rates, setRates] = useState({ normal: '', redo: '', removal: '', additional: '', remarks: '' });
+  const [proofs, setProofs] = useState([]);
+  const [mode, setMode] = useState('installation');
   const [busy, setBusy] = useState('');
   const [feedback, setFeedback] = useState(null);
 
@@ -83,7 +88,9 @@ export default function TechnicianPaymentsPage() {
         method: payment.method,
         referenceNumber: payment.referenceNumber,
         remarks: payment.remarks,
+        proofIds: proofs.map((p) => p.id),
       });
+      setProofs([]);
       setPayment({ amount: '', paidAt: '', method: 'cash', referenceNumber: '', remarks: '' });
       await Promise.all([loadAccounts(), loadAccount(selectedId)]);
       setFeedback({ tone: 'ok', text: 'Payment recorded. The balance was recalculated from the ledger.' });
@@ -207,6 +214,18 @@ export default function TechnicianPaymentsPage() {
               <button type="submit" className="btn btn--outline btn--small" disabled={busy === 'rates'}>{busy === 'rates' ? 'Saving…' : 'Save rates'}</button>
             </form>
 
+            <div className="field-row">
+              <button type="button" className={`btn btn--small ${mode === 'installation' ? 'btn--primary' : 'btn--outline'}`} onClick={() => setMode('installation')}>Pay installations (individual / bulk)</button>
+              <button type="button" className={`btn btn--small ${mode === 'account' ? 'btn--primary' : 'btn--outline'}`} onClick={() => setMode('account')}>Pay an amount against the balance</button>
+            </div>
+
+            {mode === 'installation' ? (
+              <InstallationPaymentForm
+                key={`${data.technician.id}-${data.eligible?.length}`}
+                account={data}
+                onDone={async (text) => { await Promise.all([loadAccounts(), loadAccount(selectedId)]); setFeedback({ tone: 'ok', text }); }}
+              />
+            ) : (
             <form className="field-form" onSubmit={submitPayment}>
               <h3>Record a payment</h3>
               <div className="field-row">
@@ -223,8 +242,11 @@ export default function TechnicianPaymentsPage() {
                 <label className="field-field"><span>Reference</span><input type="text" value={payment.referenceNumber} onChange={(event) => setPayment((p) => ({ ...p, referenceNumber: event.target.value }))} placeholder="Cheque or transaction id" /></label>
                 <label className="field-field"><span>Remarks</span><input type="text" value={payment.remarks} onChange={(event) => setPayment((p) => ({ ...p, remarks: event.target.value }))} placeholder="Optional" /></label>
               </div>
+              <ProofPicker technicianId={data.technician.id} proofs={proofs} onChange={setProofs} />
+              {payment.method !== 'cash' ? <small>A screenshot is required for this payment.</small> : null}
               <button type="submit" className="btn btn--primary btn--small" disabled={busy === 'payment'}>{busy === 'payment' ? 'Recording…' : 'Record payment'}</button>
             </form>
+            )}
 
             <section>
               <h3>Earnings</h3>
@@ -255,24 +277,7 @@ export default function TechnicianPaymentsPage() {
 
             <section>
               <h3>Payments</h3>
-              {data.payments.length ? (
-                <div className="field-table-wrap">
-                  <table className="field-table">
-                    <thead><tr><th>Reference</th><th>Amount</th><th>Method</th><th>Date</th><th>Recorded by</th></tr></thead>
-                    <tbody>
-                      {data.payments.map((row) => (
-                        <tr key={row.id}>
-                          <td>{row.reference}{row.referenceNumber ? <span className="field-table__muted"> · {row.referenceNumber}</span> : null}</td>
-                          <td><strong>{formatMoney(row.amount)}</strong></td>
-                          <td>{row.methodLabel}</td>
-                          <td className="field-table__muted">{formatDateTime(row.paidAt)}</td>
-                          <td className="field-table__muted">{row.recordedByName || '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : <p className="field-note">No payment has been recorded for this technician yet.</p>}
+              <PaymentHistory payments={data.payments} technicianId={data.technician.id} reload={() => Promise.all([loadAccounts(), loadAccount(selectedId)])} />
             </section>
           </section>
         ) : (

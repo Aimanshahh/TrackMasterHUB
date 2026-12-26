@@ -4,6 +4,7 @@ import Job, { jobStatusLabels } from '../../models/Job.js';
 import Sim from '../../models/Sim.js';
 import Technician from '../../models/Technician.js';
 import TechnicianEarning from '../../models/TechnicianEarning.js';
+import { settledTotals } from '../technicianPay/technicianPay.service.js';
 import TechnicianPayment from '../../models/TechnicianPayment.js';
 import User from '../../models/User.js';
 import { packageCatalog } from '../../models/Package.js';
@@ -617,11 +618,12 @@ async function getEarnings(user) {
   const technician = await currentTechnician(user);
   const [earnings, payments] = await Promise.all([
     TechnicianEarning.find({ technician: technician._id }).sort({ earnedAt: -1, createdAt: -1 }).limit(100),
-    TechnicianPayment.find({ technician: technician._id }).sort({ paidAt: -1 }).limit(100),
+    TechnicianPayment.find({ technician: technician._id, status: { $nin: ['pending', 'cancelled'] } }).sort({ paidAt: -1 }).limit(100),
   ]);
+  const [paidRow] = await settledTotals({ technician: technician._id, status: { $nin: ['pending', 'cancelled'] } });
 
   const earned = earnings.filter((row) => !row.reversed).reduce((sum, row) => sum + row.amount, 0);
-  const paid = payments.reduce((sum, row) => sum + row.amount, 0);
+  const paid = paidRow?.amount ?? 0;
   const normal = earnings.filter((row) => !row.reversed && row.type === 'normal');
   const redo = earnings.filter((row) => !row.reversed && row.type === 'redo');
   const removal = earnings.filter((row) => !row.reversed && row.type === 'removal');
