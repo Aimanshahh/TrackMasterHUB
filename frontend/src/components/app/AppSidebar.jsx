@@ -2,8 +2,11 @@ import { NavLink } from 'react-router-dom';
 
 import Logo from '../brand/Logo.jsx';
 import { NavIcon } from './NavIcon.jsx';
+import { usePendingPaymentCount } from '../../hooks/usePendingPayments.js';
 
 export default function AppSidebar({ workspace, open, onClose }) {
+  const hasBadge = workspace.navGroups.some((group) => group.items.some((item) => item.badge === 'pendingPayments'));
+  const badges = { pendingPayments: usePendingPaymentCount(hasBadge) };
   return (
     <>
       <div className={`app-sidebar-scrim${open ? ' is-open' : ''}`} onClick={onClose} aria-hidden="true" />
@@ -26,6 +29,7 @@ export default function AppSidebar({ workspace, open, onClose }) {
                 >
                   <NavIcon name={item.icon} size={17} />
                   <span>{item.label}</span>
+                  {badges[item.badge] > 0 ? <span className="app-sidebar__badge">{badges[item.badge]}</span> : null}
                 </NavLink>
               ))}
             </section>

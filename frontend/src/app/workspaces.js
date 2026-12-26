@@ -83,6 +83,7 @@ const managerPages = [
   { match: /^\/manager\/vehicles/, title: 'Vehicles', description: 'Every installed vehicle with its live Active or Inactive status from the tracking server.' },
   { match: /^\/manager\/customers/, title: 'Customer lookup', description: 'Find any customer by name, phone, company or category and review their account.' },
   { match: /^\/manager\/invoices/, title: 'Invoices', description: 'Draft, issue and settle installation invoices, including part payments.' },
+  { match: /^\/manager\/pending-payments/, title: 'Pending payments', description: 'New customers who still owe installation or other charges, oldest first.' },
   { match: /^\/manager\/payments/, title: 'Payments', description: 'Every rupee received, with its method, reference and the invoice it settles.' },
   { match: /^\/manager\/complaints/, title: 'Complaints', description: 'Service tickets across the business and how they are progressing.' },
   { match: /^\/manager\/reports/, title: 'Reports', description: 'Invoiced versus collected money, and the operational picture behind it.' },
