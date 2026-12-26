@@ -62,6 +62,7 @@ function jobRow(job) {
     simNumber: job.simNumber ?? '',
     notes: job.notes ?? '',
     redoReason: job.requestType === 'redo' ? job.redo?.reason ?? '' : '',
+    complaintRedo: job.requestType === 'redo' && Boolean(job.redo?.complaint),
     reviewStatus: job.testing?.review?.status ?? 'pending',
     submittedAt: job.testing?.submittedAt?.toISOString() ?? null,
     testing: {

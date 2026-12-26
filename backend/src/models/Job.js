@@ -5,6 +5,12 @@ import { PACKAGE_KEYS, packageCatalog } from './Package.js';
 import { confirmedItems, engineKillNeeded, notIncludedItems } from '../utils/packageChecklist.js';
 import { CHECKLIST_KEYS, ENGINE_KILL_STATUSES, completionStatus, engineKillLabels } from '../utils/installation.js';
 
+export const REDO_STAGES = ['pending_scheduling', 'scheduled', 'in_progress', 'completed', 'unable_to_resolve', 'requires_further_visit', 'cancelled'];
+export const redoStageLabels = {
+  pending_scheduling: 'Pending scheduling', scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed',
+  unable_to_resolve: 'Unable to resolve', requires_further_visit: 'Requires further visit', cancelled: 'Cancelled',
+};
+
 export const JOB_STATUSES = [
   'unassigned',
   'assigned',
@@ -40,7 +46,7 @@ const historySchema = new mongoose.Schema(
     // Who did it, kept as text so the history still reads correctly if the account is later renamed.
     byName: { type: String, trim: true, maxlength: 120 },
     // What kind of entry this is. `data` carries the checklist or engine-kill change it recorded.
-    kind: { type: String, enum: ['status', 'details', 'checklist', 'engine_kill', 'package_update'], default: 'status' },
+    kind: { type: String, enum: ['status', 'details', 'checklist', 'engine_kill', 'package_update', 'redo_report'], default: 'status' },
     data: { type: mongoose.Schema.Types.Mixed },
   },
   { _id: false },
@@ -259,6 +265,57 @@ const jobSchema = new mongoose.Schema(
       charge: { type: Number, min: 0 },
       invoice: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice' },
       workDone: { type: String, trim: true, maxlength: 500 },
+      /** A redo pushed from a customer complaint (Operations "Push for REDO"). */
+      complaint: { type: mongoose.Schema.Types.ObjectId, ref: 'Complaint', index: true },
+      complaintReference: { type: String, trim: true, maxlength: 40 },
+      complaintText: { type: String, trim: true, maxlength: 3000 },
+      /** The REDO's own progress, separate from the job status the rest of the system uses. */
+      stage: { type: String, enum: REDO_STAGES },
+      pushedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      pushedByName: { type: String, trim: true, maxlength: 120 },
+      pushedAt: { type: Date },
+      scheduledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      scheduledByName: { type: String, trim: true, maxlength: 120 },
+      scheduledOn: { type: Date },
+      scheduleRemarks: { type: String, trim: true, maxlength: 500 },
+      cancelRemarks: { type: String, trim: true, maxlength: 500 },
+      /** Set when Operations schedules another visit after an earlier one. */
+      previousRedo: { type: mongoose.Schema.Types.ObjectId, ref: 'Job' },
+      /** The technician's inspection report: filled in during the visit and frozen when submitted. */
+      report: {
+        startedAt: { type: Date },
+        startedByName: { type: String, trim: true, maxlength: 120 },
+        workCategories: { type: [String], default: [] },
+        problem: { type: String, trim: true, maxlength: 1000 },
+        findings: { type: String, trim: true, maxlength: 2000 },
+        workPerformed: { type: String, trim: true, maxlength: 2000 },
+        actionsTaken: { type: String, trim: true, maxlength: 2000 },
+        finalResult: { type: String, trim: true, maxlength: 1000 },
+        remarks: { type: String, trim: true, maxlength: 2000 },
+        outcome: { type: String, enum: ['completed', 'unable_to_resolve', 'requires_further_visit'] },
+        submittedAt: { type: Date },
+        deviceReplaced: { type: Boolean, default: false },
+        oldImei: { type: String, trim: true, maxlength: 20 },
+        newImei: { type: String, trim: true, maxlength: 20 },
+        deviceReason: { type: String, trim: true, maxlength: 500 },
+        deviceRemarks: { type: String, trim: true, maxlength: 500 },
+        simReplaced: { type: Boolean, default: false },
+        oldSim: { type: String, trim: true, maxlength: 40 },
+        newSim: { type: String, trim: true, maxlength: 40 },
+        simReason: { type: String, trim: true, maxlength: 500 },
+        simRemarks: { type: String, trim: true, maxlength: 500 },
+      },
+      /** Reports from earlier visits that Operations sent back or followed up; never overwritten. */
+      previousReports: { type: [mongoose.Schema.Types.Mixed], default: [] },
+      /** What Operations decided after reading the submitted report. */
+      review: {
+        decision: { type: String, enum: ['close', 'schedule_again', 'request_work', 'escalate'] },
+        remarks: { type: String, trim: true, maxlength: 1000 },
+        byName: { type: String, trim: true, maxlength: 120 },
+        at: { type: Date },
+      },
+      /** Customer/vehicle history entry made from the submitted report (so it is only made once). */
+      historyEvent: { type: mongoose.Schema.Types.ObjectId, ref: 'TimelineEvent' },
     },
     /** Set once the device fitted on this job has been taken off the vehicle (see DeviceRemoval). */
     deviceRemoval: {

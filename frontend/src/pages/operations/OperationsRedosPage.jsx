@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import RedoRequestsSection from './RedoRequestsSection.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { useTechnicians } from '../../hooks/useOperations.js';
 import { cancelRedoJobRecord, fetchRedoJobs, logRedoJob, searchRemovalVehicles } from '../../lib/api.js';
@@ -180,6 +181,7 @@ export default function OperationsRedosPage() {
           </div>
         </div>
       ) : null}
+      <RedoRequestsSection />
       {logging ? <LogRedoDrawer onClose={() => setLogging(false)} onDone={() => { setLogging(false); load(); }} /> : null}
     </>
   );

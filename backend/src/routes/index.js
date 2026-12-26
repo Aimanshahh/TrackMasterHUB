@@ -22,6 +22,7 @@ import { importsRouter } from '../modules/imports/imports.routes.js';
 import { certificatesRouter } from '../modules/certificates/certificates.routes.js';
 import { vehiclesRouter } from '../modules/vehicles/vehicles.routes.js';
 import { messagesRouter } from '../modules/messages/messages.routes.js';
+import { redoRouter } from '../modules/redo/redo.routes.js';
 import { technicianRouter } from '../modules/technician/technician.routes.js';
 import { technicianPayRouter } from '../modules/technicianPay/technicianPay.routes.js';
 
@@ -84,4 +85,5 @@ apiRouter.use('/certificates', certificatesRouter);
 apiRouter.use('/imports', importsRouter);
 apiRouter.use('/messages', messagesRouter);
 apiRouter.use('/technician', technicianRouter);
+apiRouter.use('/redo', redoRouter);
 apiRouter.use('/technician-payments', technicianPayRouter);

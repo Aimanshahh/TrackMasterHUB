@@ -131,7 +131,7 @@ async function getSalespersonPerformance(id) {
       quotedRevenue: quoted[0]?.total ?? 0,
       quotedDeals: quoted[0]?.count ?? 0,
       complaints: Object.values(complaintStatus).reduce((sum, count) => sum + count, 0),
-      openComplaints: ['open', 'assigned', 'in_progress', 'waiting_customer'].reduce((sum, key) => sum + (complaintStatus[key] ?? 0), 0),
+      openComplaints: ['open', 'assigned', 'in_progress', 'waiting_customer', 'pending_redo', 'redo_scheduled', 'redo_in_progress', 'redo_review'].reduce((sum, key) => sum + (complaintStatus[key] ?? 0), 0),
       approvals: Object.values(approvalStatus).reduce((sum, count) => sum + count, 0),
       approved: approvalStatus.approved ?? 0,
       pendingApprovals: approvalStatus.pending ?? 0,

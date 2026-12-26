@@ -13,6 +13,7 @@ import {
   submitInstallationForReview,
 } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
+import TechnicianInspection from './TechnicianInspection.jsx';
 import TechnicianRedoJob from './TechnicianRedoJob.jsx';
 import TechnicianRemovalJob from './TechnicianRemovalJob.jsx';
 
@@ -247,6 +248,7 @@ export default function TechnicianJobPage() {
 
   if (!job) return null;
   if (job.requestType === 'removal') return <TechnicianRemovalJob job={job} refresh={refresh} />;
+  if (job.requestType === 'redo' && job.complaintRedo) return <TechnicianInspection job={job} refresh={refresh} />;
   if (job.requestType === 'redo') return <TechnicianRedoJob job={job} refresh={refresh} />;
 
   const telemetry = data?.telemetry;

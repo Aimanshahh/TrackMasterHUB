@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { COMPLAINT_CATEGORIES, PRIORITY_OPTIONS } from '../../app/operations.js';
 import CustomerPicker from '../customers/CustomerPicker.jsx';
+import ComplaintVehicleSelect from '../customers/ComplaintVehicleSelect.jsx';
 import { createComplaintRecord } from '../../lib/api.js';
 
 /** Log a service ticket against one of the salesperson's own customers. */
@@ -16,6 +17,7 @@ export default function ComplaintDrawer({
 }) {
   const [form, setForm] = useState({
     customerId: defaultCustomerId,
+    jobId: '',
     customerName: defaultCustomer?.name ?? '',
     phone: defaultCustomer?.phone ?? '',
     title: defaultTitle,
@@ -32,6 +34,7 @@ export default function ComplaintDrawer({
     if (!open) return;
     setForm({
       customerId: defaultCustomerId,
+      jobId: '',
       customerName: defaultCustomer?.name ?? '',
       phone: defaultCustomer?.phone ?? '',
       title: defaultTitle,
@@ -61,6 +64,10 @@ export default function ComplaintDrawer({
     event.preventDefault();
     if (!form.customerId) {
       setError('Select a customer from the search results.');
+      return;
+    }
+    if (!form.jobId) {
+      setError('Choose the vehicle this complaint is about.');
       return;
     }
     setSaving(true);
@@ -103,6 +110,7 @@ export default function ComplaintDrawer({
                 />
               )}
             </label>
+            <ComplaintVehicleSelect customerId={form.customerId} value={form.jobId} onChange={(jobId) => setForm((current) => ({ ...current, jobId }))} />
             <label className="field field--full">
               <span className="field__label">Short title <i>Required</i></span>
               <input className="input" required minLength={3} maxLength={200} placeholder="e.g. Tracker offline since Tuesday" value={form.title} onChange={update('title')} autoFocus />

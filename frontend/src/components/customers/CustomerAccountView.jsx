@@ -7,6 +7,7 @@ import CustomerCalls from './CustomerCalls.jsx';
 import CustomerPaymentDrawer from '../billing/CustomerPaymentDrawer.jsx';
 import VehiclePayments, { vehiclePaymentRows } from '../billing/VehiclePayments.jsx';
 import PaymentLedger from '../billing/PaymentLedger.jsx';
+import CustomerRedoReports from './CustomerRedoReports.jsx';
 import CustomerTimeline from './CustomerTimeline.jsx';
 import CertificatePreview from '../certificates/CertificatePreview.jsx';
 import CertificateTable from '../certificates/CertificateTable.jsx';
@@ -460,6 +461,7 @@ export default function CustomerAccountView({
       </section>
       {previewing ? <CertificatePreview certificate={previewing} onClose={() => setPreviewing(null)} /> : null}
 
+      <CustomerRedoReports customerId={customer.id} />
       <CustomerTimeline customerId={customer.id} />
 
       <section className="panel">

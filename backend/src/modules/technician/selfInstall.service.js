@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+
 import Customer from '../../models/Customer.js';
 import Job from '../../models/Job.js';
 import Technician from '../../models/Technician.js';
@@ -10,6 +12,7 @@ import { notifyUser } from '../notifications/notifications.service.js';
 import { listPackages } from '../pricing/pricing.service.js';
 
 const nameOf = (user) => String(user?.name ?? user?.email ?? '').trim();
+const objectIdOf = (value) => typeof value === 'string' && /^[a-f\d]{24}$/i.test(value) ? new mongoose.Types.ObjectId(value) : null;
 
 async function ownTechnician(user) {
   const technician = await Technician.findOne({ user: user.id });
@@ -49,8 +52,9 @@ async function liveJobForRegistration(registration) {
 /** A customer's vehicles, so an existing one can be picked. A vehicle that already has a live installation cannot be installed again. */
 export async function customerVehiclesForTechnician(user, customerId) {
   await ownTechnician(user);
-  if (!customerId) return [];
-  const jobs = await Job.find({ customer: customerId, requestType: 'new_installation' }).sort({ createdAt: -1 }).select('vehicle status');
+  const customerObjectId = objectIdOf(customerId);
+  if (!customerObjectId) return [];
+  const jobs = await Job.find({ customer: customerObjectId, requestType: 'new_installation' }).sort({ createdAt: -1 }).select('vehicle status');
   const seen = new Map();
   for (const job of jobs) {
     const key = normalize(job.vehicle?.registration);
@@ -95,7 +99,8 @@ export async function createSelfInstallation(user, input) {
 
   let customer = null;
   if (input?.customerId) {
-    customer = await Customer.findById(input.customerId).catch(() => null);
+    const customerObjectId = objectIdOf(input.customerId);
+    customer = customerObjectId ? await Customer.findById(customerObjectId) : null;
     if (!customer) throw makeError(errorCodes.VALIDATION_ERROR, 'That customer does not exist.');
   } else {
     const name = String(input?.newCustomer?.name ?? '').trim();
