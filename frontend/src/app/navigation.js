@@ -111,6 +111,7 @@ const managerGroups = [
     items: [
       { to: '/manager/invoices', label: 'Invoices', icon: 'pricing' },
       { to: '/manager/payments', label: 'Payments', icon: 'approvals' },
+      { to: '/manager/pending-payments', label: 'Pending payments', icon: 'followup', badge: 'pendingPayments' },
       { to: '/manager/sales', label: 'Monthly sales', icon: 'sales' },
     ],
   },

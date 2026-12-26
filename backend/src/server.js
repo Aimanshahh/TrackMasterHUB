@@ -4,6 +4,7 @@ import { setMongoUri, connectDatabase } from './config/db.js';
 import { backfillRegisteredAt } from './modules/customers/customers.service.js';
 import { failStaleImports } from './modules/imports/imports.service.js';
 import { startFollowUpReminders } from './modules/notifications/followUpReminders.service.js';
+import { startPaymentReminders } from './modules/notifications/paymentReminders.service.js';
 import { startMessageSweep } from './modules/messaging/messaging.service.js';
 import { startPaymentEmailSweep } from './modules/notifications/paymentEmail.service.js';
 import { startCallPull } from './modules/calls/calls.pull.js';
@@ -35,6 +36,7 @@ async function start() {
   startMessageSweep();
   startPaymentEmailSweep();
   startFollowUpReminders();
+  startPaymentReminders();
   const server = app.listen(env.port, () => {
     console.log(
       `[trackmaster-hub-api] ${env.nodeEnv} listening on http://localhost:${env.port} (v${env.version})`,

@@ -22,3 +22,17 @@ export function getAmcStatus(expiryDate, trackingStatus = '', now = new Date()) 
   if (daysRemaining < 30) return result('Expiring Soon', 'yellow');
   return result('Active', 'green');
 }
+
+/** What the payment screens say about AMC money. "Unpaid" is used only once the cover has expired. */
+export function getAmcPaymentView(amcPaid, expiryDate, now = new Date()) {
+  const amc = getAmcStatus(expiryDate, '', now);
+  const date = amc.expiryDate ? new Date(amc.expiryDate).toLocaleDateString('en-GB') : '';
+  const detail = !date ? '' : amc.label === 'Expired' ? `Expired ${date}` : `Valid until ${date}`;
+
+  if (amcPaid > 0) return { text: 'AMC paid', tone: 'green', detail };
+  if (amc.label === 'Unknown') return { text: 'AMC expiry not set', tone: 'gray', detail: '' };
+  if (amc.label === 'Expired') return { text: 'AMC unpaid', tone: 'red', detail };
+  return { text: amc.label, tone: amc.label === 'Expiring Soon' ? 'amber' : 'green', detail };
+}
+
+export const amcToneColor = { green: 'var(--ok, #1a7f37)', gray: 'var(--muted, #6b7280)', red: 'var(--danger, #c62828)', amber: '#9a6700' };

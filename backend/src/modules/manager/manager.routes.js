@@ -4,6 +4,7 @@ import {
   getBriefingPending,
   getCustomer,
   getCustomerLookup,
+  getPendingPayments,
   getQueue,
   getSummary,
   patchBriefing,
@@ -22,4 +23,5 @@ managerRouter.get('/customers', managerDesk, getCustomerLookup);
 managerRouter.get('/briefing-pending', managerDesk, getBriefingPending);
 managerRouter.get('/customers/:id', managerDesk, getCustomer);
 managerRouter.patch('/customers/:id/briefing', managerDesk, patchBriefing);
+managerRouter.get('/pending-payments', managerDesk, getPendingPayments);
 managerRouter.get('/billing-queue', managerDesk, getQueue);

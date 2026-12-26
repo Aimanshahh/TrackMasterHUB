@@ -6,6 +6,9 @@ import Certificate from '../../models/Certificate.js';
 import InvoiceAdjustment from '../../models/InvoiceAdjustment.js';
 import Job from '../../models/Job.js';
 import Payment from '../../models/Payment.js';
+import User from '../../models/User.js';
+import { installationRows } from '../../utils/paymentRules.js';
+import { shopClock } from '../notifications/followUpReminders.service.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { notifyUser } from '../notifications/notifications.service.js';
@@ -385,4 +388,113 @@ async function listBillingQueue({ page = 1, limit = 20 } = {}) {
   };
 }
 
-export { getManagerSummary, listCustomers, listBriefingPending, getCustomerProfile, saveBriefing, listBillingQueue };
+const AGE_BUCKETS = { '0-2': [0, 2], '3-7': [3, 7], '8-14': [8, 14], '15+': [15, Infinity] };
+
+const groupByCustomer = (list) => list.reduce((map, item) => {
+  const key = String(item.customer);
+  if (!map.has(key)) map.set(key, []);
+  map.get(key).push(item);
+  return map;
+}, new Map());
+
+/** Every new installation that still owes installation or other charges. AMC is not part of this. */
+async function pendingRows(now) {
+  const finished = { requestType: 'new_installation', status: 'completed' };
+  const candidates = await Job.distinct('customer', { ...finished, 'legacy.imported': { $ne: true } });
+  const customers = await Customer.find({ _id: { $in: candidates }, 'legacy.imported': { $ne: true } }).select('name phone owner').lean();
+  if (!customers.length) return [];
+  const ids = customers.map((customer) => customer._id);
+
+  const [jobs, invoices, payments] = await Promise.all([
+    Job.find({ ...finished, customer: { $in: ids } })
+      .select('customer reference requestType status vehicle completedAt createdAt createdBy quotedPrice amcExpiryDate legacy deviceRemoval transfer')
+      .lean(),
+    Invoice.find({ customer: { $in: ids }, status: { $ne: 'cancelled' } }).lean(),
+    Payment.find({ customer: { $in: ids } }).select('customer invoice type amount allocations').lean(),
+  ]);
+  const jobsOf = groupByCustomer(jobs);
+  const invoicesOf = groupByCustomer(invoices);
+  const paymentsOf = groupByCustomer(payments);
+
+  const userIds = [...jobs.map((job) => job.createdBy), ...customers.map((customer) => customer.owner)].filter(Boolean);
+  const users = await User.find({ _id: { $in: userIds } }).select('name role active').lean();
+  const userById = new Map(users.map((user) => [String(user._id), user]));
+  const today = Date.parse(shopClock(now).day);
+
+  const rows = [];
+  for (const customer of customers) {
+    const key = String(customer._id);
+    const own = jobsOf.get(key) ?? [];
+    const jobById = new Map(own.map((job) => [String(job._id), job]));
+
+    for (const row of installationRows(own, invoicesOf.get(key) ?? [], paymentsOf.get(key) ?? [])) {
+      const job = jobById.get(row.jobId);
+      if (job.legacy?.imported) continue;
+
+      let untracked = row.billed === null && row.extraCount === 0;
+      /* A free transfer, or a vehicle the device has left, has nothing to record. */
+      if (untracked && (job.transfer?.from || row.removal)) untracked = false;
+      const totalLeft = round2((row.left ?? 0) + row.extraLeft);
+      if (!(totalLeft > 0) && !untracked) continue;
+
+      const seller = userById.get(String(job.createdBy));
+      const owner = userById.get(String(customer.owner));
+      const salesperson = [seller, owner].find((user) => user?.role === 'salesperson' && user.active !== false) ?? null;
+      const shown = salesperson ?? seller ?? owner ?? null;
+      const completedAt = job.completedAt ?? job.createdAt;
+
+      rows.push({
+        customerId: key,
+        customerName: customer.name,
+        phone: customer.phone ?? '',
+        jobId: row.jobId,
+        reference: row.reference,
+        registration: row.registration,
+        label: row.label,
+        removal: row.removal,
+        salesperson: shown ? { id: String(shown._id), name: shown.name } : null,
+        remindUserId: salesperson ? String(salesperson._id) : null,
+        completedAt,
+        daysPending: Math.max(0, Math.round((today - Date.parse(shopClock(new Date(completedAt)).day)) / 86_400_000)),
+        installationInvoiced: row.installationInvoiced,
+        billed: row.billed,
+        paid: row.paid,
+        left: row.left,
+        extraLeft: row.extraLeft,
+        totalLeft,
+        charges: row.charges,
+        state: untracked ? 'untracked' : row.paid > 0 || row.extraPaid > 0 ? 'partial' : 'unpaid',
+      });
+    }
+  }
+  return rows.sort((a, b) => new Date(a.completedAt) - new Date(b.completedAt));
+}
+
+const totalsOf = (rows) => ({
+  toCollect: round2(rows.reduce((sum, row) => sum + row.totalLeft, 0)),
+  customers: new Set(rows.map((row) => row.customerId)).size,
+  vehicles: rows.length,
+  oldestDays: rows.reduce((max, row) => Math.max(max, row.daysPending), 0),
+});
+
+async function listPendingPayments({ salesperson, state, age, q } = {}, now = new Date()) {
+  const all = await pendingRows(now);
+  const needle = String(q ?? '').trim().toLowerCase();
+  const range = AGE_BUCKETS[age];
+  const data = all.filter((row) => (!salesperson || row.salesperson?.id === salesperson)
+    && (!state || row.state === state)
+    && (!range || (row.daysPending >= range[0] && row.daysPending <= range[1]))
+    && (!needle || [row.customerName, row.phone, row.registration, row.label, row.reference].join(' ').toLowerCase().includes(needle)));
+  const people = new Map(all.filter((row) => row.salesperson).map((row) => [row.salesperson.id, row.salesperson]));
+
+  return {
+    data,
+    meta: {
+      totals: totalsOf(data),
+      openVehicles: all.length,
+      salespeople: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    },
+  };
+}
+
+export { getManagerSummary, listCustomers, listBriefingPending, getCustomerProfile, saveBriefing, listBillingQueue, listPendingPayments };

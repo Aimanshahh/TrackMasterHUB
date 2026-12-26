@@ -4,6 +4,7 @@ import {
   listBillingQueue,
   listBriefingPending,
   listCustomers,
+  listPendingPayments,
   saveBriefing,
 } from './manager.service.js';
 
@@ -45,4 +46,11 @@ async function getQueue(req, res, next) {
   } catch (error) { next(error); }
 }
 
-export { getSummary, getBriefingPending, getCustomerLookup, getCustomer, patchBriefing, getQueue };
+async function getPendingPayments(req, res, next) {
+  try {
+    const { salesperson, state, age, q } = req.query;
+    return res.json(await listPendingPayments({ salesperson, state, age, q }));
+  } catch (error) { next(error); }
+}
+
+export { getPendingPayments, getSummary, getBriefingPending, getCustomerLookup, getCustomer, patchBriefing, getQueue };

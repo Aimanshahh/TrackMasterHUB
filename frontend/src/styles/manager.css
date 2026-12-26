@@ -787,3 +787,14 @@
 .imp-group td { background: #f7f6f3; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #6b6f76; }
 .imp-actions { display: flex; gap: 10px; justify-content: flex-end; padding: 14px 18px 18px; flex-wrap: wrap; align-items: center; }
 .imp-confirm { padding: 0 18px; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+
+.app-sidebar__badge{margin-left:auto;min-width:20px;padding:1px 6px;border-radius:10px;background:#e01e26;color:#fff;font-size:10px;font-weight:700;text-align:center}
+.pending-payments{display:grid;gap:16px}
+.pending-totals{display:flex;flex-wrap:wrap;gap:1px;margin:0;background:#e1dfda;border:1px solid #e1dfda}
+.pending-totals div{flex:1 1 130px;padding:14px 18px;background:#fff}
+.pending-totals .pending-totals__main{flex:2 1 220px}
+.pending-totals dt{font-size:11px;color:#73777d}
+.pending-totals dd{margin:4px 0 0;font-size:20px;font-weight:700}
+.pending-chip{display:inline-block;padding:3px 8px;font-size:10px;font-weight:650;white-space:nowrap;background:#fff1f0;color:#96161c}
+.pending-chip[data-state="partial"]{background:#fff7e0;color:#7a5200}
+.pending-chip[data-state="untracked"]{background:#f1f0ec;color:#4d5258}

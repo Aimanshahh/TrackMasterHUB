@@ -27,6 +27,7 @@ const notificationSchema = new mongoose.Schema(
         'installation.package_updated',
         'followup.reminder',
         'followup.summary',
+        'payment.pending',
       ],
       required: true,
     },
