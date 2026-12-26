@@ -31,7 +31,7 @@ export default function TechnicianRemovalJob({ job, refresh }) {
       {message ? <div className={`tech-message tech-message--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>{message.text}</div> : null}
       <section className="tech-detail-head">
         <p className="tech-detail-head__ref">{job.reference} · Device removal</p>
-        <h1>{job.customerName}</h1>
+        <h1>{job.customerName || job.vehicle?.registration || job.registration}</h1>
         <p className="tech-detail-head__meta">{job.vehicle?.label || 'Vehicle'} · {job.vehicle?.registration || 'no registration'}</p>
         <dl className="tech-facts">
           <div><dt>Device IMEI</dt><dd>{job.deviceImei || 'Not recorded'}</dd></div>

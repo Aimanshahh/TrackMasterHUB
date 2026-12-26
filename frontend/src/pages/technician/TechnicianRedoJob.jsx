@@ -31,7 +31,7 @@ export default function TechnicianRedoJob({ job, refresh }) {
       {message ? <div className={`tech-message tech-message--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>{message.text}</div> : null}
       <section className="tech-detail-head">
         <p className="tech-detail-head__ref">{job.reference} · Redo</p>
-        <h1>{job.customerName}</h1>
+        <h1>{job.customerName || job.vehicle?.registration || job.registration}</h1>
         <p className="tech-detail-head__meta">{job.vehicle?.label || 'Vehicle'} · {job.vehicle?.registration || 'no registration'}</p>
         <dl className="tech-facts">
           <div><dt>What needs doing</dt><dd>{job.redoReason || '—'}</dd></div>

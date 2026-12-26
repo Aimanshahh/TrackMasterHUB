@@ -63,7 +63,7 @@ export default function TechnicianOverviewPage() {
               <li key={job.id}>
                 <Link className="tech-errand" data-kind={job.requestType} to={`/technician/installations/${job.id}`}>
                   <span className="tech-errand__badge">{job.requestType === 'redo' ? 'Redo' : 'Remove device'}</span>
-                  <strong>{job.vehicle?.registration || 'No registration'} · {job.customerName}</strong>
+                  <strong>{job.vehicle?.registration || 'No registration'}{job.customerName ? ` · ${job.customerName}` : ""}</strong>
                   <span>
                     {job.requestType === 'redo' ? (job.redoReason || 'Go back and fix the vehicle') : 'Take the device off this vehicle'}
                   </span>

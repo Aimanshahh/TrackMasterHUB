@@ -1,3 +1,5 @@
+import Job from '../../models/Job.js';
+import { CLOSED_STATUSES } from '../../utils/technicianPrivacy.js';
 import { getPushStatus, removeDeviceToken, saveDeviceToken, sendPush } from './push.service.js';
 import { listNotifications, markAllRead, markRead } from './notifications.service.js';
 
@@ -5,7 +7,14 @@ async function getNotifications(req, res, next) {
   try {
     const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
     const unreadOnly = req.query.unread === 'true';
-    return res.json(await listNotifications(req.user.id, { unreadOnly, limit }));
+    const result = await listNotifications(req.user.id, { unreadOnly, limit });
+    /* A technician's alerts about finished jobs keep the vehicle, not the customer. */
+    if (req.user.role === 'technician' && result.data.length) {
+      const refs = [...new Set(result.data.map((n) => n.meta?.reference).filter(Boolean))];
+      const closed = new Map((await Job.find({ reference: { $in: refs }, status: { $in: CLOSED_STATUSES } }).select('reference vehicle')).map((job) => [job.reference, job.vehicle?.registration ?? '']));
+      result.data = result.data.map((n) => (closed.has(n.meta?.reference) ? { ...n, title: `Job ${n.meta.reference}`, body: closed.get(n.meta.reference) } : n));
+    }
+    return res.json(result);
   } catch (error) { next(error); }
 }
 

@@ -34,7 +34,7 @@ export async function searchCustomersForTechnician(user, q) {
   if (term.length < 2) return [];
   const regex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
   const rows = await Customer.find({ $or: [{ name: regex }, { phone: regex }, { company: regex }] }).sort({ name: 1 }).limit(10).select('name phone company');
-  return rows.map((c) => ({ id: c._id.toString(), name: c.name, phone: c.phone ?? '', company: c.company ?? '' }));
+  return rows.map((c) => ({ id: c._id.toString(), name: c.name, phone: c.phone ? `•••• ${String(c.phone).replace(/\D/g, '').slice(-4)}` : '', company: c.company ?? '' }));
 }
 
 const normalize = (value) => String(value ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
