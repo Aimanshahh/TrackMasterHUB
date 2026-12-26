@@ -194,6 +194,7 @@ const technicianGroups = [
 const technicianTabs = [
   { to: '/technician', label: 'Today', icon: 'overview', end: true },
   { to: '/technician/installations', label: 'Jobs', icon: 'operations' },
+  { to: '/technician/new-installation', label: 'New', icon: 'sales' },
   { to: '/technician/stock', label: 'Stock', icon: 'pricing' },
   { to: '/technician/earnings', label: 'Earnings', icon: 'sales' },
 ];
