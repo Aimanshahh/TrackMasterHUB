@@ -1052,6 +1052,25 @@ async function getMonthlySeries(months = 6) {
  * Installations that are finished but have no live invoice yet, so the manager can take the money
  * straight away. Vehicles imported from the old records are left out: they were fitted and settled long ago.
  */
+/**
+ * Vehicles billed without an invoice linked to them: on a multi-vehicle invoice, or on one that only
+ * carries the vehicle number. They must not be offered for billing again.
+ */
+async function billedElsewhereJobIds() {
+  const customers = await Invoice.distinct('customer', { status: { $ne: 'cancelled' }, $or: [{ consolidated: true }, { job: null }] });
+  if (!customers.length) return [];
+  const [jobs, invoices, payments] = await Promise.all([
+    Job.find({ customer: { $in: customers }, requestType: 'new_installation', status: 'completed' })
+      .select('customer requestType status vehicle completedAt quotedPrice legacy').lean(),
+    Invoice.find({ customer: { $in: customers }, status: { $ne: 'cancelled' } }).lean(),
+    Payment.find({ customer: { $in: customers } }).select('customer invoice type amount allocations').lean(),
+  ]);
+  return customers.flatMap((customer) => {
+    const own = (list) => list.filter((item) => String(item.customer) === String(customer));
+    return installationRows(own(jobs), own(invoices), own(payments)).filter((row) => row.installationInvoiced).map((row) => row.jobId);
+  });
+}
+
 async function listAwaitingPayment() {
   const jobs = await Job.find({ requestType: 'new_installation', status: 'completed', 'legacy.imported': { $ne: true }, $or: [{ 'transfer.from': { $exists: false } }, { quotedPrice: { $gt: 0 } }] })
     .sort({ completedAt: -1, updatedAt: -1 })
@@ -1061,6 +1080,7 @@ async function listAwaitingPayment() {
     .lean();
   if (!jobs.length) return [];
   const invoiced = new Set((await Invoice.find({ job: { $in: jobs.map((job) => job._id) }, status: { $ne: 'cancelled' } }).select('job').lean()).map((row) => String(row.job)));
+  for (const id of await billedElsewhereJobIds()) invoiced.add(id);
   return jobs
     .filter((job) => !invoiced.has(String(job._id)))
     .slice(0, 200)
@@ -1081,6 +1101,9 @@ async function listAwaitingPayment() {
 /** Bills a finished installation and records what the customer paid, in one step. */
 async function receiveJobPayment(jobId, input, actor) {
   readProof(input.proof); // refuse a bad screenshot before an invoice is created
+  if ((await billedElsewhereJobIds()).includes(String(jobId))) {
+    throw makeError(errorCodes.VALIDATION_ERROR, 'This vehicle is already billed. Record the payment from the customer\'s page.');
+  }
   const created = await createInvoice({ jobId, amount: input.invoiceAmount, discount: input.discount, notes: input.note }, actor);
   const issued = await issueInvoice(created.id, actor);
   const amount = input.amount === undefined || input.amount === '' || input.amount === null ? issued.amount : input.amount;
@@ -1092,6 +1115,7 @@ async function receiveJobPayment(jobId, input, actor) {
 
 export {
   deleteInvoice,
+  billedElsewhereJobIds,
   listAwaitingPayment,
   receiveJobPayment,
   listInvoices,
