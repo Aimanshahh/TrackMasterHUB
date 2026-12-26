@@ -1,3 +1,4 @@
+import User from '../../models/User.js';
 import { deleteSale } from '../operations/operations.service.js';
 import { getSummary, listMyJobs, updateJobPackage } from './salesperson.service.js';
 
@@ -105,5 +106,17 @@ export const postMyCustomerAmcPayment = async (req, res, next) => {
       proof: body.proof,
     }, req.user);
     return res.status(201).json({ data: result });
+  } catch (error) { next(error); }
+};
+
+/** Saves or removes the signed-in salesperson's own profile picture. */
+export const putProfilePhoto = async (req, res, next) => {
+  try {
+    const photo = req.body?.photo ?? null;
+    if (photo !== null && !(typeof photo === 'string' && photo.length <= 150000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(photo))) {
+      return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Choose a JPG, PNG or WebP picture.' } });
+    }
+    await User.updateOne({ _id: req.user._id }, photo ? { $set: { photo } } : { $unset: { photo: 1 } });
+    return res.json({ data: { photo } });
   } catch (error) { next(error); }
 };

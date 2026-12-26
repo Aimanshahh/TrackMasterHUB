@@ -637,6 +637,10 @@ export function recordCustomerPayment(customerId, input) {
   return sendJson(`/api/billing/customers/${encodeURIComponent(customerId)}/payments`, 'POST', input);
 }
 
+export function saveProfilePhoto(photo) {
+  return sendJson('/api/salesperson/profile-photo', 'PUT', { photo });
+}
+
 export function fetchPendingPayments(params = {}, { signal } = {}) {
   return apiRequest(withQuery('/api/manager/pending-payments', params), { signal });
 }

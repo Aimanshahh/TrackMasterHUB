@@ -35,6 +35,8 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    /** Small square profile picture as a data URL; left out of queries unless asked for. */
+    photo: { type: String, select: false },
     /** Only set for the technician role: the technician record this login owns. */
     technician: {
       type: mongoose.Schema.Types.ObjectId,
@@ -82,6 +84,7 @@ userSchema.methods.toApiJson = function () {
     role: this.role,
     roleLabel: roleLabels[this.role],
     active: this.active,
+    photo: this.photo ?? null,
     technician: this.technician?.toString?.() ?? null,
     monthlyTarget: this.monthlyTarget ?? 0,
     // Projections may omit timestamps (for example a populated customer

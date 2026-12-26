@@ -1,3 +1,4 @@
+import ProfilePhotoPanel from '../../components/app/ProfilePhotoPanel.jsx';
 import PhoneAlertsPanel from '../../components/app/PhoneAlertsPanel.jsx';
 import { useAuth } from '../../context/auth.js';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
@@ -8,6 +9,8 @@ export default function SalespersonSettingsPage() {
 
   return (
     <div className="sp-settings">
+      <ProfilePhotoPanel />
+
       <section className="sp-block">
         <header className="sp-block__head"><h3>Your account</h3></header>
         <dl className="sp-facts">

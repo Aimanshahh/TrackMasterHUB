@@ -10,7 +10,7 @@ async function findUserByEmail(email) {
   // enforced. Match the exact address case-insensitively so those accounts can
   // still sign in while normalizing all newly-created accounts on save.
   const escapedEmail = email.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return User.findOne({ email: new RegExp(`^${escapedEmail}$`, 'i') }).select('+passwordHash');
+  return User.findOne({ email: new RegExp(`^${escapedEmail}$`, 'i') }).select('+passwordHash +photo');
 }
 
 async function createTokenForUser(user) {
@@ -36,7 +36,7 @@ async function issueSession(user) {
 async function getSessionUser(sessionToken) {
   if (!sessionToken) return null;
   const session = await Session.findOne({ token: sessionToken, expiresAt: { $gt: new Date() } })
-    .populate('user', 'id email name role active createdAt updatedAt');
+    .populate('user', 'id email name role active photo createdAt updatedAt');
   if (!session?.user?.active) return null;
   return session.user;
 }
