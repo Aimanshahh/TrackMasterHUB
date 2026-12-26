@@ -539,6 +539,7 @@ jobSchema.methods.toApiJson = function ({ includeFinancials = true } = {}) {
   return {
     id: this._id.toString(),
     reference: this.reference,
+    selfInstalled: Boolean(this.selfInstalled),
     customer: this.customer?._id ? this.customer._id.toString() : this.customer?.toString(),
     customerName: this.customerName ?? '',
     phone: this.phone ?? '',

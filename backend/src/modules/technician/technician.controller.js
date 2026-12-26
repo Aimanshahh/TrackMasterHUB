@@ -12,7 +12,7 @@ import {
   selectStock,
   submitForReview,
 } from './technician.service.js';
-import { createSelfInstallation, searchCustomersForTechnician, selfInstallOptions } from './selfInstall.service.js';
+import { customerVehiclesForTechnician, mySelfInstallations, createSelfInstallation, searchCustomersForTechnician, selfInstallOptions } from './selfInstall.service.js';
 
 async function summary(req, res, next) {
   try {
@@ -118,4 +118,11 @@ async function selfCreate(req, res, next) {
   try { return res.status(201).json({ data: await createSelfInstallation(req.user, req.body ?? {}) }); } catch (error) { next(error); }
 }
 
-export { selfOptions, selfCustomers, selfCreate };
+async function selfVehicles(req, res, next) {
+  try { return res.json({ data: await customerVehiclesForTechnician(req.user, req.query.customerId) }); } catch (error) { next(error); }
+}
+async function selfMine(req, res, next) {
+  try { return res.json({ data: await mySelfInstallations(req.user) }); } catch (error) { next(error); }
+}
+
+export { selfOptions, selfCustomers, selfCreate, selfVehicles, selfMine };

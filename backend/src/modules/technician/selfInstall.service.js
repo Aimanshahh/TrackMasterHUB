@@ -37,12 +37,61 @@ export async function searchCustomersForTechnician(user, q) {
   return rows.map((c) => ({ id: c._id.toString(), name: c.name, phone: c.phone ?? '', company: c.company ?? '' }));
 }
 
+const normalize = (value) => String(value ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+
+async function liveJobForRegistration(registration) {
+  const wanted = normalize(registration);
+  if (!wanted) return null;
+  const loose = [...wanted].join('[^A-Za-z0-9]*');
+  return Job.findOne({ requestType: 'new_installation', status: { $ne: 'cancelled' }, 'vehicle.registration': new RegExp(`^\\s*${loose}\\s*$`, 'i') }).select('reference customerName vehicle customer status');
+}
+
+/** A customer's vehicles, so an existing one can be picked. A vehicle that already has a live installation cannot be installed again. */
+export async function customerVehiclesForTechnician(user, customerId) {
+  await ownTechnician(user);
+  if (!customerId) return [];
+  const jobs = await Job.find({ customer: customerId, requestType: 'new_installation' }).sort({ createdAt: -1 }).select('vehicle status');
+  const seen = new Map();
+  for (const job of jobs) {
+    const key = normalize(job.vehicle?.registration);
+    if (!key) continue;
+    const prior = seen.get(key);
+    const live = job.status !== 'cancelled';
+    if (!prior) seen.set(key, { registration: job.vehicle.registration, label: job.vehicle.label ?? '', station: job.vehicle.station ?? '', installed: live });
+    else if (live) prior.installed = true;
+  }
+  return [...seen.values()];
+}
+
+/** The self-installations this technician has submitted and where each stands. */
+export async function mySelfInstallations(user) {
+  const technician = await ownTechnician(user);
+  const rows = await Job.find({ technician: technician._id, selfInstalled: true }).sort({ createdAt: -1 }).limit(50);
+  return rows.map((job) => ({
+    id: job._id.toString(), reference: job.reference, registration: job.vehicle?.registration ?? '', label: job.vehicle?.label ?? '',
+    customerName: job.customerName ?? '', status: job.status, reviewStatus: job.testing?.review?.status ?? 'pending',
+    submittedAt: job.createdAt?.toISOString() ?? null, completedAt: job.completedAt?.toISOString() ?? null,
+  }));
+}
+
 /**
  * The technician sells and installs on the spot. A customer (new or existing) and an installation job are created, the job is
  * assigned to this technician, and from then on it follows the normal path: own stock, tests, submit, review, approval, earning.
  */
 export async function createSelfInstallation(user, input) {
   const technician = await ownTechnician(user);
+
+  const station = String(input?.station ?? technician.station ?? '').trim();
+  const pricing = (await selfInstallOptions(user)).packages.find((p) => p.key === input?.packageKey);
+  if (!pricing) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose a package that has a rate.');
+
+  if (!String(input?.vehicleLabel ?? '').trim() || !String(input?.vehicleRegistration ?? '').trim()) throw makeError(errorCodes.VALIDATION_ERROR, 'Vehicle name and registration are required.');
+  if (!station) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose the installation station or location.');
+  const existing = await liveJobForRegistration(input?.vehicleRegistration);
+  if (existing) {
+    const sameCustomer = String(existing.customer) === String(input?.customerId ?? '');
+    throw makeError(errorCodes.CONFLICT, `Vehicle ${existing.vehicle?.registration} already has an installation (${existing.reference}${existing.customerName ? `, ${existing.customerName}` : ''}). ${sameCustomer ? 'It is already on this customer.' : 'It belongs to another customer.'} Duplicate vehicles are not allowed.`, 409);
+  }
 
   let customer = null;
   if (input?.customerId) {
@@ -64,10 +113,6 @@ export async function createSelfInstallation(user, input) {
     });
   }
 
-  const station = String(input?.station ?? technician.station ?? '').trim();
-  const pricing = (await selfInstallOptions(user)).packages.find((p) => p.key === input?.packageKey);
-  if (!pricing) throw makeError(errorCodes.VALIDATION_ERROR, 'Choose a package that has a rate.');
-
   const actor = { id: user.id, name: nameOf(user), email: user.email, role: 'technician' };
   const created = await createJob({
     customerId: customer._id.toString(),
@@ -80,7 +125,7 @@ export async function createSelfInstallation(user, input) {
     packageChecklist: Array.isArray(input?.packageChecklist) ? input.packageChecklist : [],
     packageFeatures: input?.packageFeatures,
     deviceOwnership: input?.deviceOwnership,
-    confirmDuplicate: input?.confirmDuplicate === true,
+    confirmDuplicate: false,
     notes: String(input?.notes ?? '').trim(),
   }, actor);
 

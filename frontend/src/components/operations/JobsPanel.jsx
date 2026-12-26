@@ -186,7 +186,7 @@ export default function JobsPanel({ heading = 'Work queue' }) {
             {jobs.rows.map((job) => (
               <button type="button" className="ops-table__row" key={job.id} onClick={() => setSelected(job)}>
                 <span>
-                  <strong className="ops-mono">{job.reference}</strong>
+                  <strong className="ops-mono">{job.reference}</strong>{job.selfInstalled ? <small> · self-install</small> : null}
                   <small>{requestTypeLabel(job.requestType)}</small>
                 </span>
                 <span>

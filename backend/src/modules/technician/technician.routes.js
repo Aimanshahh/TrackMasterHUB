@@ -20,6 +20,8 @@ import {
   selfOptions,
   selfCustomers,
   selfCreate,
+  selfVehicles,
+  selfMine,
 } from './technician.controller.js';
 
 /**
@@ -42,6 +44,8 @@ technicianRouter.post('/jobs/:id/battery-low', batteryLow);
 technicianRouter.post('/jobs/:id/submit', submit);
 technicianRouter.get('/self-installations/options', selfOptions);
 technicianRouter.get('/self-installations/customers', selfCustomers);
+technicianRouter.get('/self-installations/vehicles', selfVehicles);
+technicianRouter.get('/self-installations', selfMine);
 technicianRouter.post('/self-installations', selfCreate);
 technicianRouter.get('/stock', stock);
 technicianRouter.get('/earnings', earnings);

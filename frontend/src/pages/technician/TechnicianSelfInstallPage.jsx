@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
-import { createSelfInstallation, fetchSelfInstallOptions, searchSelfInstallCustomers } from '../../lib/api.js';
-import { formatMoney } from '../../lib/format.js';
+import { createSelfInstallation, fetchMySelfInstallations, fetchSelfInstallOptions, fetchSelfInstallVehicles, searchSelfInstallCustomers } from '../../lib/api.js';
+import { formatDateTime, formatMoney } from '../../lib/format.js';
 
 /** A technician sells and installs on the spot: pick or create the customer, then the job opens in their normal installation flow. */
 export default function TechnicianSelfInstallPage() {
@@ -17,12 +17,24 @@ export default function TechnicianSelfInstallPage() {
   const [form, setForm] = useState({ name: '', phone: '', company: '', vehicleLabel: '', vehicleRegistration: '', station: '', packageKey: '', deviceOwnership: 'company', notes: '' });
   const [ticked, setTicked] = useState([]);
   const [features, setFeatures] = useState('');
+  const [vehicles, setVehicles] = useState([]);
+  const [mine, setMine] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     fetchSelfInstallOptions().then((p) => { setOptions(p.data); setForm((c) => ({ ...c, station: p.data.station })); }).catch((e) => setError(e.message));
   }, []);
+
+  const loadMine = () => fetchMySelfInstallations().then((p) => setMine(p.data ?? [])).catch(() => {});
+  useEffect(() => { loadMine(); }, []);
+
+  useEffect(() => {
+    if (!customer) { setVehicles([]); return undefined; }
+    const controller = new AbortController();
+    fetchSelfInstallVehicles(customer.id, { signal: controller.signal }).then((p) => setVehicles(p.data ?? [])).catch(() => {});
+    return () => controller.abort();
+  }, [customer]);
 
   useEffect(() => {
     if (mode !== 'existing' || customer || query.trim().length < 2) { setFound([]); return undefined; }
@@ -41,7 +53,7 @@ export default function TechnicianSelfInstallPage() {
     setTicked((next?.checklist ?? []).filter((item) => !item.unchecked).map((item) => item.key));
   }
 
-  async function submit(event, confirmDuplicate = false) {
+  async function submit(event) {
     event?.preventDefault();
     setError('');
     if (mode === 'existing' && !customer) { setError('Search and choose the customer, or switch to a new customer.'); return; }
@@ -52,11 +64,10 @@ export default function TechnicianSelfInstallPage() {
         newCustomer: mode === 'new' ? { name: form.name, phone: form.phone, company: form.company } : undefined,
         vehicleLabel: form.vehicleLabel, vehicleRegistration: form.vehicleRegistration, station: form.station,
         packageKey: form.packageKey, packageChecklist: ticked, deviceOwnership: form.deviceOwnership, notes: form.notes,
-        packageFeatures: features.split(',').map((x) => x.trim()).filter(Boolean), confirmDuplicate,
+        packageFeatures: features.split(',').map((x) => x.trim()).filter(Boolean),
       });
       navigate(`/technician/installations/${out.data.jobId}`);
     } catch (err) {
-      if (err.status === 409 && /already open/.test(err.message) && window.confirm(`${err.message}\n\nCreate it anyway?`)) { setBusy(false); return submit(null, true); }
       setError(err.message);
     } finally { setBusy(false); }
   }
@@ -91,6 +102,17 @@ export default function TechnicianSelfInstallPage() {
         )}
 
         <h2>Vehicle</h2>
+        {mode === 'existing' && customer && vehicles.length ? (
+          <div className="field"><span className="field__label">This customer’s vehicles</span>
+            {vehicles.map((v) => (
+              <button key={v.registration} type="button" className="ops-link" style={{ display: 'block', padding: '6px 0', textAlign: 'left' }} disabled={v.installed}
+                onClick={() => setForm((c) => ({ ...c, vehicleRegistration: v.registration, vehicleLabel: v.label || c.vehicleLabel, station: v.station || c.station }))}>
+                {v.registration}{v.label ? ` · ${v.label}` : ''}{v.installed ? ' — already installed' : ' — use this vehicle'}
+              </button>
+            ))}
+            <span className="field__hint">Or type a new vehicle below. A registration that already exists cannot be added twice.</span>
+          </div>
+        ) : null}
         <label className="field"><span className="field__label">Vehicle name <i>Required</i></span><input className="input" required value={form.vehicleLabel} onChange={set('vehicleLabel')} placeholder="e.g. Toyota Corolla" /></label>
         <label className="field"><span className="field__label">Registration <i>Required</i></span><input className="input" required value={form.vehicleRegistration} onChange={set('vehicleRegistration')} /></label>
         <label className="field"><span className="field__label">Station / location <i>Required</i></span><input className="input" required value={form.station} onChange={set('station')} /></label>
@@ -119,6 +141,20 @@ export default function TechnicianSelfInstallPage() {
         <p className="field__hint">The price is the admin’s standard rate for the package. Operations is told about this job.</p>
         <button type="submit" className="btn btn--primary" disabled={busy || !options}>{busy ? 'Creating…' : 'Create and start installation'}</button>
       </form>
+
+      {mine.length ? (
+        <section className="tech-section">
+          <h2>My self-installations</h2>
+          <ul className="tech-self-list">
+            {mine.map((row) => (
+              <li key={row.id}>
+                <Link to={`/technician/installations/${row.id}`}><strong>{row.registration}</strong> · {row.customerName}</Link>
+                <small>{row.reference} · submitted {formatDateTime(row.submittedAt)} · {row.status === 'completed' ? 'Completed' : row.reviewStatus === 'pending' ? 'In progress' : `Review: ${row.reviewStatus}`}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

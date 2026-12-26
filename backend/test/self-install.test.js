@@ -49,6 +49,16 @@ test('the same phone number is refused, an existing customer can be chosen, and 
   await assert.rejects(svc.createSelfInstallation(user, { customerId: found[0].id, vehicleLabel: 'Y', vehicleRegistration: 'SELF-004', packageKey: 'premium' }), (e) => /rate/.test(e.message));
 });
 
+test('a vehicle that already has an installation is refused, existing vehicles are listed, and my submissions show status', { skip }, async () => {
+  await assert.rejects(svc.createSelfInstallation(user, { newCustomer: { name: 'Other Person', phone: '0301 1112223' }, vehicleLabel: 'Corolla', vehicleRegistration: 'self 001', packageKey: 'basic' }), (e) => /already has an installation/.test(e.message));
+  assert.equal(await Customer.countDocuments({ phone: '0301 1112223' }), 0);
+  const cust = (await svc.searchCustomersForTechnician(user, 'Walk In'))[0];
+  const vehicles = await svc.customerVehiclesForTechnician(user, cust.id);
+  assert.ok(vehicles.find((v) => v.registration === 'SELF-001' && v.installed));
+  const mine = await svc.mySelfInstallations(user);
+  assert.ok(mine.length >= 2 && mine[0].status === 'assigned');
+});
+
 test('another login without a technician record cannot use it', { skip }, async () => {
   await assert.rejects(svc.createSelfInstallation({ id: ctx.admin._id.toString(), name: 'Nobody' }, {}), (e) => /technician/.test(e.message));
 });
