@@ -13,6 +13,7 @@ import CustomerCalls from '../../components/customers/CustomerCalls.jsx';
 import AmcPaymentDrawer from '../../components/billing/AmcPaymentDrawer.jsx';
 import CustomerPaymentDrawer from '../../components/billing/CustomerPaymentDrawer.jsx';
 import { formatMoney } from '../../lib/format.js';
+import { amcToneColor, getAmcPaymentView } from '../../utils/amcStatus.js';
 import { deleteCustomerRecord, fetchComplaints, fetchCustomer, fetchMyCustomerPayments, recordMyCustomerAmcPayment, recordMyCustomerPayment, updateCustomer } from '../../lib/api.js';
 
 const priorityLabel = { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' };
@@ -175,9 +176,14 @@ export default function SalespersonCustomerDetailPage() {
                     <td><strong>{row.registration || row.reference}</strong><div className="ledger__sub">{row.label}</div></td>
                     <td>{row.billed === null ? 'No price' : formatMoney(row.billed)}</td>
                     <td>{formatMoney(row.paid)}</td>
-                    <td>{row.left === null ? '—' : formatMoney(row.left)}</td>
+                    <td>{row.left === null ? '—' : formatMoney(row.left)}{row.extraLeft > 0 ? <div className="ledger__sub">Other charges left {formatMoney(row.extraLeft)}</div> : null}</td>
                     <td style={{ color: row.state === 'paid' ? 'var(--ok, #1a7f37)' : row.state === 'untracked' ? 'var(--muted, #6b7280)' : 'var(--danger, #c62828)', fontWeight: 600 }}>{{ paid: 'Paid', partial: 'Part paid', unpaid: 'Not paid', untracked: 'Not recorded' }[row.state]}</td>
-                    <td>{row.amcPaid ? `${formatMoney(row.amcPaid)} received` : 'No AMC payment'}{row.amcExpiry ? <div className="ledger__sub">Until {new Date(row.amcExpiry).toLocaleDateString('en-GB')}</div> : null}</td>
+                    <td>
+                      {(() => {
+                        const amc = getAmcPaymentView(row.amcPaid, row.amcExpiry);
+                        return (<><strong style={{ color: amcToneColor[amc.tone] }}>{amc.text}</strong>{row.amcPaid ? <div className="ledger__sub">{formatMoney(row.amcPaid)} received</div> : null}{amc.detail ? <div className="ledger__sub">{amc.detail}</div> : null}</>);
+                      })()}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -295,7 +301,7 @@ export default function SalespersonCustomerDetailPage() {
       ) : null}
       <AmcPaymentDrawer
         customer={customer}
-        jobs={payRows.map((row) => ({ id: row.jobId, reference: row.reference, status: 'completed', requestType: 'new_installation', vehicle: { registration: row.registration, label: row.label }, amcExpiryDate: row.amcExpiry }))}
+        jobs={payRows.filter((row) => !row.removal).map((row) => ({ id: row.jobId, reference: row.reference, status: 'completed', requestType: 'new_installation', vehicle: { registration: row.registration, label: row.label }, amcExpiryDate: row.amcExpiry }))}
         open={amcOpen}
         onClose={() => setAmcOpen(false)}
         onSubmit={async (id, form) => { await recordMyCustomerAmcPayment(id, form); await loadPayments(); }}

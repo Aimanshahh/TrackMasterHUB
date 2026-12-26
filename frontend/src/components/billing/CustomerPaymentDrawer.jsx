@@ -27,7 +27,9 @@ export default function CustomerPaymentDrawer({ customer, rows, open, onClose, o
   useEffect(() => {
     if (!open) return;
     const first = rows.find((row) => row.left > 0) ?? rows[0];
-    setForm({ jobId: first?.jobId ?? '', kind: 'installation', billAmount: '', amount: first?.left > 0 ? String(first.left) : '', method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
+    /* If only another charge is open, start on that charge. */
+    const charge = !simple && !(first?.left > 0) ? first?.charges?.[0] : null;
+    setForm({ jobId: first?.jobId ?? '', kind: charge?.kind ?? 'installation', billAmount: '', amount: charge ? String(charge.balance) : first?.left > 0 ? String(first.left) : '', method: 'cash', receivedAt: today(), transactionRef: '', note: '' });
     setError(null);
     setExtra(null);
     setProof(null);
@@ -38,6 +40,7 @@ export default function CustomerPaymentDrawer({ customer, rows, open, onClose, o
   const row = rows.find((item) => item.jobId === form.jobId);
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   const hasInvoice = form.kind === 'installation' && row?.installationInvoiced;
+  const openCharge = !simple && form.kind !== 'installation' ? row?.charges?.find((item) => item.kind === form.kind) : null;
 
   function pickVehicle(event) {
     const next = rows.find((item) => item.jobId === event.target.value);
@@ -52,7 +55,9 @@ export default function CustomerPaymentDrawer({ customer, rows, open, onClose, o
     if (!(Number(form.amount) > 0)) return setError('Enter the amount received.');
     setSaving(true);
     try {
-      await onSubmit({ ...form, jobId: form.jobId || undefined, billAmount: form.billAmount === '' ? undefined : form.billAmount, confirmOverpay, proof });
+      /* Without a new price, the money goes on the charge that is already open. */
+      const invoiceId = form.billAmount === '' ? openCharge?.invoiceId : undefined;
+      await onSubmit({ ...form, invoiceId, jobId: form.jobId || undefined, billAmount: form.billAmount === '' ? undefined : form.billAmount, confirmOverpay, proof });
       onClose();
     } catch (err) {
       /* The customer paid more than is due: ask first, then record it only if the person says yes. */
@@ -82,6 +87,7 @@ export default function CustomerPaymentDrawer({ customer, rows, open, onClose, o
                 {form.kind === 'other' ? <option value="">No vehicle</option> : null}
                 {rows.map((item) => <option key={item.jobId} value={item.jobId}>{item.registration || item.reference}{item.label ? ` · ${item.label}` : ''}</option>)}
               </select>
+              {openCharge ? <span className="field__hint">{`Open charge: ${formatMoney(openCharge.balance)} left`}</span> : null}
               {row && form.kind === 'installation' ? <span className="field__hint">{row.billed === null ? 'No price recorded yet.' : `Billed ${formatMoney(row.billed)} · received ${formatMoney(row.paid)} · left ${formatMoney(row.left)}`}</span> : null}
             </label>
             {simple ? null : <label className="field">

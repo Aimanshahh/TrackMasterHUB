@@ -9,6 +9,7 @@ import RefundRequest from '../../models/RefundRequest.js';
 import Payment, { PAYMENT_METHODS, paymentMethodLabels } from '../../models/Payment.js';
 import { invoiceFigures, paymentStateOf, round2 as roundMoney } from '../../utils/invoiceMath.js';
 import { packageCatalog } from '../../models/Package.js';
+import { amcInvoiceIds, consolidatedShare, installationRows, stillRelevant, vrnKey } from '../../utils/paymentRules.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
 import { notifyUser } from '../notifications/notifications.service.js';
@@ -417,7 +418,7 @@ export function allocatePayment(invoice, amount) {
   });
 }
 
-async function recordPayment(invoiceId, input, actor, { notify = true } = {}) {
+async function recordPayment(invoiceId, input, actor, { notify = true, forJob = null } = {}) {
   const invoice = await Invoice.findById(invoiceId);
   if (!invoice) throw makeError(errorCodes.NOT_FOUND, 'No invoice matches that id.');
 
@@ -474,7 +475,9 @@ async function recordPayment(invoiceId, input, actor, { notify = true } = {}) {
 
   const payment = await Payment.create({
     requestId: requestId || undefined,
-    allocations: invoice.consolidated ? allocatePayment(invoice, amount) : undefined,
+    allocations: !invoice.consolidated ? undefined
+      : forJob ? [{ job: forJob._id, registration: forJob.vehicle?.registration ?? '', amount }]
+        : allocatePayment(invoice, amount),
     invoice: invoice._id,
     customer: invoice.customer,
     customerName: invoice.customerName,
@@ -526,56 +529,69 @@ async function recordPayment(invoiceId, input, actor, { notify = true } = {}) {
 
 /** One row per finished installation of a customer: what was billed, received and is left (for the salesperson screen). */
 async function customerPaymentRows(customerId) {
-  const jobs = await Job.find({ customer: customerId, requestType: 'new_installation', status: 'completed' }).sort({ completedAt: -1 });
-  const everyInvoice = await Invoice.find({ customer: customerId, status: { $ne: 'cancelled' } });
-  const multi = everyInvoice.filter((invoice) => invoice.consolidated);
-  const allInvoices = everyInvoice.filter((invoice) => !invoice.consolidated);
-  /* AMC payments, including older ones that were stored before invoices carried a kind. */
-  const amcInvoiceIds = new Set((await Payment.find({ customer: customerId, type: 'amc' }).select('invoice').lean()).map((row) => String(row.invoice)));
-  const isAmc = (invoice) => invoice.kind === 'amc' || amcInvoiceIds.has(String(invoice._id));
-  const invoices = allInvoices.filter((invoice) => !isAmc(invoice));
-  const amcInvoices = allInvoices.filter(isAmc);
-  const key = (value) => String(value ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-  const paymentRows = await Payment.find({ customer: customerId }).sort({ receivedAt: -1 }).lean();
-  const invoiceById = new Map(allInvoices.map((invoice) => [String(invoice._id), invoice]));
-  return jobs
-    .filter((job) => !job.deviceRemoval?.transferredTo && !job.deviceRemoval?.removal)
-    .map((job) => {
-      const mine = invoices.filter((invoice) => (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration)) && (!invoice.kind || invoice.kind === 'installation'));
-      /* Charges and money from multi-vehicle invoices that include this vehicle. */
-      const multiBilled = round2(multi.reduce((total, invoice) => total + (invoice.lines ?? []).filter((line) => String(line.job) === String(job._id)).reduce((sum, line) => sum + line.amount, 0) * (invoice.amount / ((invoice.amount + (invoice.discount ?? 0)) || 1)), 0));
-      const multiPayments = paymentRows.filter((row) => multi.some((invoice) => String(invoice._id) === String(row.invoice)));
-      const multiPaid = round2(multiPayments.reduce((total, row) => total + (row.allocations ?? []).filter((part) => String(part.job) === String(job._id)).reduce((sum, part) => sum + part.amount, 0), 0));
-      const ownBilled = mine.length ? round2(mine.reduce((total, invoice) => total + invoiceFigures(invoice).netAmount, 0)) : null;
-      const billed = ownBilled === null && multiBilled === 0 ? (job.quotedPrice ?? null) : round2((ownBilled ?? 0) + multiBilled);
-      const paid = round2(mine.reduce((total, invoice) => total + invoiceFigures(invoice).netReceived, 0) + multiPaid);
-      const amcPaid = round2(amcInvoices
-        .filter((invoice) => (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration)))
-        .reduce((total, invoice) => total + invoiceFigures(invoice).netReceived, 0));
-      const sameVehicle = (invoice) => Boolean(invoice) && (invoice.job ? String(invoice.job) === String(job._id) : key(invoice.vehicle?.registration) === key(job.vehicle?.registration));
-      const history = paymentRows
-        .filter((row) => sameVehicle(invoiceById.get(String(row.invoice))))
-        .map((row) => ({ at: row.receivedAt, amount: row.amount, kind: row.type === 'amc' || isAmc(invoiceById.get(String(row.invoice))) ? 'amc' : 'installation', method: row.method, proof: row.proof?.dataUrl ? { name: row.proof.name, dataUrl: row.proof.dataUrl } : null }));
-      for (const row of multiPayments) {
-        const part = (row.allocations ?? []).find((item) => String(item.job) === String(job._id));
-        if (part) history.push({ at: row.receivedAt, amount: part.amount, kind: 'installation', method: row.method, shared: true, proof: row.proof?.dataUrl ? { name: row.proof.name, dataUrl: row.proof.dataUrl } : null });
+  const [jobs, invoices, payments] = await Promise.all([
+    Job.find({ customer: customerId, requestType: 'new_installation', status: 'completed' }).lean(),
+    Invoice.find({ customer: customerId, status: { $ne: 'cancelled' } }).lean(),
+    Payment.find({ customer: customerId }).sort({ receivedAt: -1 }).lean(),
+  ]);
+  const amcIds = amcInvoiceIds(payments);
+  const invoiceById = new Map(invoices.map((invoice) => [String(invoice._id), invoice]));
+  const proofOf = (row) => (row.proof?.dataUrl ? { name: row.proof.name, dataUrl: row.proof.dataUrl } : null);
+
+  return installationRows(jobs, invoices, payments).filter(stillRelevant).map((row) => {
+    const history = [];
+    for (const payment of payments) {
+      const invoice = invoiceById.get(String(payment.invoice));
+      if (!invoice) continue;
+      if (invoice.consolidated) {
+        const part = (payment.allocations ?? []).find((item) => String(item.job) === row.jobId);
+        if (part) history.push({ at: payment.receivedAt, amount: part.amount, kind: 'installation', method: payment.method, shared: true, proof: proofOf(payment) });
+        continue;
       }
-      history.sort((a, b) => new Date(b.at) - new Date(a.at));
-      return {
-        jobId: String(job._id),
-        reference: job.reference,
-        registration: job.vehicle?.registration ?? '',
-        label: job.vehicle?.label ?? '',
-        completedAt: job.completedAt ?? null,
-        history,
-        amcPaid,
-        amcExpiry: job.amcExpiryDate ?? null,
-        billed,
-        paid,
-        left: billed === null ? null : round2(Math.max(0, billed - paid)),
-        state: paid <= 0 ? (billed === null ? 'untracked' : 'unpaid') : billed !== null && billed - paid > 0 ? 'partial' : 'paid',
-      };
-    });
+      const mine = invoice.job ? String(invoice.job) === row.jobId : vrnKey(invoice.vehicle?.registration) === vrnKey(row.registration) && vrnKey(row.registration) !== '';
+      if (!mine) continue;
+      const isAmc = payment.type === 'amc' || invoice.kind === 'amc' || amcIds.has(String(invoice._id));
+      history.push({ at: payment.receivedAt, amount: payment.amount, kind: isAmc ? 'amc' : 'installation', method: payment.method, proof: proofOf(payment) });
+    }
+    return { ...row, history };
+  });
+}
+
+/**
+ * The bill a payment from the form belongs on when the vehicle has no invoice of its own for it: a hand-made
+ * invoice for the same vehicle number, a multi-vehicle invoice, or an open charge that has no vehicle.
+ */
+async function findExistingBill(customer, job, kind, input) {
+  const open = (list) => list.find((row) => row.balance() > 0) ?? null;
+  if (!job) {
+    if (input.billAmount !== undefined && input.billAmount !== '') return null; // a new charge is being entered
+    return open(await Invoice.find({ customer: customer._id, job: null, kind: 'other', consolidated: { $ne: true }, status: { $ne: 'cancelled' } }).sort({ createdAt: 1 }));
+  }
+  const own = await Invoice.find({ customer: customer._id, job: job._id, kind, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 });
+  if (open(own)) return open(own);
+
+  const key = vrnKey(job.vehicle?.registration);
+  const byNumber = key
+    ? (await Invoice.find({ customer: customer._id, job: null, kind, consolidated: { $ne: true }, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }))
+      .filter((row) => vrnKey(row.vehicle?.registration) === key)
+    : [];
+  if (open(byNumber)) return open(byNumber);
+
+  if (kind === 'installation') {
+    /* Only multi-vehicle invoices that bill this vehicle for more than AMC. */
+    const shared = (await Invoice.find({ customer: customer._id, consolidated: true, 'lines.job': job._id, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }))
+      .filter((row) => row.lines.some((line) => String(line.job) === String(job._id) && line.type !== 'amc'));
+    if (shared.length) {
+      const payments = await Payment.find({ invoice: { $in: shared.map((row) => row._id) } }).select('invoice allocations').lean();
+      const owing = shared.find((row) => {
+        const part = consolidatedShare(row, String(job._id), payments);
+        return part.billed - part.paid > 0;
+      });
+      if (owing) return owing;
+      if (!own.length && !byNumber.length) return shared[0];
+    }
+  }
+  return own[0] ?? byNumber[0] ?? null;
 }
 
 /**
@@ -603,9 +619,8 @@ async function recordCustomerPayment(customerId, input, actor) {
     if (!mongoose.isValidObjectId(invoiceId)) throw makeError(errorCodes.VALIDATION_ERROR, 'That invoice does not belong to this customer.');
     invoice = await Invoice.findOne({ _id: new mongoose.Types.ObjectId(invoiceId), customer: customer._id });
     if (!invoice) throw makeError(errorCodes.VALIDATION_ERROR, 'That invoice does not belong to this customer.');
-  } else if (job) {
-    const open = await Invoice.find({ customer: customer._id, job: job._id, kind, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 });
-    invoice = open.find((row) => row.balance() > 0) ?? open[0] ?? null;
+  } else {
+    invoice = await findExistingBill(customer, job, kind, input);
   }
 
   if (!invoice) {
@@ -624,13 +639,18 @@ async function recordCustomerPayment(customerId, input, actor) {
     invoice = await Invoice.findById(invoice.id);
   }
   /* More than is due is allowed, but only once the person has been asked and said yes. */
-  const due = Math.max(0, round2(invoice.balance()));
+  let due = Math.max(0, round2(invoice.balance()));
+  if (invoice.consolidated && job) {
+    /* Only this vehicle's share is due, and the money goes to this vehicle. */
+    const part = consolidatedShare(invoice, String(job._id), await Payment.find({ invoice: invoice._id }).select('invoice allocations').lean());
+    due = Math.max(0, round2(part.billed - part.paid));
+  }
   if (received > due && input.confirmOverpay !== true) {
     throw makeError(errorCodes.OVERPAYMENT_CONFIRM, `This is ${round2(received - due)} more than the ${due} still due. Confirm to record it anyway.`, 409, { due, received, extra: round2(received - due) });
   }
   if (invoice.status === 'draft') await issueInvoice(invoice._id, actor);
 
-  return recordPayment(invoice._id, { amount: received, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note, proof: input.proof }, actor);
+  return recordPayment(invoice._id, { amount: received, method: input.method, receivedAt: input.receivedAt, transactionRef: input.transactionRef, note: input.note, proof: input.proof }, actor, { forJob: invoice.consolidated ? job : null });
 }
 
 async function recordAmcPayment(customerId, input, actor) {

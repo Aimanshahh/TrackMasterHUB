@@ -16,6 +16,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    /* The payment rules are shared with the server. */
+    fs: { allow: ['.', '../backend/src/utils'] },
     strictPort: true,
     proxy: apiProxy,
   },

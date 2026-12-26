@@ -91,7 +91,7 @@ export const postMyCustomerAmcPayment = async (req, res, next) => {
     const { recordAmcPayment, customerPaymentRows } = await import('../billing/billing.service.js');
     const body = req.body ?? {};
     const rows = await customerPaymentRows(req.params.customerId);
-    if (!rows.some((row) => row.jobId === String(body.jobId))) {
+    if (!rows.some((row) => row.jobId === String(body.jobId) && !row.removal)) {
       return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Choose one of this customer\'s finished installations.' } });
     }
     const result = await recordAmcPayment(req.params.customerId, {
