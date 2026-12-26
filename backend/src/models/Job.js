@@ -486,6 +486,8 @@ const jobSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    /** The technician sold and installed this on site. */
+    selfInstalled: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
@@ -594,6 +596,7 @@ jobSchema.methods.toApiJson = function ({ includeFinancials = true } = {}) {
   return {
     id: this._id.toString(),
     reference: this.reference,
+    selfInstalled: Boolean(this.selfInstalled),
     customer: this.customer?._id ? this.customer._id.toString() : this.customer?.toString(),
     customerName: this.customerName ?? '',
     phone: this.phone ?? '',

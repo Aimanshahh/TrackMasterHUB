@@ -176,6 +176,7 @@ const technicianGroups = [
     items: [
       { to: '/technician', label: 'Today', icon: 'overview', end: true },
       { to: '/technician/installations', label: 'Installations', icon: 'operations' },
+      { to: '/technician/new-installation', label: 'New installation', icon: 'sales' },
       { to: '/technician/stock', label: 'My stock', icon: 'pricing' },
     ],
   },

@@ -690,6 +690,26 @@ export function fetchRedoPhotoBlob(photoId) {
   return fetchBlob(`/api/redo/photos/${encodeURIComponent(photoId)}`);
 }
 
+export function fetchSelfInstallOptions({ signal } = {}) {
+  return apiRequest('/api/technician/self-installations/options', { signal });
+}
+
+export function searchSelfInstallCustomers(q, { signal } = {}) {
+  return apiRequest(`/api/technician/self-installations/customers?q=${encodeURIComponent(q)}`, { signal });
+}
+
+export function fetchSelfInstallVehicles(customerId, { signal } = {}) {
+  return apiRequest(`/api/technician/self-installations/vehicles?customerId=${encodeURIComponent(customerId)}`, { signal });
+}
+
+export function fetchMySelfInstallations({ signal } = {}) {
+  return apiRequest('/api/technician/self-installations', { signal });
+}
+
+export function createSelfInstallation(input) {
+  return sendJson('/api/technician/self-installations', 'POST', input);
+}
+
 export function editCertificateRecord(id, input) {
   return sendJson(`/api/certificates/${encodeURIComponent(id)}`, 'PATCH', input);
 }

@@ -723,3 +723,7 @@
 .tech-facts dt { color: var(--muted, #667085); }
 .tech-facts dd { margin: 0; text-align: right; font-weight: 600; }
 .tech-subhead { margin: 0.5rem 0 0; font-size: 0.95rem; }
+
+.tech-self-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.tech-self-list li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid rgba(128, 128, 128, 0.25); border-radius: 10px; overflow-wrap: anywhere; }
+.tech-self-list small { opacity: 0.75; }

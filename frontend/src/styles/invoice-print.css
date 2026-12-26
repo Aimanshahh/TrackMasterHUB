@@ -280,7 +280,10 @@
 @media print {
   html, body { height: auto !important; min-height: 0 !important; background: #fff !important; }
   .inv-shell { min-height: 0 !important; padding: 0 !important; }
-  .inv-sheet { min-height: 292mm; overflow: hidden; break-after: avoid; page-break-after: avoid; }
+  /* Print drivers such as "Microsoft Print to PDF" shrink the printable area, so the sheet is kept well inside one A4 page. */
+  .inv-sheet { height: 280mm; min-height: 0; overflow: hidden; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+  .inv-sheet--letterhead { height: 280mm; }
+  html, body { overflow: hidden !important; }
 }
 .inv-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem; margin: 0 0 1.4rem; }
 .inv-facts div { display: grid; gap: 0.15rem; padding: 0.7rem 0.85rem; border: 1px solid #e4e2dc; border-radius: 6px; }
