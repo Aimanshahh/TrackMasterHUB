@@ -429,6 +429,8 @@ const jobSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    /** The technician sold and installed this on site. */
+    selfInstalled: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
