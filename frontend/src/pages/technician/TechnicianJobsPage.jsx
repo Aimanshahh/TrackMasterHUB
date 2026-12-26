@@ -57,6 +57,8 @@ export default function TechnicianJobsPage() {
         </div>
       ) : null}
 
+      <Link className="btn btn--primary" to="/technician/new-installation">+ New installation (self)</Link>
+
       {!error && status !== 'loading' && !rows.length ? (
         <div className="tech-empty">
           <p className="tech-empty__title">No installations here yet</p>
