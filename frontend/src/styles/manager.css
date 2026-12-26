@@ -798,3 +798,8 @@
 .pending-chip{display:inline-block;padding:3px 8px;font-size:10px;font-weight:650;white-space:nowrap;background:#fff1f0;color:#96161c}
 .pending-chip[data-state="partial"]{background:#fff7e0;color:#7a5200}
 .pending-chip[data-state="untracked"]{background:#f1f0ec;color:#4d5258}
+
+.app-profile__avatar{overflow:hidden}
+.app-profile__avatar img,.profile-photo__preview img{width:100%;height:100%;object-fit:cover}
+.profile-photo{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.profile-photo__preview{display:grid;place-items:center;width:72px;height:72px;overflow:hidden;border-radius:50%;background:#e9e7e1;color:#333;font-size:26px;font-weight:700}

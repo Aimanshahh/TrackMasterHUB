@@ -64,7 +64,7 @@ export default function AppTopbar({ workspace, onOpenNav, showMenu = true }) {
         <NotificationBell />
         <div className="app-profile-wrap" ref={profileRef}>
           <button type="button" className="app-profile" aria-label={`${name}, ${roleLabels[user?.role] ?? 'Account'} — account menu`} aria-haspopup="menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}>
-            <span className="app-profile__avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
+            <span className="app-profile__avatar" aria-hidden="true">{user?.photo ? <img src={user.photo} alt="" /> : name.trim().charAt(0).toUpperCase()}</span>
             <span className="app-profile__text"><strong>{name}</strong><small>{roleLabels[user?.role] ?? 'Account'}</small></span>
             <NavIcon name="chevron" size={14} />
           </button>
