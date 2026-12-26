@@ -8,6 +8,7 @@ import Job from '../../models/Job.js';
 import Payment from '../../models/Payment.js';
 import User from '../../models/User.js';
 import { installationRows } from '../../utils/paymentRules.js';
+import { billedElsewhereJobIds } from '../billing/billing.service.js';
 import { shopClock } from '../notifications/followUpReminders.service.js';
 import { errorCodes } from '../../config/errorCodes.js';
 import { makeError } from '../../middleware/errors.js';
@@ -361,7 +362,10 @@ async function saveBriefing(customerId, input, actor) {
 
 /** Jobs that are finished but have no invoice yet — the manager's billing queue. */
 async function listBillingQueue({ page = 1, limit = 20 } = {}) {
-  const invoicedJobIds = (await Invoice.distinct('job', { status: { $ne: 'cancelled' } })).filter(Boolean);
+  const invoicedJobIds = [
+    ...(await Invoice.distinct('job', { status: { $ne: 'cancelled' } })).filter(Boolean),
+    ...(await billedElsewhereJobIds()),
+  ];
   // Only installations are billed; a completed follow-up call has no sale.
   const filter = { status: 'completed', requestType: 'new_installation', 'legacy.imported': { $ne: true }, _id: { $nin: invoicedJobIds } };
 

@@ -161,3 +161,15 @@ test('AMC wording for paid, expired, unexpired and no expiry', () => {
   assert.deepEqual(getAmcPaymentView(0, '2027-06-30', now), { text: 'Active', tone: 'green', detail: 'Valid until 30/06/2027' });
   assert.equal(getAmcPaymentView(0, '2027-01-05', now).text, 'Expiring Soon');
 });
+
+test('the invoice lists drop vehicles already billed on a shared or vehicle-number invoice', { skip }, async () => {
+  const a = await makeCompletedJob(ctx, { registration: 'INV-1' });
+  const b = await makeCompletedJob(ctx, { registration: 'INV-2' });
+  await makeCompletedJob(ctx, { registration: 'INV-3' });
+  await Invoice.create({ customer: a.customer, kind: 'consolidated', consolidated: true, amount: 20000, status: 'issued', lines: [{ job: a._id, type: 'installation', amount: 20000 }] });
+  await Invoice.create({ customer: b.customer, amount: 20000, status: 'issued', vehicle: { registration: 'inv 2' } });
+
+  assert.deepEqual((await billing.listAwaitingPayment()).map((row) => row.registration), ['INV-3']);
+  assert.equal((await manager.listBillingQueue()).meta.total, 1);
+  await assert.rejects(billing.receiveJobPayment(String(a._id), { amount: 100 }, ctx.actor), (error) => /already billed/.test(error.message));
+});
