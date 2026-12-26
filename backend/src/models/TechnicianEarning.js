@@ -78,6 +78,8 @@ const technicianEarningSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    /** The payment that settled (or reserved) this earning; an earning can belong to only one. */
+    settledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'TechnicianPayment', default: null, index: true },
     /** Reversals keep the record and add an adjustment instead of deleting it. */
     reversed: {
       type: Boolean,
@@ -112,6 +114,7 @@ technicianEarningSchema.methods.toApiJson = function () {
     earnedAt: this.earnedAt?.toISOString?.() ?? null,
     reversed: Boolean(this.reversed),
     reversalNote: this.reversalNote ?? '',
+    settledBy: this.settledBy?.toString?.() ?? null,
   };
 };
 

@@ -1049,6 +1049,30 @@ export function recordTechnicianPayment(id, input) {
   return sendJson(`/api/technician-payments/${encodeURIComponent(id)}/payments`, 'POST', input);
 }
 
+export function previewTechnicianPayment(id, input) {
+  return sendJson(`/api/technician-payments/${encodeURIComponent(id)}/preview`, 'POST', input);
+}
+
+export function recordInstallationPayment(id, input) {
+  return sendJson(`/api/technician-payments/${encodeURIComponent(id)}/installation-payments`, 'POST', input);
+}
+
+export function uploadPaymentProof(id, input) {
+  return sendJson(`/api/technician-payments/${encodeURIComponent(id)}/proofs`, 'POST', input);
+}
+
+export function markTechnicianPaymentPaid(paymentId, input) {
+  return sendJson(`/api/technician-payments/payments/${encodeURIComponent(paymentId)}/mark-paid`, 'POST', input);
+}
+
+export function cancelTechnicianPayment(paymentId) {
+  return sendJson(`/api/technician-payments/payments/${encodeURIComponent(paymentId)}/cancel`, 'POST', {});
+}
+
+export function fetchPaymentProofBlob(proofId) {
+  return fetchBlob(`/api/technician-payments/proofs/${encodeURIComponent(proofId)}`);
+}
+
 export function reverseTechnicianEarning(id, input) {
   return sendJson(`/api/technician-payments/earnings/${encodeURIComponent(id)}/reverse`, 'POST', input);
 }
