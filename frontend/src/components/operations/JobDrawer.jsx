@@ -141,7 +141,7 @@ export default function JobDrawer({ job, onClose, onSaved }) {
       <section className="drawer drawer--wide" role="dialog" aria-modal="true" aria-labelledby="job-drawer-title">
         <header className="drawer__head">
           <div>
-            <p className="drawer__eyebrow">{job.reference} · {requestTypeLabel(job.requestType)}</p>
+            <p className="drawer__eyebrow">{job.reference} · {requestTypeLabel(job.requestType)}{job.selfInstalled ? " · Self-installation by technician" : ""}</p>
             <h2 className="drawer__title" id="job-drawer-title">{job.customerName || 'Customer job'}</h2>
             <p className="drawer__subtitle">{job.phone || 'No phone recorded'}</p>
           </div>

@@ -84,6 +84,7 @@ import OperationsReviewsPage from './pages/operations/OperationsReviewsPage.jsx'
 import OperationsMicrophonesPage from './pages/operations/OperationsMicrophonesPage.jsx';
 import TechnicianOverviewPage from './pages/technician/TechnicianOverviewPage.jsx';
 import TechnicianJobsPage from './pages/technician/TechnicianJobsPage.jsx';
+import TechnicianSelfInstallPage from './pages/technician/TechnicianSelfInstallPage.jsx';
 import TechnicianJobPage from './pages/technician/TechnicianJobPage.jsx';
 import TechnicianStockPage from './pages/technician/TechnicianStockPage.jsx';
 import TechnicianEarningsPage from './pages/technician/TechnicianEarningsPage.jsx';
@@ -218,6 +219,7 @@ export default function App() {
             <Route index element={<TechnicianOverviewPage />} />
             <Route path="installations" element={<TechnicianJobsPage />} />
             <Route path="installations/:id" element={<TechnicianJobPage />} />
+            <Route path="new-installation" element={<TechnicianSelfInstallPage />} />
             <Route path="stock" element={<TechnicianStockPage />} />
             <Route path="earnings" element={<TechnicianEarningsPage />} />
             <Route path="settings" element={<TechnicianSettingsPage />} />
